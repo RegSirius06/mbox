@@ -103,10 +103,6 @@ func buildOpenRequest() ([]byte, *noise.Handshake, []byte, error) {
 	return buildOpenRequestForDevice(deviceID)
 }
 
-func buildLegacyOpenRequest() ([]byte, *noise.Handshake, []byte, error) {
-	return buildOpenRequestForDevice("")
-}
-
 func buildOpenRequestForDevice(openDeviceID string) ([]byte, *noise.Handshake, []byte, error) {
 	if !validClientID(clientID) {
 		return nil, nil, nil, fmt.Errorf("Noise-only MBox requires valid client_id")

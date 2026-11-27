@@ -48,10 +48,12 @@ public class MBoxVpnService extends VpnService {
     private static final int NOTIFICATION_ID = 1;
     private static final String STATE_PREFS = "mbox-vpn-state";
     private static final String PREF_DESIRED_RUNNING = "desired_running";
+    private static final String PREF_TERMINAL_FAILURE = "terminal_failure";
+    private static final String PREF_FAILED_CYCLES = "failed_cycles";
 
     private static final long RECONNECT_MIN_MS = 1_000;
     private static final long RECONNECT_MAX_MS = 30_000;
-    private static final long STABLE_CONNECTION_MS = 30_000;
+    private static final long STABLE_CONNECTION_MS = RecoveryBudget.STABLE_MS;
 
     private static volatile State state = State.STOPPED;
     private static volatile String lastError = "";
@@ -71,8 +73,11 @@ public class MBoxVpnService extends VpnService {
     private final AtomicLong underlyingChangeGeneration = new AtomicLong();
     private final AtomicLong lastWakeProbeElapsed = new AtomicLong();
     private final TransportPolicy transportPolicy = new TransportPolicy(MBoxVpnService::jitteredReconnectDelay);
+    private final RecoveryBudget recoveryBudget = new RecoveryBudget();
+    private final Object recoveryGate = new Object();
 
     private volatile boolean desiredRunning;
+    private volatile boolean terminalFailure;
     private volatile boolean cleaning;
     private Thread supervisor;
     private volatile Process mbox;
@@ -115,6 +120,10 @@ public class MBoxVpnService extends VpnService {
                 CHANNEL_ID, "MBox VPN", NotificationManager.IMPORTANCE_LOW));
         desiredRunning = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
                 .getBoolean(PREF_DESIRED_RUNNING, false);
+        recoveryBudget.restore(getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
+                .getInt(PREF_FAILED_CYCLES, 0));
+        terminalFailure = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
+                .getBoolean(PREF_TERMINAL_FAILURE, false) || recoveryBudget.exhausted();
         connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         // Security invariant: restoration may be initiated by Android with a
         // null intent. Diagnose whether the service was actually recreated,
@@ -181,6 +190,15 @@ public class MBoxVpnService extends VpnService {
             return START_NOT_STICKY;
         }
         if (ACTION_START.equals(action)) {
+            // Only a user action may reopen an exhausted recovery budget.
+            recoveryBudget.manualRetry();
+            terminalFailure = false;
+            if (!getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(PREF_TERMINAL_FAILURE, false)
+                    .putInt(PREF_FAILED_CYCLES, 0).commit()) {
+                Log.w(TAG, "Could not persist manual retry state");
+            }
+            synchronized (recoveryGate) { recoveryGate.notifyAll(); }
             setDesiredRunning(true);
         } else if (!desiredRunning) {
             // Android may recreate an Always-on VPN service with a null intent.
@@ -227,6 +245,19 @@ public class MBoxVpnService extends VpnService {
             ensureFailClosedVpnInterface();
 
             while (desiredRunning) {
+                if (terminalFailure) {
+                    // Keep the TUN/HEV fail-closed. No network callback or wake event
+                    // can restart a terminal cycle; an explicit Connect/Retry can.
+                    updateState(State.FAILED, "Five recovery cycles failed; tap Retry");
+                    updatePhase("Auto recovery stopped; manual retry required");
+                    synchronized (recoveryGate) {
+                        while (terminalFailure && desiredRunning) recoveryGate.wait();
+                    }
+                    if (!desiredRunning) break;
+                    reconnectDelay = RECONNECT_MIN_MS;
+                    TransportSettings.configure(this, transportPolicy);
+                    continue;
+                }
                 if (!awaitUnderlyingNetworkIfNeeded()) {
                     break;
                 }
@@ -256,6 +287,9 @@ public class MBoxVpnService extends VpnService {
                     lastSuccessfulConnectionElapsed = SystemClock.elapsedRealtime();
                     updatePhase("Encrypted remote session verified via " + path);
                     updateNotification("Connected via " + path + ": " + ProfileStore.profileName(this));
+                    // Check releases off-thread on first authenticated startup too,
+                    // including Always-on restores without a visible Activity.
+                    ReleaseUpdates.maybeCheck(this);
                     Log.i(TAG, "VPN CONNECTED");
 
                     // The Go core may remain alive after its native QUIC gateway dies.
@@ -274,6 +308,8 @@ public class MBoxVpnService extends VpnService {
                             if (!TProxyService.TProxyIsRunning()) {
                                 throw new Exception("HEV tun2socks terminated");
                             }
+                            // Persist a reset when authenticated connectivity is stable.
+                            clearRecoveryFailuresAfterStable(SystemClock.elapsedRealtime() - connectedAt);
                             if (failback.tick(networkMonitor, connectedAt)) {
                                 plannedFailback = true;
                                 break;
@@ -283,6 +319,7 @@ public class MBoxVpnService extends VpnService {
                     }
                     if (!desiredRunning) break;
                     if (plannedFailback && process == mbox && underlyingChangeGeneration.get() == attemptNetworkGeneration) {
+                        clearRecoveryFailuresAfterStable(SystemClock.elapsedRealtime() - connectedAt);
                         updateState(State.RECOVERING, "");
                         updatePhase("QUIC reachable; verifying new encrypted session…");
                         Log.i(TAG, "TRANSPORT mode=AUTO code=FAILBACK_REQUESTED");
@@ -294,6 +331,7 @@ public class MBoxVpnService extends VpnService {
                     long connectedFor = SystemClock.elapsedRealtime() - connectedAt;
                     if (connectedFor >= STABLE_CONNECTION_MS) {
                         reconnectDelay = RECONNECT_MIN_MS;
+                        clearRecoveryFailuresAfterStable(connectedFor);
                     }
                     if (!desiredRunning || process != mbox) {
                         break;
@@ -355,6 +393,20 @@ public class MBoxVpnService extends VpnService {
                     continue;
                 }
 
+                int failedCycles = recoveryBudget.recordFailedCycle();
+                Log.i(TAG, "RECOVERY failed_cycles=" + failedCycles + "/" + RecoveryBudget.MAX_FAILURES);
+                if (!getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
+                        .putInt(PREF_FAILED_CYCLES, failedCycles)
+                        .putBoolean(PREF_TERMINAL_FAILURE, recoveryBudget.exhausted()).commit()) {
+                    Log.w(TAG, "Could not persist recovery budget");
+                }
+                if (recoveryBudget.exhausted()) {
+                    terminalFailure = true;
+                    updateState(State.FAILED, "Five recovery cycles failed; tap Retry");
+                    updatePhase("Auto recovery stopped; manual retry required");
+                    continue;
+                }
+
                 long actualDelay = jitteredReconnectDelay(reconnectDelay);
                 updatePhase("Retry after " + formatDelay(actualDelay) + "…");
                 Log.i(TAG, "RECONNECT base=" + reconnectDelay + "ms actual=" + actualDelay + "ms");
@@ -392,6 +444,15 @@ public class MBoxVpnService extends VpnService {
             }
         }
     }
+    private void clearRecoveryFailuresAfterStable(long connectedFor) {
+        if (connectedFor < STABLE_CONNECTION_MS || recoveryBudget.failures() == 0) return;
+        recoveryBudget.connectedFor(connectedFor);
+        if (!getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
+                .putInt(PREF_FAILED_CYCLES, 0).commit()) {
+            Log.w(TAG, "Could not persist stable recovery budget reset");
+        }
+    }
+
     private boolean awaitUnderlyingNetworkIfNeeded() {
         UnderlyingNetworkMonitor monitor = networkMonitor;
         if (monitor == null || monitor.currentNetwork() != null) {
@@ -452,7 +513,7 @@ public class MBoxVpnService extends VpnService {
                 .setOngoing(true)
                 .addAction(android.R.drawable.ic_media_pause,
                         UiLanguage.text(this, "Disconnect"), notificationStopIntent())
-                .setSmallIcon(android.R.drawable.stat_sys_download_done);
+                .setSmallIcon(R.drawable.ic_mbox_tile);
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
@@ -499,7 +560,7 @@ public class MBoxVpnService extends VpnService {
                 .setOngoing(true)
                 .addAction(android.R.drawable.ic_media_pause,
                         UiLanguage.text(this, "Disconnect"), notificationStopIntent())
-                .setSmallIcon(android.R.drawable.stat_sys_download_done);
+                .setSmallIcon(R.drawable.ic_mbox_tile);
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
@@ -586,6 +647,9 @@ public class MBoxVpnService extends VpnService {
             if (cronetBridge != null) {
                 processBuilder.environment().put("MBOX_HTTP_BRIDGE_ADDR", cronetBridge.address());
                 processBuilder.environment().put("MBOX_HTTP_BRIDGE_TOKEN", cronetBridge.token());
+                // The on-demand idle policy is Android opt-in; a desktop/CLI
+                // Go client retains the legacy always-on health behavior.
+                processBuilder.environment().put("MBOX_PASSIVE_HTTPS", "1");
             }
             processBuilder.environment().put("MBOX_UDP_MODE", TransportSettings.udpMode(this).name().toLowerCase(java.util.Locale.ROOT));
             processBuilder.environment().put("MBOX_DEVICE_ID", ProfileStore.installationDeviceId(this));

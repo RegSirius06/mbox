@@ -41,7 +41,7 @@ REGRU = STATE / "regru" / "current"
 ORIGIN = STATE / "origin" / "current"
 RELAY_TEMPLATE = Path(os.environ.get("MBOX_RELAY_TEMPLATE", "/usr/local/lib/mbox/relay.fcgi"))
 SITE_TEMPLATE = Path(os.environ.get("MBOX_SITE_TEMPLATE", "/usr/local/share/mbox/regru-site"))
-SERVICE = "mbox-server.service"
+SERVICE = os.environ.get("MBOX_SERVICE", "mbox-server.service")
 RUNTIME_STATUS = Path(os.environ.get("MBOX_RUNTIME_STATUS", "/run/mbox/status.json"))
 KEY_TOOL = Path(os.environ.get("MBOX_KEY_TOOL", "/usr/local/bin/mbox-key"))
 ORIGIN_HMAC_KEY = ETC / "origin-hmac.key"
@@ -115,7 +115,7 @@ DEFAULT_QUIC = {"enabled":"false", "url":"", "server_name":"", "ca_file":""}
 DEFAULT_COVER = {
     "enabled": "false",
     "path": "/api/v1/assets/",
-    "status_file": "/run/mbox/cover-status.json",
+    "status_file": os.environ.get("MBOX_COVER_STATUS", "/run/mbox/cover-status.json"),
     "idle_after_ms": "120000",
     "start_grace_min_ms": "60000",
     "start_grace_max_ms": "180000",
@@ -154,7 +154,7 @@ def mkdirs():
     STATE.mkdir(parents=True, exist_ok=True)
     REGRU.mkdir(parents=True, exist_ok=True)
     try:
-        gid = grp.getgrnam("mbox").gr_gid
+        gid = grp.getgrnam(os.environ.get("MBOX_GROUP", "mbox")).gr_gid
         os.chown(ETC, 0, gid)
         os.chmod(ETC, 0o750)
     except KeyError:
@@ -195,7 +195,7 @@ def load_conf(required=True):
 
 def apply_server_read_permissions(cp=None):
     try:
-        gid=grp.getgrnam("mbox").gr_gid
+        gid=grp.getgrnam(os.environ.get("MBOX_GROUP", "mbox")).gr_gid
     except KeyError:
         return
     try:
@@ -367,7 +367,7 @@ def ensure_credential_dir(cp):
     path=Path(cp["server"].get("credential_dir", str(CREDENTIAL_DIR)))
     path.mkdir(parents=True,exist_ok=True)
     try:
-        gid=grp.getgrnam("mbox").gr_gid
+        gid=grp.getgrnam(os.environ.get("MBOX_GROUP", "mbox")).gr_gid
         os.chown(path,0,gid)
         os.chmod(path,0o750)
     except KeyError:
@@ -397,7 +397,7 @@ def write_credential_row(row, cp):
     tmp.write_text(json.dumps(credential_object(row,cp),separators=(",",":"))+"\n")
     os.chmod(tmp,0o600)
     try:
-        gid=grp.getgrnam("mbox").gr_gid
+        gid=grp.getgrnam(os.environ.get("MBOX_GROUP", "mbox")).gr_gid
         os.chown(tmp,0,gid); os.chmod(tmp,0o640)
     except KeyError:
         pass

@@ -20,7 +20,8 @@ LEGACY_EMPTY_MODE=""
 LEGACY_CONTROL_MODE=""
 usage() {
   cat <<'EOF'
-Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|--fresh-install|--relay-only
+Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|--fresh-install|--relay-only|--experimental
+  --experimental    Separate Origin in /opt/mbox-lab (or custom staging root); no production changes.
   --relay-only      Build/test/install local Relay and CLI; no services restarted, no REG.RU upload.
   --check           Read-only: source and toolchain prerequisites, no changes.
   --upgrade-origin  Explicit upgrade of main origin / CLI (may interrupt sessions).
@@ -52,6 +53,7 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
   printf '  4) Check prerequisites (read-only)\n'
   printf '  5) Upgrade origin (interrupts active VPN sessions)\n'
   printf '  6) Install relay tools only (no remote deployment)\n'
+  printf '  7) Install isolated experimental Origin\n'
   printf '  0) Exit\n'
   read -r -p 'Choose [0]: ' choice
   case "${choice:-0}" in
@@ -64,9 +66,15 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
       [[ "$confirm" == UPGRADE ]] || { echo 'Cancelled.'; exit 0; }
       set -- --upgrade-origin ;;
     6) exec bash "$ROOT/tools/install-relay.sh" ;;
+    7) set -- --experimental ;;
     0) echo 'No changes.'; exit 0 ;;
     *) echo 'Unknown selection. Nothing changed.' >&2; exit 2 ;;
   esac
+fi
+
+if [[ "${1:-}" == "--experimental" ]]; then
+  shift
+  exec bash "$ROOT/tools/install-experimental.sh" "$@"
 fi
 
 # Compatibility preferences are part of the interactive install/upgrade wizard,

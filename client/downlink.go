@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -129,25 +130,44 @@ func jitterDuration(base time.Duration, percent int) time.Duration {
 	return randomDuration(minMS, maxMS)
 }
 
+func (t *tunnel) waitForDownWake() bool {
+	select {
+	case <-t.done:
+		return false
+	case <-t.downWake:
+		return true
+	}
+}
+
 func (t *tunnel) downloader() {
+	httpsPassive := os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == ""
 	activeDelay := randomDuration(camouflage.Timing.ActiveMinMS, camouflage.Timing.ActiveMaxMS)
 	var failureSince time.Time
 	for {
 		if t.activeStreams() == 0 && failureSince.IsZero() {
-			timer := time.NewTimer(randomDuration(camouflage.Timing.IdleMinMS, camouflage.Timing.IdleMaxMS))
-			select {
-			case <-t.done:
-				timer.Stop()
-				return
-			case <-t.downWake:
-				if !timer.Stop() {
-					select {
-					case <-timer.C:
-					default:
-					}
+			if httpsPassive {
+				// No timer in full HTTPS idle. UP, final DOWN ACK, and
+				// explicit wake probes still trigger an event-driven GET.
+				if !t.waitForDownWake() {
+					return
 				}
-				time.Sleep(randomDuration(camouflage.Timing.WakeMinMS, camouflage.Timing.WakeMaxMS))
-			case <-timer.C:
+			} else {
+				// QUIC must keep the old background/downlink behavior.
+				timer := time.NewTimer(randomDuration(camouflage.Timing.IdleMinMS, camouflage.Timing.IdleMaxMS))
+				select {
+				case <-t.done:
+					timer.Stop()
+					return
+				case <-t.downWake:
+					if !timer.Stop() {
+						select {
+						case <-timer.C:
+						default:
+						}
+					}
+					time.Sleep(randomDuration(camouflage.Timing.WakeMinMS, camouflage.Timing.WakeMaxMS))
+				case <-timer.C:
+				}
 			}
 		} else {
 			timer := time.NewTimer(jitterDuration(activeDelay, camouflage.Timing.ActiveJitterP))

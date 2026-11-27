@@ -105,6 +105,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         handler.post(refreshTask);
+        // A cold/opened Activity checks only through an authenticated VPN.
+        // The request is asynchronous and rate-limited by ReleaseUpdates.
+        ReleaseUpdates.maybeCheck(this);
         // Refresh only while the VPN is stopped. Never force a subscription
         // network request through an active or transitioning VPN tunnel.
         if (SubscriptionStore.isConfigured(this) &&
@@ -1147,8 +1150,9 @@ public class MainActivity extends Activity {
                 vpnState == MBoxVpnService.State.RECOVERING ||
                 vpnState == MBoxVpnService.State.CONNECTED ||
                 vpnState == MBoxVpnService.State.FAILED);
+        String connectLabel = vpnState == MBoxVpnService.State.FAILED ? ui("Retry") : ui("Connect");
+        if (!connectLabel.contentEquals(connectButton.getText())) connectButton.setText(connectLabel);
         if (compactUi) {
-            // Never display both connection actions together in the public UI.
             boolean running = vpnState == MBoxVpnService.State.DISCONNECTED ||
                     vpnState == MBoxVpnService.State.CONNECTING ||
                     vpnState == MBoxVpnService.State.VERIFYING ||
@@ -1157,6 +1161,10 @@ public class MainActivity extends Activity {
                     vpnState == MBoxVpnService.State.FAILED;
             connectButton.setVisibility(running ? View.GONE : View.VISIBLE);
             disconnectButton.setVisibility(running ? View.VISIBLE : View.GONE);
+            if (vpnState == MBoxVpnService.State.FAILED) {
+                // Terminal failure is the one case where Retry and Stop are both needed.
+                connectButton.setVisibility(View.VISIBLE);
+            }
         }
     }
 

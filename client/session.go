@@ -28,21 +28,6 @@ func newTunnel() (*tunnel, error) {
 		return nil, err
 	}
 
-	// beta.2 servers reject non-empty Noise OPEN payloads. Retry once with
-	// the legacy empty payload so a new Android client can still connect
-	// during a rolling server upgrade.
-	if status == http.StatusNotFound && deviceID != "" && egressID == "" {
-		log.Printf("NET stage=MBOX_OPEN code=OPEN_RETRY_LEGACY")
-		openBody, noiseHS, openPSK, err = buildLegacyOpenRequest()
-		if err != nil {
-			return nil, err
-		}
-		data, status, err = t.requestOpen("POST", base+camouflage.OpenPath, openBody)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	if status != http.StatusOK {
 		log.Printf("NET stage=MBOX_OPEN code=ERR_HTTP_STATUS status=%d", status)
 		return nil, fmt.Errorf("open HTTP %d", status)

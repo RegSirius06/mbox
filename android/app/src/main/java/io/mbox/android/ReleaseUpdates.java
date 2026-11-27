@@ -35,9 +35,11 @@ final class ReleaseUpdates {
     private static final int NOTIFICATION_ID = 1043;
     private static final String PREFS = "mbox-release-updates";
     private static final long INTERVAL_MS = 6 * 60 * 60 * 1000L;
+    private static final long RETRY_MS = 60_000L;
     private static final int MAX_BYTES = 256 * 1024;
     private static final AtomicBoolean inFlight = new AtomicBoolean();
     private static long lastAttemptElapsed;
+    private static long lastSuccessElapsed;
     private static final Pattern VERSION = Pattern.compile(
             "^v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta|rc)\\.(\\d+)(?:\\.(\\d+))?)?$",
             Pattern.CASE_INSENSITIVE);
@@ -50,34 +52,41 @@ final class ReleaseUpdates {
         if (manager != null) manager.cancel(NOTIFICATION_ID);
     }
 
-    /** Called from visible UI. No worker or timer is started when VPN is down. */
+    /** Triggered by UI open or successful VPN authentication. Never starts a timer. */
     static void maybeCheck(Context context) {
         if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return;
         long now = SystemClock.elapsedRealtime();
         synchronized (ReleaseUpdates.class) {
-            if (lastAttemptElapsed != 0 && now - lastAttemptElapsed < INTERVAL_MS) return;
+            long interval = lastSuccessElapsed >= lastAttemptElapsed && lastSuccessElapsed != 0
+                    ? INTERVAL_MS : RETRY_MS;
+            if (lastAttemptElapsed != 0 && now - lastAttemptElapsed < interval) return;
             if (!inFlight.compareAndSet(false, true)) return;
             lastAttemptElapsed = now;
         }
         Context app = context.getApplicationContext();
         new Thread(() -> {
-            try { check(app); }
-            catch (Exception ignored) { /* No update check should interrupt VPN. */ }
+            try {
+                if (check(app)) {
+                    synchronized (ReleaseUpdates.class) {
+                        lastSuccessElapsed = SystemClock.elapsedRealtime();
+                    }
+                }
+            } catch (Exception ignored) { /* Never interrupt VPN for an update check. */ }
             finally { inFlight.set(false); }
         }, "MBox-release-check").start();
     }
 
-    private static void check(Context c) throws Exception {
+    private static boolean check(Context c) throws Exception {
         // Invariant: bind the HTTPS request to a VPN Network. Never fall back
         // to the app's underlying physical network if VPN is unavailable.
-        if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return;
+        if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return false;
         ConnectivityManager manager = (ConnectivityManager)
                 c.getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (manager == null) return;
+        if (manager == null) return false;
         Network vpn = manager.getActiveNetwork();
-        if (vpn == null) return;
+        if (vpn == null) return false;
         NetworkCapabilities caps = manager.getNetworkCapabilities(vpn);
-        if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return;
+        if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false;
 
         HttpsURLConnection request = (HttpsURLConnection)
                 vpn.openConnection(new URL(API));
@@ -87,13 +96,13 @@ final class ReleaseUpdates {
             request.setReadTimeout(5000);
             request.setRequestProperty("Accept", "application/vnd.github+json");
             request.setRequestProperty("User-Agent", "MBox-Android-release-check");
-            if (request.getResponseCode() != 200) return;
+            if (request.getResponseCode() != 200) return false;
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             try (InputStream in = request.getInputStream()) {
                 byte[] buffer = new byte[4096];
                 int count;
                 while ((count = in.read(buffer)) != -1) {
-                    if (body.size() + count > MAX_BYTES) return;
+                    if (body.size() + count > MAX_BYTES) return false;
                     body.write(buffer, 0, count);
                 }
             }
@@ -108,10 +117,11 @@ final class ReleaseUpdates {
                     best = candidate;
             }
             if (best == null || MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED)
-                return;
+                return true;
             SharedPreferences prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            if (best.equals(prefs.getString("last_notified", ""))) return;
+            if (best.equals(prefs.getString("last_notified", ""))) return true;
             if (notifyUpdate(c, best)) prefs.edit().putString("last_notified", best).apply();
+            return true;
         } finally {
             request.disconnect();
         }
@@ -166,7 +176,7 @@ final class ReleaseUpdates {
         String message = ru ? "Версия " + version + " · подробности на GitHub"
                 : "Version " + version + " · see GitHub releases";
         Notification notification = new Notification.Builder(c, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setSmallIcon(R.drawable.ic_mbox_tile)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setContentIntent(stay)
