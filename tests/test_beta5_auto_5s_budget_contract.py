@@ -1,0 +1,39 @@
+"""AUTO recovery guardrails. Full parallel authenticated race still pending."""
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+JAVA = ROOT / 'android/app/src/main/java/io/mbox/android'
+S = (JAVA / 'MBoxVpnService.java').read_text()
+P = (JAVA / 'TransportPolicy.java').read_text()
+Q = (JAVA / 'QuicFailback.java').read_text()
+T = (JAVA / 'TransportSettings.java').read_text()
+
+def test_one_shared_five_second_activation_deadline():
+    part=S.split('private synchronized Process startCoreTransport(', 1)[1].split('private List<String> resolveEndpointAddresses',1)[0]
+    assert 'long attemptDeadline = SystemClock.elapsedRealtime() + 5_000L;' in part
+    assert 'waitForCore(process, coreReady, attemptDeadline)' in part
+    assert 'waitForRemoteVerification(process, remoteVerified, attemptDeadline)' in part
+    assert 'waitForRemoteVerification(process, remoteVerified);' not in part
+    assert 'Math.min(200, Math.max(1, deadline - SystemClock.elapsedRealtime()))' in S
+    assert 'new QuicLabTransport(this, underlyingNetwork, attemptDeadline)' in S
+    gateway = (JAVA / 'QuicLabTransport.java').read_text()
+    assert 'elapsedRealtime() < deadline' in gateway
+
+def test_five_failed_cycles_are_terminal_without_grace_bypass():
+    part=S.split('if (immediateHttpsFallback) {',1)[1].split('long actualDelay',1)[0]
+    assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in part
+    assert 'if (labDeadlineExceeded()) {' not in part
+    assert 'if (recoveryBudget.exhausted()) {' in part
+    assert 'terminalFailure = true;' in part
+    assert 'notifyTerminalRecoveryFailure();' in part
+    assert 'RECOVERY_TERMINAL_5' in S
+    assert 'PREF_TERMINAL_FAILURE' in part
+    assert 'if (isScreenAsleep()) {' in part
+    assert S.count('recoveryBudget.manualRetry();') >= 1
+
+def test_failback_not_continuous_or_exponential():
+    assert 'FAILBACK_INTERVAL_MS = 30 * 60_000L' in P
+    assert 'PROBE_TIMEOUT_MS = 5_000' in Q
+    assert 'exponential-backoff' not in T
+    assert 'https-first' not in T
+    assert 'startProbe(context, network)' in Q
+    assert Q.index('deadline = SystemClock.elapsedRealtime() + PROBE_TIMEOUT_MS') < Q.index('startProbe(context, network)')

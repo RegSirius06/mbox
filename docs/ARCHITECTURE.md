@@ -1,23 +1,10 @@
-# MBox architecture — 1.0.0-beta.4.4
+# Architecture — 1.0.0-beta.5
+[Русский](ru/ARCHITECTURE.md) · [Security](SECURITY.md)
 
-[Русский](ru/ARCHITECTURE.md) · [Subscriptions](MBOX_SUBSCRIPTIONS.md) · [DATAGRAM](BETA44_DATAGRAM_EXPERIMENT.md) · [Security](SECURITY.md)
+Android VpnService/TUN → HEV → Go core / Noise / record v2 → QUIC/HTTP3 gateway or HTTPS/Cronet (optional FastCGI) → Origin → allowlisted SOCKS5 exit. Gateway and relay are ingress components; different exit countries do not imply independent origins.
 
-```text
-Android apps -> VpnService/TUN -> HEV -> Go core / Noise / MUX
-                                              |
-               +--> QUIC/HTTP3/UDP -----------+--> VPS native QUIC gateway --> origin -----+
-               |                              |                                           |
-               +--> HTTPS/Cronet/TCP ---------+--> shared-host FastCGI -----> origin -----+--> sing-box SOCKS5 exit (DK, KZ, ...)
+MBD2 authenticates the device and explicit `egress_id` in Noise OPEN. MBD1/empty OPEN and unauthenticated control are unsupported; an unknown or missing egress must not silently use another route. Subscription v2 is separate from MBD2.
 
-On QUIC: real application UDP -> separate QUIC DATAGRAM lane when ready; otherwise MBox STREAMS
-On HTTPS: application UDP -> encrypted MBox STREAMS, externally carried by TCP
-TCP/control: reliable MBox STREAMS on either outer transport
-```
+TCP and control use reliable MBox streams. QUIC application UDP can use the authenticated DATAGRAM lane, attached on demand, with per-epoch AEAD and replay protection; UDP AUTO falls back to streams. No periodic DATAGRAM PING. HTTPS carries UDP via reliable streams. ACK/replay and ordered DOWN delivery remain part of the session protocol.
 
-**Ingress vs exit:** QUIC and FastCGI are independent *entry paths*, not separate user subscriptions or countries. Origin authenticates Noise sessions and decides an allowlisted SOCKS5 route. A default route is kept for beta.4.3/older MBD1 clients; beta.4.4 uses authenticated MBD2 `egress_id` to request named exits. One canonical subscription may produce profiles for several exits. The same origin remains a single point of failure.
-
-**Transport AUTO** prefers QUIC, switches to HTTPS after network/transport failure; this can reset active streams. **UDP AUTO** is distinct: if the DATAGRAM lane is up and payload fits it, datagrams are sent there; otherwise new UDP data use reliable MBox streams. Replays/duplicate datagram packets and bounded queues are handled in the DATAGRAM layer; encrypted association OPEN/CLOSE remain in reliable streams. An idle dedicated lane may time out after about 30s and reattach on real UDP demand with independently derived AES-GCM key/nonce domains per epoch. No periodic DATAGRAM PING; not seamless multipath.
-
-**Noise formats:** session encryption and record-v2 are separate from MBD1/MBD2 authenticated OPEN metadata. MBD2 is not an unauthenticated HTTP query and never lets the client specify an arbitrary SOCKS5 address. The server validates an `egress_id` against its configured local allowlist.
-
-**Security/operations:** authenticate and authorize at origin; cap sessions, streams, queues and UDP traffic; preserve replay windows. Android should fail closed when physical connectivity is unavailable. Independent packet-capture/Lockdown, long-soak, battery and FastCGI CPU tests are still required; a successful field connection is not an assurance of leak-freedom.
+AUTO is failover, not seamless multipath: a failed QUIC candidate is followed by HTTPS, bounded recovery and scheduled non-destructive QUIC probing. HTTPS removes idle keepalive; on-demand expiry recovery needs field validation. See [known limitations](../RELEASE_NOTES.md).

@@ -245,6 +245,11 @@ func allowedPath(cfg *relayConfig, candidate string) bool {
 }
 
 func main() {
+	// Capability probe avoids sending SIGUSR1 to a non-rotatable old worker.
+	if len(os.Args) == 2 && os.Args[1] == "--rotation-capability" {
+		fmt.Println("MBOX_FCGI_IDLE_ROTATE_V1")
+		return
+	}
 	// A config-only preflight prevents deploying an incompatible FastCGI binary.
 	// Do not open a listener or contact the origin in this mode.
 	if len(os.Args) == 2 && os.Args[1] == "--check-config" {
@@ -280,6 +285,9 @@ func main() {
 		DisableCompression:    true,
 	}
 
+	metrics := newFCGIWorkerMetrics(time.Now())
+	log.Printf("FCGI_WORKER_START pid=%d max_slots=%d max_body_bytes=%d read_idle_s=%d write_idle_s=%d handler_limit_s=%d",
+		os.Getpid(), cfg.MaxSlots, cfg.MaxBodyBytes, int(fcgiReadIdle/time.Second), int(fcgiWriteIdle/time.Second), int(fcgiHardLimit/time.Second))
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.Transport = transport
 	proxy.FlushInterval = -1
@@ -293,7 +301,7 @@ func main() {
 	}
 
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
-		log.Printf("upstream error")
+		log.Printf("FCGI_UPSTREAM_FAILURE class=%s", metrics.upstreamFailure(err))
 		// Reuse healthy connections. On a transport failure, discard idle
 		// upstream connections; active requests are not interrupted.
 		if r.Context().Err() != context.Canceled {
@@ -317,6 +325,18 @@ func main() {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		// Reserve a global worker slot before reading the request body or
+		// computing the Origin authentication tag. Otherwise many concurrent
+		// slow POSTs can consume unbounded handler goroutines and memory while
+		// all configured slots remain technically free.
+		slot, ok := acquireSlot(cfg)
+		if !ok {
+			logSlotBusy()
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "Service Busy", http.StatusServiceUnavailable)
+			return
+		}
+		defer releaseSlot(slot)
 		var body []byte
 		if r.Body != nil {
 			body, err = io.ReadAll(io.LimitReader(r.Body, cfg.MaxBodyBytes+1))
@@ -336,14 +356,6 @@ func main() {
 		r.Header.Set(originNonceHeader, nonce)
 		r.Header.Set(originSignatureHeader, signature)
 
-		slot, ok := acquireSlot(cfg)
-		if !ok {
-			logSlotBusy()
-			w.Header().Set("Retry-After", "1")
-			http.Error(w, "Service Busy", http.StatusServiceUnavailable)
-			return
-		}
-		defer releaseSlot(slot)
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		r.URL.Path = forwardPath
@@ -351,11 +363,13 @@ func main() {
 		proxy.ServeHTTP(w, r.WithContext(ctx))
 	})
 
-	guardedHandler := fcgiWatchdog(handler, fcgiHardLimit, func() {
+	guardedHandler := fcgiWatchdogWithGrace(metrics.wrap(handler), fcgiHardLimit, fcgiWatchdogGrace, func() {
 		log.Print("FCGI_WATCHDOG_EXIT reason=request_deadline")
 		os.Exit(1) // this worker only; the kernel releases its locks
 	})
-	if err := serveGuardedFastCGI(guardedHandler); err != nil {
+	if err := serveRotatableFastCGI(guardedHandler); err != nil {
+		log.Printf("FCGI_WORKER_EXIT reason=serve_error")
 		log.Fatal(err)
 	}
+	log.Printf("FCGI_WORKER_EXIT reason=listener_closed")
 }

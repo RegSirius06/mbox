@@ -12,7 +12,7 @@ def test_control_mac_requires_explicit_strict_opt_in():
     assert module.DEFAULT_AUTH["require_authenticated_control"] == "true"
     text = MODULE.read_text()
     assert '"require_authenticated_control": cp.getboolean("auth", "require_authenticated_control")' in text
-    assert "auth.require_authenticated_control must be true or false" in text
+    assert "auth.require_authenticated_control must be true" in text
 
 
 def test_control_mac_staged_on_both_sides():

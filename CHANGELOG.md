@@ -1,3 +1,14 @@
+## 1.0.0-beta.5 — public beta
+
+- **AUTO and recovery:** QUIC preference, HTTPS fallback after QUIC failure, a five-second transport activation budget, automatic recovery stops after five unsuccessful cycles, and failure diagnostics. A QUIC failback probe is scheduled every 30 minutes when conditions permit, without first disconnecting working HTTPS. Manual modes remain available. A full parallel race between authenticated transport candidates is not implemented.
+- **HTTPS:** event-driven operation removes periodic keepalive in full idle, with on-demand recovery and less background activity. Background notifications may be delayed; long idle and post-expiry recovery require field testing.
+- **UDP:** the separate authenticated, on-demand QUIC DATAGRAM lane retains replay protection and reliable-stream fallback in AUTO UDP mode. Manual STREAMS-only and DATAGRAM-only remain diagnostic modes. TCP and control messages use reliable streams.
+- **Android:** simplified profile screen, local direct profiles and subscriptions, selected connection switching, improved dialogs and English/Russian localization. Bounded local event journal with export and clearing, plus transport diagnostics. Logs are not uploaded automatically.
+- **Routing and protocol:** mandatory MBD2 Noise OPEN, explicit `egress_id`, no implicit default exit, and mandatory authenticated control messages. Subscriptions issue profiles with explicit exits. MBD2 is not the HTTP subscription API version.
+- **Server and operations:** updated Origin, administration panel, subscription generator and operator tools. Source includes optional FastCGI worker rotation; it should remain disabled by default. Explicit upgrades and backup procedures remain available.
+
+See [known limitations](RELEASE_NOTES.md).
+
 ## 1.0.0-beta.4.4 — on-demand UDP DATAGRAM, routed exits and release hardening / 2026-11-21
 
 - Per-lane authenticated QUIC DATAGRAM for application UDP: on-demand start, idle expiry, monotonic rekey epochs with independent AEAD contexts, replay protection, fallback to streams. No periodic DATAGRAM keepalive.

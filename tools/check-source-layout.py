@@ -3,11 +3,12 @@ from pathlib import Path
 import sys
 ROOT=Path(__file__).resolve().parents[1]
 LIMITS={".go":700,".java":650}
-# Bounded allowances for the beta.4.4 Android supervisor and home UI.
+# Bounded beta.5 allowances for the verified Android Lab supervisor and UI.
+# This is a line-count guardrail, not a Java correctness or security check.
 ANDROID = ROOT / "android/app/src/main/java/io/mbox/android"
 EXCEPTIONS = {
-    ANDROID / "MBoxVpnService.java": 875,  # wake handler and QS tile
-    ANDROID / "MainActivity.java": 1170,  # compact home, profile refresh, footer links
+    ANDROID / "MBoxVpnService.java": 1150,  # recovery, network events and VPN lifecycle
+    ANDROID / "MainActivity.java": 1350,  # profile management, diagnostics and logging UI
 }
 roots=[ROOT/"client",ROOT/"server",ROOT/"android"/"app"/"src"/"main"/"java"]
 bad=[]

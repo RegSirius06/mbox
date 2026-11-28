@@ -323,13 +323,6 @@ class AdminConfig:
             if result.returncode or not result.stdout.startswith(b'\x89PNG\r\n\x1a\n') or len(result.stdout) > 120000:
                 raise ValueError('QR cannot hold this link; use subscription URL instead')
             return base64.b64encode(result.stdout).decode('ascii')
-        if action == 'exit_default_get':
-            return self.sub_run('exit-default-get')
-        if action == 'exit_default_set':
-            label = data.get('default_exit_name', '')
-            if not isinstance(label, str) or not 1 <= len(label) <= 48 or any(ord(c) < 32 or ord(c) == 127 for c in label):
-                raise ValueError('Invalid default exit name')
-            return self.sub_run('exit-default-set', label)
         if action == 'exit_list':
             return self.sub_run('exit-list')
         if action == 'exit_set':
@@ -346,6 +339,14 @@ class AdminConfig:
             if not isinstance(eid,str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,15}',eid) or data.get('confirm_id') != eid:
                 raise ValueError('Exit deletion requires ID confirmation')
             return self.sub_run('exit-delete',eid)
+        # MBOX_BETA5_SUBSCRIPTION_BRANDING_V1: only an allowlisted name update, never a shell/config rewrite.
+        if action == 'subscription_name_get':
+            return self.sub_run('name-get')
+        if action == 'subscription_name_set':
+            name = data.get('name')
+            if not isinstance(name, str) or not 1 <= len(name) <= 48 or name != name.strip() or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+                raise ValueError('Invalid subscription name')
+            return self.sub_run('name-set', name)
         if action == 'endpoint_list':
             return self.sub_run('endpoint-list')
         if action == 'endpoint_set':
@@ -459,7 +460,10 @@ class AdminConfig:
                 raise ValueError('Deletion requires the exact user ID as confirmation')
             return self.run('user', 'delete', uid, '--yes')
         if action == 'link':
-            cmd = ['user', 'link', uid]
+            egress = data.get('egress_id')
+            if not isinstance(egress, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,15}', egress):
+                raise ValueError('Select an explicit egress ID')
+            cmd = ['user', 'link', uid, '--egress-id', egress]
             if self.quic_url:
                 cmd += ['--quic-url', self.quic_url, '--quic-ca-file', self.quic_ca_file]
             link = self.run(*cmd)
@@ -563,7 +567,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(html)))
             self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             self.send_header('X-Frame-Options', 'DENY')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.end_headers()
@@ -637,14 +641,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(404, {'error': 'Not found'})
         try:
             action = data.get('action')
-            if not isinstance(action, str) or action not in {'add','add_batch','enable','disable','revoke','rotate','renew','limit','expiry_clear','delete','delete_batch','link','sub_issue','sub_revoke','endpoint_list','endpoint_set','endpoint_delete','exit_list','exit_set','exit_delete','exit_default_get','exit_default_set','ctl_read','config_apply','qr_encode'}:
+            if not isinstance(action, str) or action not in {'add','add_batch','enable','disable','revoke','rotate','renew','limit','expiry_clear','delete','delete_batch','link','sub_issue','sub_revoke','endpoint_list','endpoint_set','endpoint_delete','exit_list','exit_set','exit_delete','ctl_read','config_apply','qr_encode','subscription_name_get','subscription_name_set'}:
                 raise ValueError('Invalid action')
             result = ADMIN.execute(action, data)
             if action in ('link', 'sub_issue'):
                 return self.respond(200, {'link': result})
             if action == 'config_apply':
                 return self.respond(200, result)
-            if action in ('endpoint_list', 'exit_list', 'exit_default_get', 'ctl_read'):
+            if action in ('endpoint_list', 'exit_list', 'ctl_read', 'subscription_name_get'):
                 return self.respond(200, {'output': result})
             if action == 'qr_encode':
                 return self.respond(200, {'qr_png': result})

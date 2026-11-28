@@ -41,7 +41,7 @@ REGRU = STATE / "regru" / "current"
 ORIGIN = STATE / "origin" / "current"
 RELAY_TEMPLATE = Path(os.environ.get("MBOX_RELAY_TEMPLATE", "/usr/local/lib/mbox/relay.fcgi"))
 SITE_TEMPLATE = Path(os.environ.get("MBOX_SITE_TEMPLATE", "/usr/local/share/mbox/regru-site"))
-SERVICE = "mbox-server.service"
+SERVICE = os.environ.get("MBOX_SERVICE", "mbox-server.service")
 RUNTIME_STATUS = Path(os.environ.get("MBOX_RUNTIME_STATUS", "/run/mbox/status.json"))
 KEY_TOOL = Path(os.environ.get("MBOX_KEY_TOOL", "/usr/local/bin/mbox-key"))
 ORIGIN_HMAC_KEY = ETC / "origin-hmac.key"
@@ -97,16 +97,7 @@ DEFAULT_LIMITS = {
     "global_queued_bytes": "67108864",
 }
 
-DEFAULT_AUTH = {
-    # Transitional compatibility: new profiles use opaque random auth handles.
-    # Set false after all legacy profiles have migrated.
-    "accept_legacy_client_ids": "true",
-    # MBD1 (beta.4.3) and MBD2 remain supported with this disabled.
-    "accept_legacy_empty_open": "false",
-    # beta.4.3 uses signed controls; fail closed on unsigned requests by default.
-    # Existing installations preserve their current values on upgrade.
-    "require_authenticated_control": "true",
-}
+DEFAULT_AUTH = {"require_authenticated_control": "true"}
 
 
 DEFAULT_QUIC = {"enabled":"false", "url":"", "server_name":"", "ca_file":""}
@@ -115,7 +106,7 @@ DEFAULT_QUIC = {"enabled":"false", "url":"", "server_name":"", "ca_file":""}
 DEFAULT_COVER = {
     "enabled": "false",
     "path": "/api/v1/assets/",
-    "status_file": "/run/mbox/cover-status.json",
+    "status_file": os.environ.get("MBOX_COVER_STATUS", "/run/mbox/cover-status.json"),
     "idle_after_ms": "120000",
     "start_grace_min_ms": "60000",
     "start_grace_max_ms": "180000",
@@ -154,7 +145,7 @@ def mkdirs():
     STATE.mkdir(parents=True, exist_ok=True)
     REGRU.mkdir(parents=True, exist_ok=True)
     try:
-        gid = grp.getgrnam("mbox").gr_gid
+        gid = grp.getgrnam(os.environ.get("MBOX_GROUP", "mbox")).gr_gid
         os.chown(ETC, 0, gid)
         os.chmod(ETC, 0o750)
     except KeyError:
@@ -176,6 +167,17 @@ def load_conf(required=True):
             for k, v in defaults.items():
                 if k not in cp[section]:
                     cp[section][k] = v
+    # One-time config migration: obsolete compatibility settings cannot enable
+    # the removed wire protocol. Reject an unsafe value rather than hide it.
+    if cp.has_option("auth", "accept_legacy_empty_open"):
+        try:
+            if cp.getboolean("auth", "accept_legacy_empty_open"):
+                die("auth.accept_legacy_empty_open is unsupported; disable it before upgrade")
+        except ValueError:
+            die("auth.accept_legacy_empty_open must be false")
+    if "auth" in cp:
+        cp["auth"].pop("accept_legacy_client_ids", None)
+        cp["auth"].pop("accept_legacy_empty_open", None)
     if "server" in cp and "enable_udp" not in cp["server"]:
         cp["server"]["enable_udp"] = "false"
     if "server" in cp and "enable_udp_lab" not in cp["server"]:
@@ -195,7 +197,7 @@ def load_conf(required=True):
 
 def apply_server_read_permissions(cp=None):
     try:
-        gid=grp.getgrnam("mbox").gr_gid
+        gid=grp.getgrnam(os.environ.get("MBOX_GROUP", "mbox")).gr_gid
     except KeyError:
         return
     try:
@@ -367,7 +369,7 @@ def ensure_credential_dir(cp):
     path=Path(cp["server"].get("credential_dir", str(CREDENTIAL_DIR)))
     path.mkdir(parents=True,exist_ok=True)
     try:
-        gid=grp.getgrnam("mbox").gr_gid
+        gid=grp.getgrnam(os.environ.get("MBOX_GROUP", "mbox")).gr_gid
         os.chown(path,0,gid)
         os.chmod(path,0o750)
     except KeyError:
@@ -382,8 +384,6 @@ def credential_object(row, cp):
         "psk":bytes(row["psk"]).hex(),
         "max_sessions":int(row["max_sessions"] or 0),
     }
-    if cp.getboolean("auth","accept_legacy_client_ids"):
-        obj["legacy_id"]=row["id"]
     if row["expires_at"]:
         obj["expires_at"]=row["expires_at"]
     return obj
@@ -397,7 +397,7 @@ def write_credential_row(row, cp):
     tmp.write_text(json.dumps(credential_object(row,cp),separators=(",",":"))+"\n")
     os.chmod(tmp,0o600)
     try:
-        gid=grp.getgrnam("mbox").gr_gid
+        gid=grp.getgrnam(os.environ.get("MBOX_GROUP", "mbox")).gr_gid
         os.chown(tmp,0,gid); os.chmod(tmp,0o640)
     except KeyError:
         pass
@@ -481,7 +481,6 @@ def render_runtime(reload_auth=False, restart=False):
             "credential_dir": cp["server"]["credential_dir"],
             "credential_reload_socket": cp["server"]["credential_reload_socket"],
             "require_authenticated_control": cp.getboolean("auth", "require_authenticated_control"),
-            "accept_legacy_empty_open": cp.getboolean("auth", "accept_legacy_empty_open"),
             "clients": clients,
         },
         "limits": {k:int(cp["limits"][k]) for k in DEFAULT_LIMITS},
@@ -580,9 +579,10 @@ def validate_config(cp):
     except ValueError:
         die("server.enable_udp_lab must be true or false")
     try:
-        cp.getboolean("auth", "require_authenticated_control")
+        if not cp.getboolean("auth", "require_authenticated_control"):
+            die("auth.require_authenticated_control must be true")
     except ValueError:
-        die("auth.require_authenticated_control must be true or false")
+        die("auth.require_authenticated_control must be true")
     credential_dir = Path(cp["server"]["credential_dir"])
     credential_socket = Path(cp["server"]["credential_reload_socket"])
     if not credential_dir.is_absolute():
@@ -639,14 +639,6 @@ def validate_config(cp):
     weights=sum(int(cv[k]) for k in ["quiet_weight","casual_weight","active_weight","burst_weight"])
     if weights <= 0:
         die("cover profile weights sum to zero")
-    try:
-        cp.getboolean("auth","accept_legacy_client_ids")
-    except ValueError:
-        die("auth.accept_legacy_client_ids must be true or false")
-    try:
-        cp.getboolean("auth", "accept_legacy_empty_open")
-    except ValueError:
-        die("auth.accept_legacy_empty_open must be true or false")
     lm=cp["limits"]
     max_sessions=int(lm["max_sessions_global"]); default_sessions=int(lm["default_max_sessions_per_client"])
     streams_per_session=int(lm["max_streams_per_session"]); total_streams=int(lm["max_total_streams"])
@@ -1212,15 +1204,49 @@ def resolve_quic_profile_options(cp, quic_url, quic_ca_file, quic_server_name):
     return {}
 
 
+def checked_explicit_egress(egress_id):
+    if not isinstance(egress_id, str) or re.fullmatch(r'[a-z][a-z0-9_-]{0,15}', egress_id) is None:
+        die('explicit --egress-id is required for beta.5 profiles')
+    file = ETC / 'egress.json'
+    if file.is_symlink() or not file.is_file() or file.stat().st_size > 8192:
+        die('egress.json unavailable')
+    try:
+        rows = json.loads(file.read_text(encoding='utf-8'))['exits']
+    except (ValueError, OSError, KeyError, TypeError):
+        die('invalid egress.json')
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 12:
+        die('invalid egress.json')
+    ids = []
+    for item in rows:
+        if not isinstance(item, dict) or set(item) != {'id', 'name', 'upstream'}:
+            die('invalid egress.json')
+        ident, addr = item['id'], item['upstream']
+        if not isinstance(ident, str) or re.fullmatch(r'[a-z][a-z0-9_-]{0,15}', ident) is None:
+            die('invalid egress.json')
+        if not isinstance(addr, str):
+            die('invalid egress.json')
+        try:
+            host, port = addr[1:].split(']:', 1) if addr.startswith('[') else addr.rsplit(':', 1)
+            if not ipaddress.ip_address(host).is_loopback or not port.isdecimal() or not 1 <= int(port) <= 65535:
+                die('invalid egress.json')
+        except (ValueError, IndexError):
+            die('invalid egress.json')
+        ids.append(ident)
+    if len(ids) != len(set(ids)) or egress_id not in ids:
+        die('unknown or duplicate egress ID')
+    return egress_id
+
+
 def build_link(uid, name=None, network_debug=False, android_http_stack="cronet", deterministic_transport=False,
-               quic_url=None,quic_ca_file=None,quic_server_name=None):
+               quic_url=None,quic_ca_file=None,quic_server_name=None,egress_id=None):
+    route = checked_explicit_egress(egress_id)
     cp=load_conf(); r=get_user(uid)
     pub=read_hex32(cp["server"]["server_public_key"]).hex()
     payload={
         "v":1,
         "name": name or r["label"] or uid,
         "client_id":bytes(r["auth_handle"]).hex(),
-        "transport":{"url":cp["server"]["public_url"],"android_http_stack":android_http_stack},
+        "transport":{"url":cp["server"]["public_url"],"android_http_stack":android_http_stack,"egress_id":route},
         "crypto":{"psk":bytes(r["psk"]).hex(),"server_public_key":pub},
         "camouflage":camo_dict(cp,include_timing=True),
     }
@@ -1237,38 +1263,38 @@ def build_link(uid, name=None, network_debug=False, android_http_stack="cronet",
 
 
 def build_app_link(uid,name=None,network_debug=False,android_http_stack="cronet",deterministic_transport=False,
-                   quic_url=None,quic_ca_file=None,quic_server_name=None):
+                   quic_url=None,quic_ca_file=None,quic_server_name=None,egress_id=None):
     cp=load_conf(); public=urlparse(cp["server"]["public_url"])
     if public.scheme != "https" or not public.hostname: die("Verified Android App Links require HTTPS public_url")
     if quic_url is None and quic_ca_file is None and quic_server_name is None:
-        nested=build_link(uid,name,network_debug,android_http_stack,deterministic_transport)
+        nested=build_link(uid,name,network_debug,android_http_stack,deterministic_transport,egress_id=egress_id)
     else:
         nested=build_link(uid,name,network_debug,android_http_stack,deterministic_transport,
-                          quic_url,quic_ca_file,quic_server_name)
+                          quic_url,quic_ca_file,quic_server_name,egress_id=egress_id)
     host=public.hostname
     if public.port and public.port != 443: host=f"{host}:{public.port}"
     return f"https://{host}/mbox/provision#profile={quote(nested,safe='')}"
 
 
 def user_link(args):
-    print(build_link(args.id,args.name,args.network_debug,args.android_http_stack,args.deterministic_transport,args.quic_url,args.quic_ca_file,args.quic_server_name))
+    print(build_link(args.id,args.name,args.network_debug,args.android_http_stack,args.deterministic_transport,args.quic_url,args.quic_ca_file,args.quic_server_name,egress_id=args.egress_id))
 
 
 def user_app_link(args):
-    print(build_app_link(args.id,args.name,args.network_debug,args.android_http_stack,args.deterministic_transport,args.quic_url,args.quic_ca_file,args.quic_server_name))
+    print(build_app_link(args.id,args.name,args.network_debug,args.android_http_stack,args.deterministic_transport,args.quic_url,args.quic_ca_file,args.quic_server_name,egress_id=args.egress_id))
 
 
 def user_qr(args):
-    link=build_app_link(args.id,args.name,args.network_debug,args.android_http_stack,args.deterministic_transport,args.quic_url,args.quic_ca_file,args.quic_server_name) if args.app_link else build_link(args.id,args.name,args.network_debug,args.android_http_stack,args.deterministic_transport,args.quic_url,args.quic_ca_file,args.quic_server_name)
+    link=build_app_link(args.id,args.name,args.network_debug,args.android_http_stack,args.deterministic_transport,args.quic_url,args.quic_ca_file,args.quic_server_name,egress_id=args.egress_id) if args.app_link else build_link(args.id,args.name,args.network_debug,args.android_http_stack,args.deterministic_transport,args.quic_url,args.quic_ca_file,args.quic_server_name,egress_id=args.egress_id)
     if shutil.which("qrencode"):
         run(["qrencode","-t","ANSIUTF8",link])
     else:
         die("qrencode is not installed; use 'mboxctl user link' or install qrencode")
 
 
-def export_one(uid, outdir, include_qr=True):
+def export_one(uid, outdir, include_qr=True, egress_id=None):
     outdir.mkdir(parents=True,exist_ok=True)
-    link=build_link(uid)
+    link=build_link(uid,egress_id=egress_id)
     lp=outdir/f"{uid}.mbox"; lp.write_text(link+"\n"); os.chmod(lp,0o600)
     if include_qr and shutil.which("qrencode"):
         run(["qrencode","-o",str(outdir/f"{uid}.png"),link])
@@ -1285,11 +1311,11 @@ def user_export(args):
     if str(out).endswith(".tar.gz"):
         with tempfile.TemporaryDirectory(prefix="mbox-export-") as td:
             d=Path(td)/"provisioning"; d.mkdir()
-            for uid in ids: export_one(uid,d,not args.no_qr)
+            for uid in ids: export_one(uid,d,not args.no_qr,args.egress_id)
             with tarfile.open(out,"w:gz") as tf: tf.add(d,arcname="provisioning")
         os.chmod(out,0o600)
     else:
-        for uid in ids: export_one(uid,out,not args.no_qr)
+        for uid in ids: export_one(uid,out,not args.no_qr,args.egress_id)
     print(f"Exported {len(ids)} profile(s) to {out}")
 
 
@@ -2564,10 +2590,10 @@ def make_parser():
     q=us.add_parser("expiry"); q.add_argument("id"); q.add_argument("--days",type=int); q.add_argument("--at"); q.add_argument("--clear",action="store_true"); q.set_defaults(func=user_expiry)
     q=us.add_parser("renew"); q.add_argument("id"); q.add_argument("days",type=int); q.set_defaults(func=user_renew)
     q=us.add_parser("delete"); q.add_argument("ids",nargs="+"); q.add_argument("-y","--yes",action="store_true",help="delete without interactive confirmation"); q.add_argument("--purge",action="store_true",help=argparse.SUPPRESS); q.set_defaults(func=user_delete)
-    q=us.add_parser("link"); q.add_argument("id"); q.add_argument("--name"); q.add_argument("--network-debug",action="store_true"); q.add_argument("--android-http-stack",choices=["cronet","go"],default="cronet"); q.add_argument("--deterministic-transport",action="store_true"); q.add_argument("--quic-url",help="optional numeric HTTPS QUIC endpoint"); q.add_argument("--quic-ca-file",help="optional PEM CA to trust"); q.add_argument("--quic-server-name",help="DNS name verified in TLS (numeric QUIC endpoint remains unchanged)"); q.set_defaults(func=user_link)
-    q=us.add_parser("app-link"); q.add_argument("id"); q.add_argument("--name"); q.add_argument("--network-debug",action="store_true"); q.add_argument("--android-http-stack",choices=["cronet","go"],default="cronet"); q.add_argument("--deterministic-transport",action="store_true"); q.add_argument("--quic-url",help="optional numeric HTTPS QUIC endpoint"); q.add_argument("--quic-ca-file",help="optional PEM CA to trust"); q.add_argument("--quic-server-name",help="DNS name verified in TLS"); q.set_defaults(func=user_app_link)
-    q=us.add_parser("qr"); q.add_argument("id"); q.add_argument("--name"); q.add_argument("--app-link",action="store_true"); q.add_argument("--network-debug",action="store_true"); q.add_argument("--android-http-stack",choices=["cronet","go"],default="cronet"); q.add_argument("--deterministic-transport",action="store_true"); q.add_argument("--quic-url",help="optional numeric HTTPS QUIC endpoint"); q.add_argument("--quic-ca-file",help="optional PEM CA to trust"); q.add_argument("--quic-server-name",help="DNS name verified in TLS"); q.set_defaults(func=user_qr)
-    q=us.add_parser("export"); q.add_argument("ids",nargs="*"); q.add_argument("--all-enabled",action="store_true"); q.add_argument("--output",required=True); q.add_argument("--no-qr",action="store_true"); q.set_defaults(func=user_export)
+    q=us.add_parser("link"); q.add_argument("id"); q.add_argument("--name"); q.add_argument("--network-debug",action="store_true"); q.add_argument("--android-http-stack",choices=["cronet","go"],default="cronet"); q.add_argument("--deterministic-transport",action="store_true"); q.add_argument("--quic-url",help="optional numeric HTTPS QUIC endpoint"); q.add_argument("--quic-ca-file",help="optional PEM CA to trust"); q.add_argument("--quic-server-name",help="DNS name verified in TLS (numeric QUIC endpoint remains unchanged)"); q.add_argument("--egress-id",required=True); q.set_defaults(func=user_link)
+    q=us.add_parser("app-link"); q.add_argument("id"); q.add_argument("--name"); q.add_argument("--network-debug",action="store_true"); q.add_argument("--android-http-stack",choices=["cronet","go"],default="cronet"); q.add_argument("--deterministic-transport",action="store_true"); q.add_argument("--quic-url",help="optional numeric HTTPS QUIC endpoint"); q.add_argument("--quic-ca-file",help="optional PEM CA to trust"); q.add_argument("--quic-server-name",help="DNS name verified in TLS"); q.add_argument("--egress-id",required=True); q.set_defaults(func=user_app_link)
+    q=us.add_parser("qr"); q.add_argument("id"); q.add_argument("--name"); q.add_argument("--app-link",action="store_true"); q.add_argument("--network-debug",action="store_true"); q.add_argument("--android-http-stack",choices=["cronet","go"],default="cronet"); q.add_argument("--deterministic-transport",action="store_true"); q.add_argument("--quic-url",help="optional numeric HTTPS QUIC endpoint"); q.add_argument("--quic-ca-file",help="optional PEM CA to trust"); q.add_argument("--quic-server-name",help="DNS name verified in TLS"); q.add_argument("--egress-id",required=True); q.set_defaults(func=user_qr)
+    q=us.add_parser("export"); q.add_argument("ids",nargs="*"); q.add_argument("--all-enabled",action="store_true"); q.add_argument("--output",required=True); q.add_argument("--no-qr",action="store_true"); q.add_argument("--egress-id",required=True); q.set_defaults(func=user_export)
     c=sp.add_parser("config"); cs=c.add_subparsers(dest="sub",required=True)
     q=cs.add_parser("show"); q.set_defaults(func=config_show)
     q=cs.add_parser("upgrade"); q.set_defaults(func=config_upgrade)
@@ -2610,7 +2636,7 @@ def make_parser():
     q=bs.add_parser("verify"); q.add_argument("path"); q.set_defaults(func=backup_verify)
     q=bs.add_parser("list"); q.add_argument("--directory",default="/root"); q.set_defaults(func=backup_list)
     q=bs.add_parser("prune"); q.add_argument("--directory",default="/root"); q.add_argument("--keep",type=int,default=3); q.add_argument("--dry-run",action="store_true"); q.set_defaults(func=backup_prune)
-    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-beta.4.4"))
+    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-beta.5"))
     return p
 
 

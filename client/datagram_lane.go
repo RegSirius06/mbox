@@ -14,7 +14,7 @@ import (
 
 // On-demand QUIC DATAGRAM: no periodic PINGs. Retire idle QUIC lanes and
 // reattach on subsequent real UDP traffic with a fresh authenticated epoch.
-// Epoch 0 is accepted by the older one-shot DATAGRAM origin.
+// beta.5 always uses an authenticated, nonzero epoch (no old one-shot attach).
 func (t *tunnel) startDatagramLane() {
 	if t.udpMode == "streams" || !enableUDPClient || os.Getenv("MBOX_DATAGRAM") != "1" || os.Getenv("MBOX_HTTP_BRIDGE_ADDR") != "" {
 		return
@@ -27,12 +27,13 @@ func (t *tunnel) startDatagramLane() {
 		return
 	}
 	t.datagramMu.Lock()
-	if t.datagramRunning || time.Now().Before(t.datagramRetryAfter) || t.datagramEpoch > dgram.MaxEpoch {
+	if t.datagramRunning || time.Now().Before(t.datagramRetryAfter) || t.datagramEpoch >= dgram.MaxEpoch {
 		t.datagramMu.Unlock()
 		return
 	}
+	// A lost accept still consumes the epoch; never reuse AEAD key+nonce.
+	t.datagramEpoch++
 	epoch := t.datagramEpoch
-	t.datagramEpoch++ // even a lost accept consumes the attempt; never reuse keys
 	t.datagramRunning = true
 	t.datagramMu.Unlock()
 	go func() {
@@ -98,18 +99,14 @@ func (t *tunnel) tryDatagramLane(path string, epoch uint32) bool {
 	}()
 	_ = c.SetDeadline(time.Now().Add(dgram.SetupTimeout))
 	up, down := t.crypto.up.DatagramSecret(), t.crypto.down.DatagramSecret()
-	request := dgram.Attach(up, t.sid)
-	if epoch != 0 {
-		request = dgram.AttachEpoch(up, t.sid, epoch)
-	}
+	request := dgram.AttachEpoch(up, t.sid, epoch)
 	if dgram.WriteFull(c, request) != nil {
 		log.Print("DATAGRAM code=ATTACH_WRITE_FAILED")
 		return false
 	}
 	var proof [dgram.ProofSize]byte
 	if _, err = io.ReadFull(c, proof[:]); err != nil ||
-		(epoch == 0 && !dgram.VerifyProof(down, t.sid, "accept", proof[:])) ||
-		(epoch != 0 && !dgram.VerifyAcceptEpoch(down, t.sid, epoch, proof[:])) {
+		!dgram.VerifyAcceptEpoch(down, t.sid, epoch, proof[:]) {
 		log.Print("DATAGRAM code=NEGOTIATION_FAILED")
 		return false
 	}

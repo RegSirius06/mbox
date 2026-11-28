@@ -81,7 +81,7 @@ def test_runtime_status_reader(tmp_path, monkeypatch):
 
 
 def test_user_link_parser_network_debug():
-    args=m.make_parser().parse_args(['user','link','alice','--network-debug'])
+    args=m.make_parser().parse_args(['user','link','alice','--network-debug','--egress-id','dk'])
     assert args.id=='alice' and args.network_debug is True
 
 
@@ -90,21 +90,21 @@ def test_build_app_link_keeps_profile_out_of_query(monkeypatch):
         pass
     cp={'server':{'public_url':'https://vpn.example.com/base'}}
     monkeypatch.setattr(m,'load_conf',lambda:cp)
-    monkeypatch.setattr(m,'build_link',lambda uid,name=None,network_debug=False,android_http_stack='cronet',deterministic_transport=False:'mbox://secret-payload#alice')
-    got=m.build_app_link('alice')
+    monkeypatch.setattr(m,'build_link',lambda uid,name=None,network_debug=False,android_http_stack='cronet',deterministic_transport=False,egress_id=None:'mbox://secret-payload#alice')
+    got=m.build_app_link('alice',egress_id='dk')
     assert '?profile=' not in got
     assert '#profile=' in got
 
 
 def test_user_link_parser_android_http_stack():
-    args=m.make_parser().parse_args(['user','link','alice','--android-http-stack','go'])
+    args=m.make_parser().parse_args(['user','link','alice','--android-http-stack','go','--egress-id','dk'])
     assert args.android_http_stack == 'go'
-    args=m.make_parser().parse_args(['user','link','alice'])
+    args=m.make_parser().parse_args(['user','link','alice','--egress-id','dk'])
     assert args.android_http_stack == 'cronet'
 
 
 def test_user_link_parser_deterministic_transport():
-    args=m.make_parser().parse_args(['user','link','alice','--deterministic-transport'])
+    args=m.make_parser().parse_args(['user','link','alice','--deterministic-transport','--egress-id','dk'])
     assert args.deterministic_transport is True
 
 
@@ -142,8 +142,8 @@ def test_db_migrates_opaque_auth_handles(tmp_path, monkeypatch):
     assert isinstance(row['auth_handle'], bytes) and len(row['auth_handle']) == 16
 
 
-def test_default_auth_keeps_staged_legacy_compatibility():
-    assert m.DEFAULT_AUTH['accept_legacy_client_ids'] == 'true'
+def test_default_auth_is_strict_and_no_legacy_switches():
+    assert m.DEFAULT_AUTH == {'require_authenticated_control': 'true'}
 
 
 def _credential_test_env(tmp_path, monkeypatch):
@@ -170,7 +170,7 @@ def _credential_test_env(tmp_path, monkeypatch):
     return cp
 
 
-def test_credential_object_uses_opaque_handle_and_legacy_alias(tmp_path, monkeypatch):
+def test_credential_object_uses_only_opaque_handle(tmp_path, monkeypatch):
     cp=_credential_test_env(tmp_path,monkeypatch)
     con=m.db_connect(); ts=m.now()
     con.execute("INSERT INTO users(id,auth_handle,psk,enabled,label,note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",('alice',m.allocate_auth_handle(con),b'p'*32,1,'Alice','',ts,ts)); con.commit()
@@ -179,7 +179,7 @@ def test_credential_object_uses_opaque_handle_and_legacy_alias(tmp_path, monkeyp
     assert len(obj['auth_handle']) == 32
     assert obj['auth_handle'] != 'alice'
     assert obj['internal_id'] == 'alice'
-    assert obj['legacy_id'] == 'alice'
+    assert 'legacy_id' not in obj
     assert obj['psk'] == (b'p'*32).hex()
 
 

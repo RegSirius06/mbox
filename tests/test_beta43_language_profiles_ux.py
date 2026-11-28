@@ -21,8 +21,11 @@ def test_no_public_advanced_or_manual_transport_selector():
     assert 'this::showLabTools' not in settings
     assert 'this::showLanguagePage' in settings
     assert 'Page.ADVANCED' not in MAIN
-    assert 'if (!AppRuntime.udpLabEnabled(this)) return;' in MAIN
-    assert 'this::showLabTools' in MAIN
+    diagnostics=MAIN.split('private void showDiagnostics()',1)[1].split('private void confirmClearEventLogs()',1)[0]
+    assert 'TransportSettings.show(this)' in diagnostics
+    assert 'if (AppRuntime.udpLabEnabled(this))' not in diagnostics
+    assert 'this::runUdpProbe' in diagnostics
+    assert 'this::showLabTools' not in MAIN
 
 def test_local_delete_requires_stopped_tunnel_and_checkbox():
     method=MAIN.split('private void showDeleteDirectProfile() {',1)[1].split('private String diagnosticsSnapshot()',1)[0]

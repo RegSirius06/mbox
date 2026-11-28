@@ -12,23 +12,19 @@ def test_telegram_is_next_to_github_in_home_footer():
     assert 'addPageAction(content, "Telegram community"' not in settings
 
 
-def test_installer_compatibility_switches_are_explicit_only():
+def test_beta5_installer_no_longer_offers_legacy_modes():
     install = (ROOT / "install.sh").read_text()
-    assert "LEGACY_IDS_MODE=""" in install
-    assert "LEGACY_EMPTY_MODE=""" in install
-    assert "LEGACY_CONTROL_MODE=""" in install
-    for flag in ('--legacy-client-ids=on', '--legacy-client-ids=off',
-                 '--legacy-empty-open=on', '--legacy-empty-open=off',
-                 '--legacy-unsigned-control=on', '--legacy-unsigned-control=off'):
-        assert flag in install
-    assert 'if [[ -n "$LEGACY_IDS_MODE$LEGACY_EMPTY_MODE$LEGACY_CONTROL_MODE" ]]' in install
     assert 'mboxctl sync >/dev/null' in install
+    assert 'LEGACY_IDS_MODE' not in install
+    assert 'LEGACY_EMPTY_MODE' not in install
+    assert 'LEGACY_CONTROL_MODE' not in install
 
 
-def test_legacy_open_defaults_on_without_downgrading_existing_security():
+def test_beta5_open_is_canonical_and_control_is_authenticated():
     ctl = (ROOT / "tools/mboxctl/mboxctl.py").read_text()
-    assert '"accept_legacy_client_ids": "true"' in ctl
-    assert '"accept_legacy_empty_open": "false"' in ctl
     assert '"require_authenticated_control": "true"' in ctl
-    config = (ROOT / "server/config_runtime.go").read_text()
-    assert 'cfg.Crypto.AcceptLegacyEmptyOpen != nil && *cfg.Crypto.AcceptLegacyEmptyOpen' in config
+    assert '"accept_legacy_client_ids": "true"' not in ctl
+    server = (ROOT / "server/crypto.go").read_text()
+    assert 'parseNoiseRoutePayload(payload)' in server
+    assert '[]byte("MBD2")' in server
+    assert '[]byte("MBD1")' not in server

@@ -8,7 +8,7 @@ ANDROID = ROOT / "android/app/src/main/java/io/mbox/android"
 def test_debug_udp_probe_is_pinned_to_vpn_network():
     probe = (ANDROID / "UdpLabProbe.java").read_text()
     activity = (ANDROID / "MainActivity.java").read_text()
-    assert "AppRuntime.udpLabEnabled(context)" in probe
+    assert "AppRuntime.udpLabEnabled(context)" not in probe
     assert "State.CONNECTED" in probe
     assert "NetworkCapabilities.TRANSPORT_VPN" in probe
     # Mapped DNS yields a fake IP in 100.64/10, which the UDP lab rejects.

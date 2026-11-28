@@ -35,11 +35,22 @@ def test_gitleaks_fixture_allowlist_is_narrow_and_default_rules_remain():
     assert config['extend']['useDefault'] is True
     assert len(config['rules']) == 1
     assert config['rules'][0]['id'] == 'generic-api-key'
-    assert len(config['rules'][0]['allowlists']) == 1
+    assert len(config['rules'][0]['allowlists']) == 2
     allowed = config['rules'][0]['allowlists'][0]
     assert allowed['condition'] == 'AND'
     assert allowed['regexTarget'] == 'secret'
-    assert len(allowed['paths']) == 3
+    assert set(allowed['paths']) == {
+        r'^server/credential_admin_boundary_test\.go$',
+        r'^server/credential_file_secure_open_test\.go$',
+        r'^server/legacy_wire_removed_test\.go$',
+        r'^tests/BridgeAuthGateHarness\.java$',
+    }
     assert all(p.startswith('^') and p.endswith('$') for p in allowed['paths'])
     assert len(allowed['regexes']) == 2
     assert all(r.startswith('^') and r.endswith('$') for r in allowed['regexes'])
+    # Second exception is limited to one historical synthetic fixture.
+    quic_fixture = config['rules'][0]['allowlists'][1]
+    assert quic_fixture['condition'] == 'AND'
+    assert quic_fixture['regexTarget'] == 'secret'
+    assert quic_fixture['paths'] == [r'^native-quic/protected_dial_test\.go$']
+    assert quic_fixture['regexes'] == [r'^0123456789abcdef0123456789abcdef$']

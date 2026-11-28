@@ -28,7 +28,6 @@ from urllib.parse import urlsplit
 DB = Path(os.environ.get('MBOX_STATE', '/var/lib/mbox')) / 'users.db'
 CONF = Path(os.environ.get('MBOX_ETC', '/etc/mbox')) / 'mbox.conf'
 EGRESS = Path(os.environ.get('MBOX_EGRESS', str(CONF.parent / 'egress.json')))
-DEFAULT_EXIT_LABEL = Path(os.environ.get('MBOX_SUB_DEFAULT_EXIT_LABEL', str(CONF.parent / 'subscription-default-exit-label')))
 INGRESS = Path(os.environ.get('MBOX_SUB_ENDPOINTS', '/etc/mbox/subscription-endpoints.json'))
 CTL = Path(os.environ.get('MBOX_SUB_CTL', '/usr/local/bin/mboxctl'))
 LINK_KEY = Path(os.environ.get('MBOX_SUB_LINK_KEY', '/etc/mbox/subscription-link.key'))
@@ -215,10 +214,8 @@ def configured_endpoints():
     cp = configparser.ConfigParser(interpolation=None)
     if not cp.read(CONF):
         fail('mbox.conf not found')
-    primary = checked_url(cp['server']['public_url'])
-    primary = {'id': 'primary', 'name': 'Primary', 'url': primary}
     if not INGRESS.exists():
-        return [primary]
+        fail('explicit ingress configuration required: subscription-endpoints.json')
     if INGRESS.is_symlink() or INGRESS.stat().st_size > 8192:
         fail('invalid endpoints file')
     v = json.loads(INGRESS.read_text(encoding='utf-8'))
@@ -241,7 +238,23 @@ def configured_endpoints():
     return entries
 
 
-def write_endpoints(items):
+# MBOX_BETA5_SUBSCRIPTION_BRANDING_V1: user-facing service label, independent of endpoint names/IDs.
+def subscription_name():
+    if not INGRESS.exists(): return 'MBox VPN'
+    if not INGRESS.is_file() or INGRESS.is_symlink() or INGRESS.stat().st_size > 8192:
+        fail('invalid subscription metadata file')
+    data = json.loads(INGRESS.read_text(encoding='utf-8'))
+    if not isinstance(data, dict): fail('invalid subscription metadata')
+    return checked_subscription_name(data.get('name', 'MBox VPN'))
+
+
+def checked_subscription_name(name):
+    if not isinstance(name, str) or not 1 <= len(name) <= 48 or name != name.strip() or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        fail('subscription name must be 1..48 printable characters')
+    return name
+
+
+def write_endpoints(items, name=None):
     if not INGRESS.parent.is_dir() or INGRESS.is_symlink():
         fail('endpoints directory absent or file is symlink')
     # Validate the candidate fully before changing the file.
@@ -251,7 +264,8 @@ def write_endpoints(items):
         if not ENDPOINT_ID.fullmatch(x['id']) or not 1 <= len(x['name']) <= 48:
             fail('invalid ingress')
         checked_url(x['url'])
-    payload = (json.dumps({'endpoints': items}, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+    name = checked_subscription_name(name if name is not None else (subscription_name() if INGRESS.exists() else 'MBox VPN'))
+    payload = (json.dumps({'name': name, 'endpoints': items}, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
     tmp = INGRESS.with_name('.subscription-endpoints.' + str(os.getpid()) + '.tmp')
     fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     try:
@@ -290,11 +304,11 @@ def valid_egress(entry):
 
 def configured_exits():
     if not EGRESS.exists():
-        return []
+        fail('explicit exits configuration required: egress.json')
     if EGRESS.is_symlink() or EGRESS.stat().st_size > 8192 or not EGRESS.is_file():
         fail('invalid egress file')
     obj = json.loads(EGRESS.read_text(encoding='utf-8'))
-    if not isinstance(obj, dict) or set(obj) != {'exits'} or not isinstance(obj['exits'],list) or len(obj['exits']) > 12:
+    if not isinstance(obj, dict) or set(obj) != {'exits'} or not isinstance(obj['exits'],list) or not 1 <= len(obj['exits']) <= 12:
         fail('invalid egress file')
     exits = [valid_egress(row) for row in obj['exits']]
     if len({item['id'] for item in exits}) != len(exits):
@@ -303,7 +317,7 @@ def configured_exits():
 
 
 def write_exits(rows):
-    if not EGRESS.parent.is_dir() or EGRESS.is_symlink() or len(rows) > 12:
+    if not EGRESS.parent.is_dir() or EGRESS.is_symlink() or not 1 <= len(rows) <= 12:
         fail('unsafe egress location')
     checked=[valid_egress(row) for row in rows]
     if len({row['id'] for row in checked}) != len(checked):
@@ -324,36 +338,6 @@ def write_exits(rows):
         tmp.unlink(missing_ok=True)
 
 
-def validate_default_exit_label(label):
-    if not isinstance(label, str) or not 1 <= len(label) <= 48 or any(ord(c) < 32 or ord(c) == 127 for c in label):
-        fail('invalid default exit label')
-    return label
-
-
-def default_exit_label():
-    if not DEFAULT_EXIT_LABEL.exists() and not DEFAULT_EXIT_LABEL.is_symlink():
-        return 'Default'
-    if DEFAULT_EXIT_LABEL.is_symlink() or not DEFAULT_EXIT_LABEL.is_file() or DEFAULT_EXIT_LABEL.stat().st_size > 192:
-        fail('invalid default exit label file')
-    return validate_default_exit_label(DEFAULT_EXIT_LABEL.read_text(encoding='utf-8').removesuffix('\n'))
-
-
-def write_default_exit_label(label):
-    label = validate_default_exit_label(label)
-    if not DEFAULT_EXIT_LABEL.parent.is_dir() or DEFAULT_EXIT_LABEL.parent.is_symlink() or DEFAULT_EXIT_LABEL.is_symlink():
-        fail('unsafe default exit label location')
-    temp = DEFAULT_EXIT_LABEL.with_name('.subscription-default-exit-' + secrets.token_hex(6) + '.tmp')
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-            stream.write(label + '\n')
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temp, DEFAULT_EXIT_LABEL)
-    finally:
-        temp.unlink(missing_ok=True)
-
-
 def ctl_module():
     # Reuse the authoritative beta.4.2 profile generator; no second wire codec.
     loader = SourceFileLoader('_mbox_subscription_ctl', str(CTL))
@@ -369,7 +353,9 @@ def ctl_module():
 
 
 def profile_link(ctl, uid, entry, exit_row=None, display_name=None):
-    link = ctl.build_link(uid)
+    if exit_row is None:
+        fail('every profile requires an explicit egress')
+    link = ctl.build_link(uid, egress_id=exit_row['id'])
     if not link.startswith('mbox://'):
         fail('mboxctl returned an invalid link')
     token = link[7:].split('#', 1)[0]
@@ -377,7 +363,7 @@ def profile_link(ctl, uid, entry, exit_row=None, display_name=None):
     obj = json.loads(raw)
     obj['name'] = display_name if display_name is not None else (entry['name'] if exit_row is None else exit_row['name'] + ' · ' + entry['name'])
     obj['transport']['url'] = entry['url']
-    if exit_row is not None: obj['transport']['egress_id'] = exit_row['id']
+    obj['transport']['egress_id'] = exit_row['id']
     raw = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     return 'mbox://' + base64.urlsafe_b64encode(raw).decode('ascii').rstrip('=') + '#' + entry['id']
 
@@ -406,33 +392,22 @@ def subscription_document(token, extended=False):
         return None
     endpoints = configured_endpoints()
     ctl = ctl_module()
-    exits = configured_exits() if extended else []
-    if exits:
-        # Preserve existing ingress profile IDs, so an update never silently
-        # redirects a beta.4.3-selected profile to a different country.
-        if len(endpoints)*(len(exits)+1)>MAX_PROFILES:
-            fail('too many ingress-exit combinations (max 12)')
-        base_name = default_exit_label()
-        # For a single ingress display only the country/exit label, not the
-        # implementation detail "Primary". Keep all endpoint IDs unchanged.
-        def display(exit_name, endpoint):
-            return exit_name if len(endpoints) == 1 else exit_name + ' · ' + endpoint['name']
-        profiles = [{'id': x['id'], 'name': display(base_name, x),
-                     'link': profile_link(ctl, row['id'], x, display_name=display(base_name, x))}
-                    for x in endpoints]
-        profiles += [{'id': x['id'] + '_' + e['id'], 'name': display(e['name'], x),
-                      'link': profile_link(ctl, row['id'], x, e, display_name=display(e['name'], x))}
-                     for x in endpoints for e in exits]
-    else:
-        profiles = [{'id': x['id'], 'name': x['name'], 'link': profile_link(ctl,row['id'],x)}
-                    for x in endpoints]
+    exits = configured_exits()
+    if len(endpoints) * len(exits) > MAX_PROFILES:
+        fail('too many ingress-exit combinations (max 12)')
+    def display(exit_name, endpoint):
+        return exit_name if len(endpoints) == 1 else exit_name + ' · ' + endpoint['name']
+    profiles = [{'id': x['id'] + '_' + e['id'], 'name': display(e['name'], x),
+                 'link': profile_link(ctl, row['id'], x, e, display_name=display(e['name'], x))}
+                for x in endpoints for e in exits]
     # Fail closed before emitting an unusable Android bundle when ingress and
     # exit IDs collide or their combination exceeds the 32-byte profile ID cap.
     ids=[p['id'] for p in profiles]
     if len(ids)!=len(set(ids)) or any(not ENDPOINT_ID.fullmatch(x) for x in ids):
         fail('duplicate or oversized subscription profile ID')
     return {
-        'version': 2 if exits else 1,
+        'version': 2,
+        'name': subscription_name(),
         'generated_at': datetime.now(timezone.utc).isoformat(),
         'account': {'expires_at': row['expires_at'],
                     'session_limit': row['max_sessions'],
@@ -518,16 +493,8 @@ def command(args):
     if args.operation == 'check':
         configured_endpoints()
         configured_exits()
-        default_exit_label()
         public_url()
         print('CONFIG OK: endpoints='+str(len(configured_endpoints())))
-        return
-    if args.operation == 'exit-default-get':
-        print(default_exit_label())
-        return
-    if args.operation == 'exit-default-set':
-        write_default_exit_label(args.name)
-        print('DEFAULT EXIT LABEL SAVED')
         return
     if args.operation == 'exit-list':
         for row in configured_exits():
@@ -543,6 +510,13 @@ def command(args):
         rows=[row for row in configured_exits() if row['id'] != args.id]
         write_exits(rows)
         print('EXIT DELETED:',args.id)
+        return
+    if args.operation == 'name-get':
+        print(subscription_name())
+        return
+    if args.operation == 'name-set':
+        write_endpoints(configured_endpoints(), name=checked_subscription_name(args.name))
+        print('NAME SAVED')
         return
     if args.operation == 'endpoint-list':
         for x in configured_endpoints():
@@ -594,10 +568,10 @@ def main():
     sub = p.add_subparsers(dest='operation', required=True)
     sub.add_parser('check')
     sub.add_parser('exit-list')
-    sub.add_parser('exit-default-get')
-    a = sub.add_parser('exit-default-set'); a.add_argument('name')
     a = sub.add_parser('exit-set'); a.add_argument('id'); a.add_argument('name'); a.add_argument('upstream')
     a = sub.add_parser('exit-delete'); a.add_argument('id')
+    sub.add_parser('name-get')
+    a = sub.add_parser('name-set'); a.add_argument('name')
     sub.add_parser('endpoint-list')
     a = sub.add_parser('endpoint-set'); a.add_argument('id'); a.add_argument('name'); a.add_argument('url')
     a = sub.add_parser('endpoint-delete'); a.add_argument('id')

@@ -35,13 +35,17 @@ def test_old_subscription_files_preserved_and_no_unintended_revoke():
     assert 'revoke-all' not in src
 
 
-def test_switch_profile_only_when_vpn_stopped_and_debug_transport_hidden():
+def test_profile_picker_lists_saved_profiles_without_exposing_debug_transport():
     ui = (ANDROID / 'MainActivity.java').read_text()
-    assert 'private void showLabTools()' in ui
-    assert 'if (!AppRuntime.udpLabEnabled(this)) return;' in ui
-    assert 'this::showLabTools' in ui
-    assert 'showTransportDialog()' in ui
-    assert 'SubscriptionStore.selectEndpoint(this,id,which)' in ui
+    service = (ANDROID / 'MBoxVpnService.java').read_text()
+    chooser = ui.split('private void chooseLocationFromHome()', 1)[1].split('private void selectDirectProfile', 1)[0]
+    assert 'if (!vpnStopped()) return;' not in chooser
+    assert 'DirectProfiles.list(this)' in chooser
+    assert 'SubscriptionStore.ids(this)' in chooser
+    assert 'requestProfileSelection' in ui
+    assert 'ACTION_SWITCH_DIRECT' in service and 'ACTION_SWITCH_SUBSCRIPTION' in service
+    assert 'this::showLabTools' not in ui
+    assert 'private void showTransportDialog()' not in ui
     assert 'SubscriptionStore.importUrl(this, url)' in ui
     assert 'SubscriptionStore.refreshAll(this)' in ui
     assert 'SubscriptionStore.saveDirect(this, value)' in ui

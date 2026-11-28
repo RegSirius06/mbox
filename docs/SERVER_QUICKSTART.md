@@ -1,75 +1,34 @@
-**beta.4.4 operator note:** `bash install.sh --check` is read-only and does not prove a clean fresh-install. Updating a working VPS must preserve its configured systemd unit, DATAGRAM Unix socket/ACL and separate native QUIC gateway. Do not use a general installer as a substitute for backups and an explicit maintenance window. For multiple exit countries, see [Subscriptions](MBOX_SUBSCRIPTIONS.md).
+# Server setup — 1.0.0-beta.5
+[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md)
 
-# MBox 1.0.0-beta.4.4: first-time server setup
+Use a Linux VPS with root SSH, required Go/system packages, configured TLS and network endpoints. A separate FastCGI shared host is optional. Origin routes to a configured local SOCKS5 exit; the relay is an ingress, not the exit.
 
-[Русский](ru/SERVER_QUICKSTART.md) · [Android user guide](GETTING_STARTED.md) · [Admin reference](ADMIN.md)
-
-This is a starting point for someone who owns a Linux VPS. Prior knowledge of FastCGI, Noise or HMAC is not required.
-
-## Requirements
-
-- Linux VPS with **root SSH** administration access. The *origin* receives MBox VPN sessions and may forward to a separate Internet exit.
-- MBox source files, system dependencies, and Go toolchain (checked by the installer). QUIC/HTTPS requires appropriate network, domain, port, and TLS configuration.
-- Optionally, a **separate shared hosting** account supporting FastCGI (for example REG.RU) as a public HTTPS ingress. It does not need to reside on the origin VPS.
-- A verified backup if this is not a fresh server.
-
-## Components
-
-```text
-Android --QUIC/UDP-------------------------> origin VPS -> Internet / exit
-        +--HTTPS--> shared hosting FastCGI -> origin VPS ---+
-Operator --SSH tunnel--> private admin Unix socket on VPS
-```
-
-Shared hosting is not automatically your Internet exit. Beginners should bring up the origin and test a profile before introducing the optional HTTPS relay.
-
-## Step 1. Check prerequisites
-
-From a copy of the repository **on the VPS**:
+From the checked-out release source on the VPS:
 
 ```bash
-./install.sh --check
-```
-
-This is a read-only check. Fix reported missing requirements before installing.
-
-## Step 2. Install a fresh origin
-
-Run `./install.sh` from an **interactive terminal** and choose **1) New server installation**. This invokes `--fresh-install` and can offer an optional REG.RU setup wizard afterward. Without an interactive terminal, running it with no arguments remains a safe no-op. To skip the menu, explicitly run `./install.sh --fresh-install`.
-
-**Do not** use `--fresh-install` on an existing MBox installation. The installer refuses an existing config.
-
-## Step 3. Verify the origin
-
-```bash
+bash install.sh --check
+# ONLY for a fresh server:
+bash install.sh --fresh-install
 mboxctl version
 mboxctl doctor
-mboxctl resources
-systemctl is-active mbox-server.service
 ```
 
-Back up configuration, server secrets and SQLite user database securely. Never publish these in bug reports or screenshots.
+The check is read-only; it is not proof of a successful installation. Fresh install must not be used on an existing deployment. Configure explicit exit IDs in the admin panel, check the local SOCKS5 services, and provision profiles with an explicit egress. See [subscriptions](MBOX_SUBSCRIPTIONS.md).
 
-## Step 4. Web administration
+## Existing deployment
 
-Install separately with `./install.sh --with-admin` if needed. The recommended access path is a local browser over an **SSH tunnel**:
+Back up configuration, server keys, SQLite users and subscription data before a maintenance window. Old clients are not wire-compatible: coordinate the client/profile refresh with server upgrade. Do not discard users or rotate keys solely for this upgrade.
 
 ```bash
-ssh -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@YOUR_VPS
+bash install.sh --check
+bash install.sh --upgrade-origin
+bash install.sh --with-subscriptions
+mboxctl config validate
+mboxctl doctor
 ```
 
-Open `http://127.0.0.1:8765/` locally. A public `https://panel.example.com` is an **opt-in** Caddy reverse-proxy configuration with Host/Origin allowlisting, protected cookies and additional access control; see [the public-panel guide](MBOX_ADMIN_PUBLIC_ACCESS.md). Do not expose the unprotected admin HTTP interface directly.
+Origin restarts; sessions may reconnect. Preserve printed backup paths. Subscriptions/admin install separately; existing QUIC and Caddy are not automatically upgraded or configured by these commands. Check the native gateway against the chosen release independently. See [admin access](MBOX_ADMIN_PUBLIC_ACCESS.md) and [subscriptions](MBOX_SUBSCRIPTIONS.md).
 
-## Step 5. Provision a user
+For an optional REG.RU relay, use `mboxctl relay deploy --dry-run` and review the intended remote webroot and private directory before explicit `mboxctl relay deploy`. Preserve `BACKUP_ID`; `mboxctl relay rollback --help` describes the supported rollback parameters. Keep rotation disabled unless deliberately configured and validated. Check `mboxctl relay status`, `mboxctl relay stats` and a small authorized `mboxctl relay bench --requests 12 --concurrency 1 --rps 1 --timeout 5 --confirm`. See [shared hosting](REG_RU_SHARED_HOSTING.md). Do not assume the beta.5 relay is stable merely because deployment succeeds.
 
-Create a user and obtain a `mbox://` profile or HTTPS subscription from the panel. Both are bearer secrets. On the Android device, import the link and connect according to [the user guide](GETTING_STARTED.md).
-
-## Step 6 (optional). FastCGI shared-hosting relay
-
-The first-install wizard may offer SSH deployment of a REG.RU/shared-hosting frontend. It asks for a `user@host`, an absolute webroot path, a **private directory outside webroot**, the origin `server.json`, and the built `relay.fcgi`. It runs `mboxctl relay deploy --dry-run`, then requires an explicit `DEPLOY` confirmation before transfer.
-
-It does **not** buy hosting, connect to a REG.RU account API, or store SSH passwords. See [shared hosting](REG_RU_SHARED_HOSTING.md) and [wizard details](BETA4_3_INSTALL_WIZARD.md).
-
-## Updating an existing origin
-
-`--check` is read-only, `--with-admin` updates the admin UI/CLI, and `--with-subscriptions` updates subscriptions/admin. **`--upgrade-origin` replaces origin binaries and restarts `mbox-server.service`**; active clients can disconnect. Perform it only after a verified backup and an explicit maintenance decision. Updating the panel HTML alone does not update the origin version; confirm with `mboxctl version`.
+After upgrade check service status, user count, real QUIC and HTTPS, and correct exit IP. Restore only appropriate components from verified backups; do not blindly overwrite a live database. Full fresh-install/rollback acceptance remains open (#12).

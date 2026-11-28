@@ -42,7 +42,7 @@ def test_admin_preserves_api_and_no_live_regru_polling():
     assert 'data-mbox-tab="clients"' in ADMIN
     assert 'data-mbox-tab="subscriptions"' in ADMIN
     assert 'data-mbox-tab="diagnostics"' in ADMIN
-    assert 'beta.4.4' in ADMIN
+    assert 'beta.5' in ADMIN
     assert 'REG.RU · CPU / ресурсы' in ADMIN
     assert 'Не тарифная статистика REG.RU.' in ADMIN
     assert 'Автоматического опроса нет.' in ADMIN
@@ -58,6 +58,11 @@ def test_relay_wizard_does_not_auto_deploy():
     assert 'mboxctl "${args[@]}"' in script
     assert 'read -r' in script
     assert 'relay-setup.sh' in INSTALL
-    assert 'if (( FRESH_INSTALL )) && [[ -t 0 ]]' in INSTALL
+    assert (
+        'if (( FRESH_INSTALL )); then\n'
+        '  installer_ok\n'
+        '  installer_step "Optional REG.RU setup (interactive)"\n'
+        '  if [[ -t 0 ]]; then'
+    ) in INSTALL
     assert subprocess.run(['bash','-n',str(WIZARD)]).returncode == 0
     assert subprocess.run(['bash','-n',str(ROOT/'install.sh')]).returncode == 0

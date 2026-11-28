@@ -32,10 +32,13 @@ def sandbox(tmp_path, monkeypatch):
     con.commit()
     con.close()
     stub = tmp_path / 'mboxctl'
-    stub.write_text('''import base64, json\ndef build_link(uid):\n    v={"v":1,"name":uid,"client_id":"0123456789abcdef0123456789abcdef", "transport":{"url":"https://reg.example/mbox","quic_url":"https://1.2.3.4:7443","quic_server_name":"vps.example"}, "crypto":{"psk":"11"*32,"server_public_key":"22"*32},"camouflage":{}}\n    return "mbox://"+base64.urlsafe_b64encode(json.dumps(v).encode()).decode().rstrip("=")+"#"+uid\n''')
+    stub.write_text('''import base64, json\ndef build_link(uid, egress_id=None):\n    v={"v":1,"name":uid,"client_id":"0123456789abcdef0123456789abcdef", "transport":{"url":"https://reg.example/mbox","quic_url":"https://1.2.3.4:7443","quic_server_name":"vps.example"}, "crypto":{"psk":"11"*32,"server_public_key":"22"*32},"camouflage":{}}\n    return "mbox://"+base64.urlsafe_b64encode(json.dumps(v).encode()).decode().rstrip("=")+"#"+uid\n''')
     monkeypatch.setattr(mod, 'DB', state / 'users.db')
     monkeypatch.setattr(mod, 'CONF', etc / 'mbox.conf')
     monkeypatch.setattr(mod, 'INGRESS', etc / 'subscription-endpoints.json')
+    monkeypatch.setattr(mod, 'EGRESS', etc / 'egress.json')
+    mod.write_endpoints([{'id':'reg','name':'REG.RU','url':'https://reg.example/mbox'}])
+    mod.write_exits([{'id':'dk','name':'Denmark','upstream':'127.0.0.1:2080'}])
     monkeypatch.setattr(mod, 'CTL', stub)
     return state / 'users.db'
 
@@ -61,10 +64,11 @@ def test_sub_url_prefers_server_tls_domain(sandbox):
 def test_subscription_is_bearer_token_and_reuses_mboxctl_profile(sandbox):
     token = issue_token(sandbox)
     obj = mod.subscription_document(token)
-    assert obj['version'] == 1
+    assert obj['version'] == 2
     assert len(obj['profiles']) == 1
     raw = decode(obj['profiles'][0]['link'])
     assert raw['transport']['url'] == 'https://reg.example/mbox'
+    assert raw['transport']['egress_id'] == 'dk'
     assert raw['transport']['quic_server_name'] == 'vps.example'
     assert raw['crypto']['psk'] == '11'*32
     assert obj['account']['device_limit'] is None   # do not invent implemented quotas

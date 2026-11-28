@@ -26,7 +26,8 @@ def profile(monkeypatch,config):
     monkeypatch.setattr(mboxctl,'get_user',lambda uid:{'auth_handle':bytes(range(16)),'psk':b'a'*32,'label':uid})
     monkeypatch.setattr(mboxctl,'read_hex32',lambda path:bytes(range(32)))
     monkeypatch.setattr(mboxctl,'camo_dict',lambda *args,**kwargs:{'open_path':'/api/v1/session'})
-    link=mboxctl.build_link('alice')
+    monkeypatch.setattr(mboxctl, 'checked_explicit_egress', lambda route: route)
+    link=mboxctl.build_link('alice',egress_id='dk')
     enc=link.removeprefix('mbox://').split('#')[0]
     return json.loads(base64.urlsafe_b64decode(enc+'='*((-len(enc))%4)))
 

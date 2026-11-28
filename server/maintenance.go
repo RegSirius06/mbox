@@ -51,40 +51,46 @@ func startSessionExpiryLoop() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
 		for range t.C {
-			now := time.Now()
-			cutoff := now.Add(-5 * time.Minute)
-			// Authentication nonce retention is bounded in both active and idle
-			// periods. Retaining old entries indefinitely after an idle spell
-			// would create a false steady-state heap baseline.
-			originNonceMu.Lock()
-			pruneOriginNoncesLocked(now)
-			originNonceNextSweep = now.Add(originNonceSweepInterval)
-			originNonceMu.Unlock()
-			var expired []string
-
-			sessionsMu.Lock()
-			pruneSessionOpenRatesLocked(time.Now())
-			for id, s := range sessions {
-				s.mu.Lock()
-				last := s.lastSeen
-				clientID := s.clientID
-				s.mu.Unlock()
-				policyExpired := false
-				if clientID != "" {
-					if p, ok := getClientPolicy(clientID); !ok || !clientPolicyActive(p) {
-						policyExpired = true
-					}
-				}
-				if last.Before(cutoff) || policyExpired {
-					expired = append(expired, id)
-				}
-			}
-			sessionsMu.Unlock()
-
-			for _, id := range expired {
-				log.Printf("SESSION EXPIRE %s", redactedSessionID(id))
-				closeSession(id)
-			}
+			expireSessionsAt(time.Now())
 		}
 	}()
+}
+
+// expireSessionsAt is run by the once-per-minute maintenance ticker. Extracting
+// the clock makes the five-minute passive HTTPS expiry independently testable
+// without waiting five wall-clock minutes or touching production sessions.
+func expireSessionsAt(now time.Time) {
+	cutoff := now.Add(-5 * time.Minute)
+	// Authentication nonce retention is bounded in both active and idle
+	// periods. Retaining old entries indefinitely after an idle spell
+	// would create a false steady-state heap baseline.
+	originNonceMu.Lock()
+	pruneOriginNoncesLocked(now)
+	originNonceNextSweep = now.Add(originNonceSweepInterval)
+	originNonceMu.Unlock()
+	var expired []string
+
+	sessionsMu.Lock()
+	pruneSessionOpenRatesLocked(now)
+	for id, s := range sessions {
+		s.mu.Lock()
+		last := s.lastSeen
+		clientID := s.clientID
+		s.mu.Unlock()
+		policyExpired := false
+		if clientID != "" {
+			if p, ok := getClientPolicy(clientID); !ok || !clientPolicyActive(p) {
+				policyExpired = true
+			}
+		}
+		if last.Before(cutoff) || policyExpired {
+			expired = append(expired, id)
+		}
+	}
+	sessionsMu.Unlock()
+
+	for _, id := range expired {
+		log.Printf("SESSION EXPIRE %s", redactedSessionID(id))
+		closeSession(id)
+	}
 }

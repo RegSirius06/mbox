@@ -1,0 +1,41 @@
+"""Static guards complement device and traffic-level tests; they are not substitutes."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / 'android/app/src/main/java/io/mbox/android'
+
+
+def test_update_checks_on_authenticated_connect_and_activity_open():
+    service = (SRC / 'MBoxVpnService.java').read_text()
+    main = (SRC / 'MainActivity.java').read_text()
+    update = (SRC / 'ReleaseUpdates.java').read_text()
+    assert 'ReleaseUpdates.maybeCheck(this);' in service
+    assert 'ReleaseUpdates.maybeCheck(this);' in main
+    assert 'vpn.openConnection(new URL(API))' in update
+    assert 'caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)' in update
+    assert 'RETRY_MS = 60_000L' in update
+    assert 'lastSuccessElapsed' in update
+    assert '.setSmallIcon(R.drawable.ic_mbox_tile)' in update
+
+
+def test_https_idle_is_event_driven_not_polled():
+    down = (ROOT / 'client/downlink.go').read_text()
+    health = (ROOT / 'client/health.go').read_text()
+    assert 't.waitForDownWake()' in down
+    assert 'func (t *tunnel) waitForDownWake() bool' in down
+    assert 'httpsPassive := os.Getenv("MBOX_PASSIVE_HTTPS") == "1"' in down
+    assert 'if httpsPassive {' in down
+    assert 'camouflage.Timing.IdleMinMS' in down  # QUIC push still polled
+    assert 'if !waitForPassiveIdle(t.done, t.healthWake)' in health
+    assert 'healthIdleInterval' in health  # QUIC health preserved
+    assert 'case <-t.healthWake:' in health
+
+
+def test_terminal_is_persisted_and_user_restart_clears_it():
+    service = (SRC / 'MBoxVpnService.java').read_text()
+    assert 'MBOX_PASSIVE_HTTPS' in service
+    assert 'PREF_TERMINAL_FAILURE' in service
+    assert 'recoveryBudget.recordFailedCycle()' in service
+    assert 'while (terminalFailure && desiredRunning)' in service
+    assert 'recoveryBudget.manualRetry()' in service
+    assert 'clearRecoveryFailuresAfterStable(SystemClock.elapsedRealtime() - connectedAt)' in service

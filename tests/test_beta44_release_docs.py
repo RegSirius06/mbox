@@ -1,4 +1,4 @@
-"""Current beta.4.4 docs must describe shipping code and open risks."""
+"""Current release docs must describe shipping code and open risks."""
 from pathlib import Path
 import importlib.util
 
@@ -14,10 +14,13 @@ def test_compatibility_and_risks_in_both_languages():
     for lang in ('','ru.'):
         root=(ROOT/f'README.{lang}md').read_text()
         notes=(ROOT/f'RELEASE_NOTES.{lang}md').read_text()
-        assert 'MBD2' in root and 'v1' in root and 'v2' in root
+        assert 'MBD2' in root and 'MBD1' in root
+        assert 'v1' in root and 'v2' in root
+        assert ('v1 is no longer served' in root or
+                'v1 больше не выдаются' in root)
         assert 'DATAGRAM' in root and 'STREAMS' in root
         assert 'REG.RU' in notes and ('CPU' in notes)
-        assert '1.0.0-beta.4.4' in notes
+        assert '1.0.0-beta.5' in notes
 
 def test_historical_docs_retained():
     for path in ('docs/BETA4_3_STATUS.md','docs/ru/BETA4_3_STATUS.md'):

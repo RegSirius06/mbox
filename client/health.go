@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"time"
 )
 
@@ -75,7 +76,16 @@ func (t *tunnel) healthProbe(timeout time.Duration) error {
 }
 
 func (t *tunnel) healthLoop() {
+	// The authenticated OPEN is followed by one initial liveness probe.
+	// Once HTTPS is fully idle, no timeout or keepalive is scheduled.
+	probed := false
 	for {
+		if probed && os.Getenv("MBOX_PASSIVE_HTTPS") == "1" &&
+			os.Getenv("MBOX_QUIC_UNIX") == "" && t.activeStreams() == 0 {
+			if !waitForPassiveIdle(t.done, t.healthWake) {
+				return
+			}
+		}
 		if err := t.healthProbe(healthTimeout); err != nil {
 			select {
 			case <-t.done:
@@ -88,6 +98,10 @@ func (t *tunnel) healthLoop() {
 		// A bounded authenticated check also gives Android positive evidence
 		// after wake-up. No public website probes or local-port shortcuts.
 		log.Print("NET stage=MBOX_HEALTH code=OK")
+		probed = true
+		if os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == "" && t.activeStreams() == 0 {
+			continue
+		}
 		interval := healthIdleInterval
 		if t.activeStreams() > 0 {
 			interval = healthActiveInterval

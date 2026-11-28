@@ -1,58 +1,52 @@
 package io.mbox.android;
 
-/** Runs on the host JDK, without Android SDK or a live network. */
+/** Pure Java production policy tests on a fake elapsedRealtime clock. */
 public final class TransportPolicyHarness {
-    private static void eq(Object expected, Object actual) {
-        if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
+    private static final TransportPolicy.Mode AUTO = TransportPolicy.Mode.AUTO;
+    private static final TransportPolicy.Path HTTPS = TransportPolicy.Path.HTTPS;
+    private static final TransportPolicy.Path QUIC = TransportPolicy.Path.QUIC;
+    private static void eq(Object want, Object got) {
+        if (!want.equals(got)) throw new AssertionError("wanted=" + want + " got=" + got);
     }
-
-    private static void autoFallbackAndCooldown() {
+    private static void auto30Min() {
         TransportPolicy p = new TransportPolicy();
-        eq(TransportPolicy.Path.QUIC, p.select(TransportPolicy.Mode.AUTO, 1, 100));
-        if (!p.failed(TransportPolicy.Mode.AUTO, TransportPolicy.Path.QUIC, 1, 120))
-            throw new AssertionError("QUIC must fall back at once");
-        eq(TransportPolicy.Path.HTTPS, p.select(TransportPolicy.Mode.AUTO, 1, 120));
-        eq(TransportPolicy.Path.HTTPS, p.select(TransportPolicy.Mode.AUTO, 1, 60_119));
-        eq(TransportPolicy.Path.QUIC, p.select(TransportPolicy.Mode.AUTO, 1, 60_120));
-        // If QUIC fails again it must not spin QUIC retries.
-        p.failed(TransportPolicy.Mode.AUTO, TransportPolicy.Path.QUIC, 1, 60_121);
-        eq(TransportPolicy.Path.HTTPS, p.select(TransportPolicy.Mode.AUTO, 1, 60_122));
+        eq(QUIC, p.select(AUTO, 1, 100));
+        eq(true, p.failed(AUTO, QUIC, 1, 120));
+        eq(HTTPS, p.select(AUTO, 1, 120));
+        eq(HTTPS, p.select(AUTO, 1, 1_800_119));
+        eq(false, p.probeDue(AUTO, HTTPS, 1, 1_800_119));
+        eq(true, p.probeDue(AUTO, HTTPS, 1, 1_800_120));
+        eq(false, p.probeResult(1, 1_800_120, false));
+        eq(false, p.probeDue(AUTO, HTTPS, 1, 3_600_119));
+        eq(true, p.probeDue(AUTO, HTTPS, 1, 3_600_120));
+        eq(true, p.probeResult(1, 3_600_120, true));
+        eq(QUIC, p.select(AUTO, 1, 3_600_121));
+        eq(false, p.probeDue(AUTO, HTTPS, 1, 3_600_121));
     }
-
-    private static void networkChangesResetCooldown() {
+    private static void generationsAndModes() {
         TransportPolicy p = new TransportPolicy();
-        p.failed(TransportPolicy.Mode.AUTO, TransportPolicy.Path.QUIC, 10, 1000);
-        eq(TransportPolicy.Path.HTTPS, p.select(TransportPolicy.Mode.AUTO, 10, 1001));
-        eq(TransportPolicy.Path.QUIC, p.select(TransportPolicy.Mode.AUTO, 11, 1001));
-        eq(TransportPolicy.Path.QUIC, p.select(TransportPolicy.Mode.AUTO, 11, 1002));
+        p.failed(AUTO, QUIC, 1, 1_000);
+        eq(false, p.probeResult(2, 2_000_000, true));
+        eq(QUIC, p.select(AUTO, 2, 2_000_001));
+        eq(false, p.failed(TransportPolicy.Mode.HTTPS, HTTPS, 2, 2_000_002));
+        eq(false, p.failed(TransportPolicy.Mode.QUIC, QUIC, 2, 2_000_002));
+        eq(HTTPS, p.select(TransportPolicy.Mode.HTTPS, 2, 2_000_003));
+        eq(QUIC, p.select(TransportPolicy.Mode.QUIC, 2, 2_000_003));
     }
-
-    private static void forcedModesNeverSwitch() {
+    private static void disabledAndOverflow() {
         TransportPolicy p = new TransportPolicy();
-        eq(TransportPolicy.Path.HTTPS, p.select(TransportPolicy.Mode.HTTPS, 1, 0));
-        if (p.failed(TransportPolicy.Mode.HTTPS, TransportPolicy.Path.HTTPS, 1, 0))
-            throw new AssertionError("manual HTTPS must never fail over to direct UDP");
-        eq(TransportPolicy.Path.HTTPS, p.select(TransportPolicy.Mode.HTTPS, 1, 123456));
-        eq(TransportPolicy.Path.QUIC, p.select(TransportPolicy.Mode.QUIC, 1, 0));
-        if (p.failed(TransportPolicy.Mode.QUIC, TransportPolicy.Path.QUIC, 1, 1))
-            throw new AssertionError("manual QUIC must not silently switch paths");
-        eq(TransportPolicy.Path.QUIC, p.select(TransportPolicy.Mode.QUIC, 1, 2));
-        // An HTTP failure in Auto must not cause automatic direct UDP retries.
-        if (p.failed(TransportPolicy.Mode.AUTO, TransportPolicy.Path.HTTPS, 1, 2))
-            throw new AssertionError("HTTPS failures use normal retry backoff");
+        p.configure(false);
+        eq(QUIC, p.select(AUTO, 1, 10));
+        eq(true, p.failed(AUTO, QUIC, 1, 20));
+        eq(HTTPS, p.select(AUTO, 1, Long.MAX_VALUE));
+        eq(false, p.probeDue(AUTO, HTTPS, 1, Long.MAX_VALUE));
+        eq(QUIC, p.select(AUTO, 2, 30));
+        p.configure(true);
+        p.failed(AUTO, QUIC, 3, Long.MAX_VALUE - 1);
+        eq(HTTPS, p.select(AUTO, 3, Long.MAX_VALUE - 1));
     }
-
-    private static void overflow() {
-        TransportPolicy p = new TransportPolicy();
-        p.failed(TransportPolicy.Mode.AUTO, TransportPolicy.Path.QUIC, 1, Long.MAX_VALUE - 10);
-        eq(TransportPolicy.Path.HTTPS, p.select(TransportPolicy.Mode.AUTO, 1, Long.MAX_VALUE - 9));
-    }
-
     public static void main(String[] args) {
-        autoFallbackAndCooldown();
-        networkChangesResetCooldown();
-        forcedModesNeverSwitch();
-        overflow();
+        auto30Min(); generationsAndModes(); disabledAndOverflow();
         System.out.println("TransportPolicy OK");
     }
 }

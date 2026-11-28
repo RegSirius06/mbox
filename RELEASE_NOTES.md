@@ -1,33 +1,49 @@
-# MBox v1.0.0-beta.4.4 — prerelease notes
+# MBox v1.0.0-beta.5
 
-[Русский](RELEASE_NOTES.ru.md) · [Home](README.md) · [Checklist](RELEASE_CHECKLIST.md)
+[Русский](RELEASE_NOTES.ru.md)
 
-**Android 10+, ARM64, `io.mbox.android`, versionCode 11. Experimental prerelease, not RC1.** This document is prepared before publishing; verify final artifact and commit first.
+Public experimental beta, not RC1. Android 10+, ARM64 (`io.mbox.android`, versionCode 12). This release updates both client and server components. Older clients are not considered compatible with the new Origin.
 
-## Highlights
+## What's new
 
-- **True QUIC DATAGRAM for application UDP** on a separately authenticated HTTP/3 lane; independent per-epoch AEAD key derivation and replay protection, bounded queues, graceful streams fallback. No continuous DATAGRAM PINGs. On real UDP traffic an idle channel can reattach without a new Noise session. Do not confuse application-UDP-over-MBox with forwarding TCP by DATAGRAM.
-- **Hidden developer UDP mode selector:** AUTO (default), STREAMS only, DATAGRAM only. The last mode deliberately drops UDP instead of silently falling back; TCP/control remains reliable. No API or setting exposed on the normal home screen.
-- **Android power and reliability work:** reduced inactive network polling and UI refreshes, deduplicated wake checks, on-demand UDP channel setup. Android screen-off, physical network loss, handover, and reconnect were operator-tested. Battery consumption parity is an observation, **not** a published controlled benchmark.
-- **Transport:** QUIC direct to gateway and HTTPS/Cronet through optional FastCGI ingress; AUTO ingress fallback. Shared REG.RU frontend is unchanged by adding DATAGRAM.
-- **Multiple country exits:** authenticated Noise OPEN route request (`MBD2`, `egress_id`) selects an origin-allowlisted local SOCKS5; one HTTPS subscription URL returns default plus named exits using subscription v2. For beta.4.3, v1 still returns the default route. DK and KZ were observed working on separate SOCKS5 exits.
-- **Admin and UI:** hidden diagnostics in release APK, profile chooser spacing and naming, light/dark UI, SSH-only admin panel with optional explicit HTTPS, editable default display label, country exit form. GitHub Releases update alert behavior retained (user may dismiss; no bypass of the VPN).
-- **Operations:** interactive install.sh --check is read-only, explicit update/fresh-install modes, signed APK and rollback workflow, REG.RU relay build/self-check and worker recycle tooling. Upgrading origin, gateway and frontend remains independently controlled.
+- **AUTO and recovery:** QUIC preference, HTTPS fallback after QUIC failure, a five-second transport activation budget, automatic recovery stops after five unsuccessful cycles, and failure diagnostics. A QUIC failback probe is scheduled every 30 minutes when conditions permit, without first disconnecting working HTTPS. Manual modes remain available. A full parallel race between authenticated transport candidates is not implemented.
+- **HTTPS:** event-driven operation removes periodic keepalive in full idle, with on-demand recovery and less background activity. Background notifications may be delayed; long idle and post-expiry recovery require field testing.
+- **UDP:** the separate authenticated, on-demand QUIC DATAGRAM lane retains replay protection and reliable-stream fallback in AUTO UDP mode. Manual STREAMS-only and DATAGRAM-only remain diagnostic modes. TCP and control messages use reliable streams.
+- **Android:** simplified profile screen, local direct profiles and subscriptions, selected connection switching, improved dialogs and English/Russian localization. Bounded local event journal with export and clearing, plus transport diagnostics. Logs are not uploaded automatically.
+- **Routing and protocol:** mandatory MBD2 Noise OPEN, explicit `egress_id`, no implicit default exit, and mandatory authenticated control messages. Subscriptions issue profiles with explicit exits. MBD2 is not the HTTP subscription API version.
+- **Server and operations:** updated Origin, administration panel, subscription generator and operator tools. Source includes optional FastCGI worker rotation; it should remain disabled by default. Explicit upgrades and backup procedures remain available.
 
-## Compatibility and security
+## Upgrading
 
-- Subscription **v1 vs v2** is distinct from Noise OPEN **MBD1 vs MBD2** and the internal record framing. The default route is used when no egress ID is specified; unknown requested exits must not silently become a different route. Old beta.4.3 clients were field-verified. This does not promise compatibility with arbitrary old or unauthenticated clients.
-- Existing profile PSKs, subscription URLs and signer identity must remain stable. Publish a release-signed APK only; no private endpoints, subscriptions, credentials, keystores or runtime databases.
-- DATAGRAM's extra crypto and reconnect scheme is experimental; there is **no independent security review**, physical-network leak certification, or guarantee of universal DPI resistance.
+Operators should follow the updated migration instructions and make backups first. Do not change keys or user data unnecessarily. Users should install the production-signed APK over the existing installation using the same certificate, then refresh profiles/subscriptions after the coordinated server upgrade. Do not uninstall solely to update. The APK contains no pre-provisioned VPN credentials.
 
-## Known risks and follow-up issues
+## Known limitations
 
-1. **High — REG.RU FastCGI CPU/worker quotas and frontend availability.** Limited shared-host CPU can trigger throttling or process termination under proxy workloads; no provider CPU metrics integrated. Avoid claiming this fixed or silently deploying relay changes.
-2. **Medium — Android energy:** no controlled device power comparison or long-duration soak; always-on background signals, QUIC handshakes and radio wakeups still need profiling.
-3. **High validation gap — physical network/Lockdown:** IPv4/IPv6/DNS/UDP leak captures, captive/switching conditions, independent review and certificate rotation need testing.
-4. **Medium — release update notifications:** beta.4.3-to-beta.4.4 link/opening needs an end-to-end post-publication test; checks are in-VPN, and notification permission can suppress UI.
-5. **UX:** named/default exits share equal routing ability, but 'default' remains a distinct configuration choice for legacy clients.
+- [#7](https://github.com/RegSirius06/mbox/issues/7), [#23](https://github.com/RegSirius06/mbox/issues/23): REG.RU HTTPS intermittently returns HTTP 500 or FastCGI disconnects. Field tests under allowlist-only networks showed high latency, failed connections and unstable Telegram calls. The root cause remains unproven. The test deployment retains the previous relay; the new beta.5 relay is not operationally accepted. Temporary SSH unavailability may have been an infrastructure incident, but does not explain all HTTPS failures conclusively.
+- [#24](https://github.com/RegSirius06/mbox/issues/24), [#25](https://github.com/RegSirius06/mbox/issues/25): AUTO/failback and passive HTTPS need further validation; parallel selection between two authenticated candidates remains unfinished.
+- [#8](https://github.com/RegSirius06/mbox/issues/8), [#9](https://github.com/RegSirius06/mbox/issues/9), [#16](https://github.com/RegSirius06/mbox/issues/16): controlled power measurements, physical IPv4/IPv6/DNS/UDP and Lockdown checks, and extended sleep on multiple devices remain incomplete. No independent security audit has been performed.
+- [#10](https://github.com/RegSirius06/mbox/issues/10), [#12](https://github.com/RegSirius06/mbox/issues/12), [#19](https://github.com/RegSirius06/mbox/issues/19): end-to-end release alert, full installation/rollback matrix and system icon appearance need separate verification.
+- [#20](https://github.com/RegSirius06/mbox/issues/20), [#21](https://github.com/RegSirius06/mbox/issues/21), [#22](https://github.com/RegSirius06/mbox/issues/22): country flags are not a publication gate; causes of individual website failures and VPN detection by external services remain unknown.
 
-## Publication requirements
+## Help improve MBox
 
-CI green on exact release SHA; complete `RELEASE_CHECKLIST.md`; signed `MBox-1.0.0-beta.4.4-android-arm64.apk` plus `.sha256` with verified original certificate; GitHub tag `v1.0.0-beta.4.4` on that SHA, GitHub **Pre-release** selected; final real-device upgrade and no secrets. Real checksums cannot be filled until signing.
+Report reproducible failures in GitHub Issues. Include app version, Android version, network type, active transport, time, reproduction steps and recovery outcome. If needed, attach a redacted diagnostic journal export. Never publish user IP addresses, PSKs, secret subscription URLs, session IDs, MACs or user traffic.
+
+Universal availability under network filtering, leak-freedom without a physical audit, and reliable voice calls on all networks are not guaranteed.
+
+**REG.RU resource limits:** CPU and FastCGI worker quotas remain unverified under representative load. QUIC DATAGRAM does not resolve HTTPS frontend CPU limits.
+
+## Additional open work
+
+- #13, #15: false CONNECTED states and network handover
+  reliability require further field investigation.
+- #14: bounded event logging, rotation and manual export
+  are implemented. Core packet, byte and stream counters
+  are not available yet.
+- #19: notification icon appearance across Android
+  devices remains unverified.
+- #25: passive HTTPS is implemented; operational
+  reliability remains tracked under #16 and #23.
+
+Publication of this beta does not imply completion
+of every milestone issue.

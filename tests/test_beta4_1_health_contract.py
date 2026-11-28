@@ -20,8 +20,8 @@ def test_existing_noise_ping_echo_without_wire_revision():
 def test_android_only_connected_after_remote_proof():
     service = (JAVA/'MBoxVpnService.java').read_text()
     assert 'CONNECTING, VERIFYING, CONNECTED, RECOVERING' in service
-    assert 'waitForRemoteVerification(process, remoteVerified);' in service
-    assert service.index('waitForRemoteVerification(process, remoteVerified);') < service.index('return process;')
+    assert 'waitForRemoteVerification(process, remoteVerified, attemptDeadline);' in service
+    assert service.index('waitForRemoteVerification(process, remoteVerified, attemptDeadline);') < service.index('return process;')
     assert 'quicLabTransport.isAlive()' in service
     assert 'TProxyService.TProxyIsRunning()' in service
     assert 'OsConstants.SIGUSR1' in service
@@ -35,5 +35,5 @@ def test_android_only_connected_after_remote_proof():
 def test_version_and_app_id():
     build = (ROOT/'android/app/build.gradle').read_text()
     assert "applicationId 'io.mbox.android'" in build
-    assert "versionCode 11" in build
-    assert "versionName '1.0.0-beta.4.4'" in build
+    assert "versionCode 12" in build
+    assert "versionName '1.0.0-beta.5'" in build

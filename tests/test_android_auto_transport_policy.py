@@ -29,7 +29,7 @@ def test_auto_transport_does_not_remove_vpn_or_bypass_https():
     assert "immediateHttpsFallback = transportPolicy.failed" in src
     assert "if (immediateHttpsFallback)" in src
     assert "reconnectDelay = RECONNECT_MIN_MS;" in src
-    assert "if (quicLabMode) quicLabTransport = new QuicLabTransport(this, underlyingNetwork);" in src
+    assert "if (quicLabMode) quicLabTransport = new QuicLabTransport(this, underlyingNetwork, attemptDeadline);" in src
     assert "else cronetBridge = CronetBridge.start(this, endpointUrl, underlyingNetwork, networkDebug);" in src
     assert '"cronet".equals(httpStack)' in src
     assert "cleanupAllTransport();" in src

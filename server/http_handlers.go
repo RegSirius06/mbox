@@ -184,11 +184,13 @@ func handleUp(w http.ResponseWriter, r *http.Request) {
 	}
 	plain, err := unpadTransportPlaintext(padded)
 	if err != nil {
+		log.Print("SESSION_FATAL reason=up_plaintext_invalid")
 		closeSession(id)
 		w.WriteHeader(http.StatusGone)
 		return
 	}
 	if err := parseFrames(s, plain); err != nil {
+		log.Print("SESSION_FATAL reason=up_frame_parse")
 		closeSession(id)
 		w.WriteHeader(http.StatusGone)
 		return
@@ -196,6 +198,7 @@ func handleUp(w http.ResponseWriter, r *http.Request) {
 	waitForDownData(s, 120*time.Millisecond)
 	resp, err := prepareDownResponse(s, id, seq, ack, randomBatchLimit(camouflage.DownMaxBytes))
 	if err != nil {
+		log.Print("SESSION_FATAL reason=up_down_prepare")
 		closeSession(id)
 		w.WriteHeader(http.StatusGone)
 		return
@@ -236,6 +239,7 @@ func handleDown(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := prepareDownResponse(s, id, seq, ack, limit)
 	if err != nil {
+		log.Print("SESSION_FATAL reason=down_prepare")
 		closeSession(id)
 		w.WriteHeader(http.StatusGone)
 		return
@@ -255,12 +259,7 @@ func handleClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmac := r.URL.Query().Get("cmac")
-	if cmac == "" {
-		if requireAuthenticatedControl {
-			camouflageNotFound(w)
-			return
-		}
-	} else if !controlmeta.Verify(s.crypto.controlKey, r.Method, "CLOSE", 0, 0, "", cmac) {
+	if cmac == "" || !controlmeta.Verify(s.crypto.controlKey, r.Method, "CLOSE", 0, 0, "", cmac) {
 		camouflageNotFound(w)
 		return
 	}

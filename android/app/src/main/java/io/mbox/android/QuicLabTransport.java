@@ -92,17 +92,17 @@ final class QuicLabTransport implements Closeable {
     String unixPath() { return socketFile.getAbsolutePath(); }
     boolean isAlive() { return process.isAlive(); }
 
-    QuicLabTransport(Context context, Network network) throws Exception {
-        this(context, network, false);
+    QuicLabTransport(Context context, Network network, long deadline) throws Exception {
+        this(context, network, false, deadline);
     }
 
     static QuicLabTransport startProbe(Context context, Network network) throws Exception {
-        return new QuicLabTransport(context, network, true);
+        return new QuicLabTransport(context, network, true, Long.MAX_VALUE);
     }
 
     boolean probeSucceeded() { return !process.isAlive() && process.exitValue() == 0; }
 
-    private QuicLabTransport(Context context, Network network, boolean probeOnly) throws Exception {
+    private QuicLabTransport(Context context, Network network, boolean probeOnly, long deadline) throws Exception {
         if (!configured(context)) throw new IllegalStateException("QUIC not configured in profile");
         workDir = Files.createTempDirectory(context.getCacheDir().toPath(), "mbox-quic-").toFile();
         socketFile = new File(workDir, "http.sock");
@@ -179,8 +179,10 @@ final class QuicLabTransport implements Closeable {
                         while ((line = lines.readLine()) != null) Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
                     } catch (Exception ignored) { }
                 }, "MBox-quic-log").start();
-                for (int i = 0; i < 50 && !socketFile.exists() && child.isAlive(); i++) {
-                    Thread.sleep(100);
+                while (!socketFile.exists() && child.isAlive()
+                        && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+                    Thread.sleep(Math.min(100, Math.max(1, remaining)));
                 }
                 if (!socketFile.exists() || !child.isAlive()) throw new Exception("QUIC gateway failed to start");
             }

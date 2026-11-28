@@ -1,3 +1,5 @@
+> **1.0.0-beta.5 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+
 # MBox beta.4.4 — REG.RU monitoring preview
 
 On-demand limited SSH sampling of FastCGI CPU (percent of one CPU core, lower bound for surviving PID/starttime pairs), summed RSS (shared pages may be counted repeatedly), observed FLOCK slots and worker count. No account-wide provider CPU accounting. First sample has no CPU rate. One in-memory result; export CSV before starting the next run. Closing the browser does not extend the server timer. Stop closes SSH; the remote sampler exits at its next failed write or its independent alarm deadline.

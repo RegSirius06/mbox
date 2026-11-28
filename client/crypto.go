@@ -75,24 +75,6 @@ func validDeviceID(id string) bool {
 	return err == nil
 }
 
-var devicePayloadPrefix = []byte{'M', 'B', 'D', '1'}
-
-func noiseDevicePayload(id string) ([]byte, error) {
-	if id == "" {
-		return nil, nil
-	}
-	if !validDeviceID(id) {
-		return nil, errors.New("invalid device_id")
-	}
-	raw, err := hex.DecodeString(id)
-	if err != nil {
-		return nil, err
-	}
-	payload := append([]byte(nil), devicePayloadPrefix...)
-	payload = append(payload, raw...)
-	return payload, nil
-}
-
 func noisePrologue(id string) []byte {
 	p := []byte("MBOX3-NOISE\x00")
 	p = append(p, []byte(id)...)
@@ -103,13 +85,12 @@ func buildOpenRequest() ([]byte, *noise.Handshake, []byte, error) {
 	return buildOpenRequestForDevice(deviceID)
 }
 
-func buildLegacyOpenRequest() ([]byte, *noise.Handshake, []byte, error) {
-	return buildOpenRequestForDevice("")
-}
-
 func buildOpenRequestForDevice(openDeviceID string) ([]byte, *noise.Handshake, []byte, error) {
 	if !validClientID(clientID) {
 		return nil, nil, nil, fmt.Errorf("Noise-only MBox requires valid client_id")
+	}
+	if !validDeviceID(openDeviceID) || !validEgressID(egressID) {
+		return nil, nil, nil, errors.New("explicit device ID and egress ID are required")
 	}
 	psk, err := readHex32(pskFile)
 	if err != nil {
@@ -123,20 +104,13 @@ func buildOpenRequestForDevice(openDeviceID string) ([]byte, *noise.Handshake, [
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	payload, err := noiseDevicePayload(openDeviceID)
-	if err == nil && openDeviceID != "" && egressID != "" {
-		if !validEgressID(egressID) {
-			return nil, nil, nil, errors.New("invalid egress ID")
-		}
-		payload = append([]byte("MBD2"), payload[4:]...)
-		payload = append(payload, byte(len(egressID)))
-		payload = append(payload, []byte(egressID)...)
-	} else if err == nil && egressID != "" {
-		return nil, nil, nil, errors.New("routed Noise session requires device ID")
-	}
+	deviceRaw, err := hex.DecodeString(openDeviceID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, errors.New("invalid device ID")
 	}
+	payload := append([]byte("MBD2"), deviceRaw...)
+	payload = append(payload, byte(len(egressID)))
+	payload = append(payload, []byte(egressID)...)
 	msg1, _, _, err := hs.WriteMessage(payload)
 	if err != nil {
 		return nil, nil, nil, err

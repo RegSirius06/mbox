@@ -146,7 +146,9 @@ func newUDPFlowMode(s *session, id uint32, datagramOnly bool) error {
 func startUDPFlow(s *session, id uint32, f *udpFlow) {
 	upstream := s.upstreamAddr
 	if upstream == "" {
-		upstream = socksAddr
+		_ = appendFrame(s, id, frameError, []byte("egress not configured"), f)
+		closeUDPFlow(s, id, f, false)
+		return
 	}
 	assoc, err := dialSOCKSUDP(upstream)
 	if err != nil {

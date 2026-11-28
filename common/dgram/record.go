@@ -44,23 +44,8 @@ func ValidSID(sid string) bool {
 	return err == nil
 }
 
-func Proof(seed [32]byte, sid, purpose string) [ProofSize]byte {
-	return derive(seed, sid, "proof/"+purpose)
-}
-
-func Attach(seed [32]byte, sid string) []byte {
-	p := Proof(seed, sid, "attach")
-	return append([]byte(sid), p[:]...)
-}
-
-func VerifyProof(seed [32]byte, sid, purpose string, got []byte) bool {
-	p := Proof(seed, sid, purpose)
-	return ValidSID(sid) && hmac.Equal(p[:], got)
-}
-
-// Reattaching a DATAGRAM lane MUST NOT reuse the AES-GCM key/counter pair.
-// Epoch 0 is the legacy, one-shot format. Subsequent epochs use independent
-// HMAC domains and traffic keys. Wire length remains 64 bytes for the gateway.
+// Every attach has a nonzero authenticated epoch. Rekey before counters restart.
+// The 64-byte gateway framing does not change.
 func epochPurpose(kind string, epoch uint32) string {
 	return kind + "/epoch/" + strconv.FormatUint(uint64(epoch), 10)
 }
@@ -109,22 +94,14 @@ type Record struct {
 	next, high, seen uint64
 }
 
-// Pass only an exporter of the corresponding directional Noise split secret.
-// Each session creates precisely one sender and receiver; counters never reset.
-func NewRecord(seed [32]byte, sid, dir string) (*Record, error) {
-	return NewRecordEpoch(seed, sid, dir, 0)
-}
-
+// Pass only an exporter of the directional Noise split secret.
+// Counters start fresh only under a new, nonzero authenticated epoch.
 func NewRecordEpoch(seed [32]byte, sid, dir string, epoch uint32) (*Record, error) {
-	if !ValidSID(sid) || (dir != "up" && dir != "down") || epoch > MaxEpoch {
+	if !ValidSID(sid) || (dir != "up" && dir != "down") || epoch == 0 || epoch > MaxEpoch {
 		return nil, ErrRecord
 	}
-	purpose := "aead/" + dir
-	aad := "MBOX-DATAGRAM-V1\x00" + dir + "\x00" + sid
-	if epoch != 0 {
-		purpose = epochPurpose(purpose, epoch)
-		aad = "MBOX-DATAGRAM-V2\x00" + dir + "\x00" + sid + "\x00" + strconv.FormatUint(uint64(epoch), 10)
-	}
+	purpose := epochPurpose("aead/"+dir, epoch)
+	aad := "MBOX-DATAGRAM-V2\x00" + dir + "\x00" + sid + "\x00" + strconv.FormatUint(uint64(epoch), 10)
 	key := derive(seed, sid, purpose)
 	b, err := aes.NewCipher(key[:])
 	if err != nil {

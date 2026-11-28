@@ -71,7 +71,6 @@ type runtimeCryptoConfig struct {
 	CredentialDir               string                         `json:"credential_dir,omitempty"`
 	CredentialReloadSocket      string                         `json:"credential_reload_socket,omitempty"`
 	RequireAuthenticatedControl *bool                          `json:"require_authenticated_control,omitempty"`
-	AcceptLegacyEmptyOpen       *bool                          `json:"accept_legacy_empty_open,omitempty"`
 	Clients                     map[string]runtimeClientConfig `json:"clients"`
 }
 
@@ -88,7 +87,6 @@ var (
 	clientPolicies              = map[string]clientPolicy{}
 	coverCfg                    coverConfig
 	requireAuthenticatedControl bool
-	acceptLegacyEmptyOpen       = false
 	enableUDPLabServer          bool
 )
 
@@ -282,8 +280,10 @@ func loadRuntimeConfig(path string) error {
 	runtimeLimits = limits
 	credentialDirPath = cfg.Crypto.CredentialDir
 	credentialReloadSock = cfg.Crypto.CredentialReloadSocket
-	requireAuthenticatedControl = cfg.Crypto.RequireAuthenticatedControl == nil || *cfg.Crypto.RequireAuthenticatedControl
-	acceptLegacyEmptyOpen = cfg.Crypto.AcceptLegacyEmptyOpen != nil && *cfg.Crypto.AcceptLegacyEmptyOpen
+	if cfg.Crypto.RequireAuthenticatedControl != nil && !*cfg.Crypto.RequireAuthenticatedControl {
+		return fmt.Errorf("crypto.require_authenticated_control must be true")
+	}
+	requireAuthenticatedControl = true
 	// The legacy variable gates authenticated UDP associations, not developer mode.
 	enableUDPLabServer = cfg.Transport.EnableUDP || cfg.Transport.EnableUDPLab
 	clientAuthMu.Lock()

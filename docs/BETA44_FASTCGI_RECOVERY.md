@@ -1,3 +1,5 @@
+> **1.0.0-beta.5 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+
 # beta.4.4: FastCGI recovery hardening (candidate)
 
 Observed on beta.4.3: HTTPS failed repeatedly after QUIC loss and recovered after the operator terminated only the site's FastCGI workers. This isolates the likely fault domain, but does not establish whether a stuck FastCGI socket, exhausted slots, stale origin connection or another hosting-layer condition caused that particular outage.

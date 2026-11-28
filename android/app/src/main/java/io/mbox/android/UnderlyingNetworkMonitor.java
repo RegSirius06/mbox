@@ -79,6 +79,20 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
         return null;
     }
 
+    /** Lab-only bounded event wait in awake time; no periodic network polling. */
+    synchronized Network awaitUsableNetwork(long timeoutMs) throws InterruptedException {
+        long deadline = android.os.SystemClock.uptimeMillis() + Math.max(1L, timeoutMs);
+        while (!closed) {
+            Network selected = selectPreferredNetwork();
+            current = selected;
+            if (selected != null) return selected;
+            long left = deadline - android.os.SystemClock.uptimeMillis();
+            if (left <= 0) return null;
+            wait(left);
+        }
+        return null;
+    }
+
     private void scheduleReconcile() {
         if (closed) {
             return;

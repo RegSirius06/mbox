@@ -34,7 +34,7 @@ func TestServerNoiseOnlyHandshakeInteroperatesBeta43(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	msg1, _, _, err := init.WriteMessage(append([]byte("MBD1"), bytes.Repeat([]byte{0x11}, 16)...))
+	msg1, _, _, err := init.WriteMessage(append(append([]byte("MBD2"), bytes.Repeat([]byte{0x11}, 16)...), 2, 'd', 'k'))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,8 +136,8 @@ func TestServerNoiseHandshakeAcceptsAuthenticatedDeviceID(t *testing.T) {
 		t.Fatal(err)
 	}
 	deviceRaw, _ := hex.DecodeString("00112233445566778899aabbccddeeff")
-	payload := append([]byte(nil), devicePayloadPrefix...)
-	payload = append(payload, deviceRaw...)
+	payload := append([]byte("MBD2"), deviceRaw...)
+	payload = append(payload, 2, 'd', 'k')
 	msg1, _, _, err := init.WriteMessage(payload)
 	if err != nil {
 		t.Fatal(err)

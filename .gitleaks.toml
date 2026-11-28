@@ -11,10 +11,22 @@ condition = "AND"
 regexTarget = "secret"
 paths = [
   '^server/credential_admin_boundary_test\.go$',
+  '^server/legacy_wire_removed_test\.go$',
   '^server/credential_file_secure_open_test\.go$',
   '^tests/BridgeAuthGateHarness\.java$',
 ]
 regexes = [
   '^00112233445566778899aabbccddeeff$',
   '^0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$',
+]
+
+[[rules.allowlists]]
+description = "Known synthetic token in the history of QUIC protected socket test"
+condition = "AND"
+regexTarget = "secret"
+paths = [
+  '^native-quic/protected_dial_test\.go$',
+]
+regexes = [
+  '^0123456789abcdef0123456789abcdef$',
 ]

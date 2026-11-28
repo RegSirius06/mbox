@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/fcgi"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -16,8 +17,15 @@ const (
 	// the user's physical network. Do not change the origin wire protocol.
 	fcgiReadIdle  = 40 * time.Second
 	fcgiWriteIdle = 5 * time.Second
-	fcgiHardLimit = 45 * time.Second
 )
+
+// Keep the production hard limit fixed; the isolated Apache staging build
+// overrides it at init time to exercise the real worker-exit path promptly.
+var fcgiHardLimit = 45 * time.Second
+
+// A bounded drain allows unrelated in-flight requests to finish before the
+// timed-out handler forces the whole FastCGI worker to exit.
+var fcgiWatchdogGrace = 25 * time.Second
 
 // net/http/fcgi does not set socket deadlines and cannot expose its
 // underlying connection via http.ResponseController. Keep the standard
@@ -73,17 +81,31 @@ func (c *fcgiDeadlineConn) closeOnError(direction string, err error) {
 	}
 }
 
-// A per-request watchdog bounds the complete application handler, including
-// body parsing, slot admission and upstream work. No periodic polling or
-// idle worker recycling. A wedged handler cannot safely release its slot
-// while still executing. Terminate this worker instead; the OS releases
-// its flocks and the hosting process manager can replace it.
+// A hung handler may still hold a global slot, so a timeout must eventually
+// end the worker. First stop accepting new work and give unrelated requests a
+// bounded period to finish. A Go goroutine cannot be safely force-killed.
+// Do not change the origin wire protocol or attempt to unlock a stuck slot.
 func fcgiWatchdog(next http.Handler, limit time.Duration, expired func()) http.Handler {
+	return fcgiWatchdogWithGrace(next, limit, 0, expired)
+}
+
+func fcgiWatchdogWithGrace(next http.Handler, limit, grace time.Duration, expired func()) http.Handler {
+	var draining atomic.Bool
+	var once sync.Once
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if draining.Load() {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "Service Busy", http.StatusServiceUnavailable)
+			return
+		}
 		var finished atomic.Bool
 		timer := time.AfterFunc(limit, func() {
 			if finished.CompareAndSwap(false, true) {
-				expired()
+				once.Do(func() {
+					draining.Store(true)
+					log.Printf("FCGI_WATCHDOG_DRAIN grace_ms=%d", grace.Milliseconds())
+					time.AfterFunc(grace, expired)
+				})
 			}
 		})
 		defer func() {

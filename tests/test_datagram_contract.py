@@ -32,7 +32,8 @@ def test_datagram_keeps_stream_control_and_socks_guards():
     assert 'if s.datagramLane.Load().Offer(id, out)' in server
     assert 'publicUDPDestination(d.Peer)' in server
     origin = (ROOT/'server/datagram_lane.go').read_text()
-    assert 'dgram.VerifyProof(up, sid, "attach", request[32:])' in origin
+    assert 'dgram.ParseAttachEpoch(up, sid, request[32:])' in origin
+    assert 'dgram.VerifyProof(up, sid, "attach", request[32:])' not in origin
     assert 's.datagramUsed = true' in origin
     assert 'dgram.ParseAttachEpoch' in origin
     assert 'epoch <= s.datagramEpoch' in origin
