@@ -1,3 +1,5 @@
+> **1.0.0-beta.5 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+
 # QUIC DATAGRAM in 1.0.0-beta.4.4: implemented, experimental cryptography
 
 > **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.

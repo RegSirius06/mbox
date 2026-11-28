@@ -1,3 +1,5 @@
+> **1.0.0-beta.5 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+
 **Current beta.4.4 production context:** origin rekey, gateway and DATAGRAM Unix socket/ACL are separate deployment components. Country `egress_id` requires an origin-allowlisted loopback SOCKS5 and `egress.json` readable by `mbox` (`root:mbox 0640`). Admin changes do not upgrade the origin executable. `bash install.sh --check` is read-only; end-to-end upgrade/rollback requires staging. REG.RU CPU/worker quotas remain a high-priority operational risk.
 
 # beta.4.4: on-demand operations diagnostics

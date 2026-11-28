@@ -24,6 +24,6 @@ def test_ui_stays_cosmetic():
 def test_separate_languages_and_prerelease():
     for path in ('RELEASE_NOTES.md','RELEASE_NOTES.ru.md', 'CHANGELOG.md','CHANGELOG.ru.md'):
         t=(ROOT/path).read_text()
-        assert 'beta.4.3' in t
+        assert '1.0.0-beta.5' in t
     assert 'not RC1' in (ROOT/'docs/BETA4_3_STATUS.md').read_text()
     assert 'не RC1' in (ROOT/'docs/ru/BETA4_3_STATUS.md').read_text()

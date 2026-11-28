@@ -1,13 +1,13 @@
-## 1.0.0-beta.5 — working integration candidate / 2026-11-28 (NOT RELEASED)
+## 1.0.0-beta.5 — public beta
 
-- **Routing:** explicit DK/KZ egress, no implicit/default SOCKS fallback; profiles without egress require refresh.
-- **Protocol/security:** mandatory MBD2 Noise OPEN with device/egress IDs; old MBD1/empty OPEN rejected; mandatory control MAC.
-- **Android:** local direct-profile collection, selected-profile synchronization, single active marker, pending Connect guard and improved recovery grace (15 minutes).
-- **HTTPS:** removed periodic three-minute authenticated keepalive during full idle. The post-expiry first request is **not yet validated**.
-- **Deployment:** previous Stage1 Origin DK/KZ rollout is live; **these integrated changes have NOT been deployed to production**.
-- **Still open:** FastCGI 500, complete AUTO candidate/commit, passive HTTPS recovery, Doze/battery, physical leak matrix and coordinated rollback. See [integration status](docs/BETA5_STATUS.md).
+- **AUTO and recovery:** QUIC preference, HTTPS fallback after QUIC failure, a five-second transport activation budget, automatic recovery stops after five unsuccessful cycles, and failure diagnostics. A QUIC failback probe is scheduled every 30 minutes when conditions permit, without first disconnecting working HTTPS. Manual modes remain available. A full parallel race between authenticated transport candidates is not implemented.
+- **HTTPS:** event-driven operation removes periodic keepalive in full idle, with on-demand recovery and less background activity. Background notifications may be delayed; long idle and post-expiry recovery require field testing.
+- **UDP:** the separate authenticated, on-demand QUIC DATAGRAM lane retains replay protection and reliable-stream fallback in AUTO UDP mode. Manual STREAMS-only and DATAGRAM-only remain diagnostic modes. TCP and control messages use reliable streams.
+- **Android:** simplified profile screen, local direct profiles and subscriptions, selected connection switching, improved dialogs and English/Russian localization. Bounded local event journal with export and clearing, plus transport diagnostics. Logs are not uploaded automatically.
+- **Routing and protocol:** mandatory MBD2 Noise OPEN, explicit `egress_id`, no implicit default exit, and mandatory authenticated control messages. Subscriptions issue profiles with explicit exits. MBD2 is not the HTTP subscription API version.
+- **Server and operations:** updated Origin, administration panel, subscription generator and operator tools. Source includes optional FastCGI worker rotation; it should remain disabled by default. Explicit upgrades and backup procedures remain available.
 
-> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](docs/BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+See [known limitations](RELEASE_NOTES.md).
 
 ## 1.0.0-beta.4.4 — on-demand UDP DATAGRAM, routed exits and release hardening / 2026-11-21
 

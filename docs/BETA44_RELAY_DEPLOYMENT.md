@@ -1,3 +1,5 @@
+> **1.0.0-beta.5 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+
 # beta.4.4: managed relay updates
 
 `bash install.sh --relay-only` builds and tests the current relay, checks the config ABI, backs up the local CLI and relay, and installs them at their standard paths. It does not restart origin/QUIC or upload to REG.RU.
