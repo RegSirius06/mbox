@@ -39,7 +39,12 @@ def test_gitleaks_fixture_allowlist_is_narrow_and_default_rules_remain():
     allowed = config['rules'][0]['allowlists'][0]
     assert allowed['condition'] == 'AND'
     assert allowed['regexTarget'] == 'secret'
-    assert len(allowed['paths']) == 3
+    assert set(allowed['paths']) == {
+        r'^server/credential_admin_boundary_test\.go$',
+        r'^server/credential_file_secure_open_test\.go$',
+        r'^server/legacy_wire_removed_test\.go$',
+        r'^tests/BridgeAuthGateHarness\.java$',
+    }
     assert all(p.startswith('^') and p.endswith('$') for p in allowed['paths'])
     assert len(allowed['regexes']) == 2
     assert all(r.startswith('^') and r.endswith('$') for r in allowed['regexes'])
