@@ -34,7 +34,7 @@ func TestOriginDatagramAssociationAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUDPFlowReady(t, s, id)
-	attach := dgram.Attach(up.DatagramSecret(), sid)
+	attach := dgram.AttachEpoch(up.DatagramSecret(), sid, 1)
 	start := func(request []byte, expect bool) (net.Conn, <-chan struct{}) {
 		a, b := net.Pipe()
 		_ = a.SetDeadline(time.Now().Add(3 * time.Second))
@@ -47,7 +47,7 @@ func TestOriginDatagramAssociationAndReplay(t *testing.T) {
 		var got [32]byte
 		_, err := io.ReadFull(a, got[:])
 		if expect {
-			if err != nil || !dgram.VerifyProof(s.crypto.down.DatagramSecret(), sid, "accept", got[:]) {
+			if err != nil || !dgram.VerifyAcceptEpoch(s.crypto.down.DatagramSecret(), sid, 1, got[:]) {
 				a.Close()
 				t.Fatal("attach rejected", err)
 			}
@@ -73,8 +73,8 @@ func TestOriginDatagramAssociationAndReplay(t *testing.T) {
 	if s.datagramLane.Load() == nil {
 		t.Fatal("lane not installed")
 	}
-	tx, _ := dgram.NewRecord(up.DatagramSecret(), sid, "up")
-	rx, _ := dgram.NewRecord(s.crypto.down.DatagramSecret(), sid, "down")
+	tx, _ := dgram.NewRecordEpoch(up.DatagramSecret(), sid, "up", 1)
+	rx, _ := dgram.NewRecordEpoch(s.crypto.down.DatagramSecret(), sid, "down", 1)
 	peer := netip.MustParseAddrPort("1.1.1.1:53")
 	wire, err := udpwire.Marshal(udpwire.Datagram{FlowID: id, Peer: peer, Data: []byte("dns")})
 	if err != nil {
@@ -142,8 +142,8 @@ func TestOriginDatagramAssociationAndReplay(t *testing.T) {
 	<-replayDone
 }
 
-// Old epoch-0 clients still work, while newer clients can reattach with a
-// monotonic epoch. Replays must not open another lane or reset AEAD counters.
+// Legacy epoch-0 attaches are rejected; current lanes rekey with monotonic
+// nonzero epochs. Replays must not open another lane or reset counters.
 func TestOriginDatagramReattachWithRekey(t *testing.T) {
 	s, _ := serverUDPFixtures(t)
 	sid := "ab123456789abcde0123456789abcdef"
@@ -169,8 +169,7 @@ func TestOriginDatagramReattachWithRekey(t *testing.T) {
 		var response [dgram.ProofSize]byte
 		_, err := io.ReadFull(a, response[:])
 		if expected {
-			valid := epoch == 0 && dgram.VerifyProof(secretDown, sid, "accept", response[:]) ||
-				epoch != 0 && dgram.VerifyAcceptEpoch(secretDown, sid, epoch, response[:])
+			valid := dgram.VerifyAcceptEpoch(secretDown, sid, epoch, response[:])
 			if err != nil || !valid {
 				t.Fatalf("epoch %d failed: %v", epoch, err)
 			}
@@ -184,8 +183,9 @@ func TestOriginDatagramReattachWithRekey(t *testing.T) {
 			t.Fatal("lane stuck")
 		}
 	}
-	try(dgram.Attach(secretUp, sid), 0, true)
-	try(dgram.Attach(secretUp, sid), 0, false)
+	old := make([]byte, dgram.AttachSize)
+	copy(old, sid)
+	try(old, 0, false)
 	try(dgram.AttachEpoch(secretUp, sid, 1), 1, true)
 	try(dgram.AttachEpoch(secretUp, sid, 1), 1, false)
 	try(dgram.AttachEpoch(secretUp, sid, 3), 3, true)

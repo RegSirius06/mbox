@@ -238,7 +238,23 @@ def configured_endpoints():
     return entries
 
 
-def write_endpoints(items):
+# MBOX_BETA5_SUBSCRIPTION_BRANDING_V1: user-facing service label, independent of endpoint names/IDs.
+def subscription_name():
+    if not INGRESS.exists(): return 'MBox VPN'
+    if not INGRESS.is_file() or INGRESS.is_symlink() or INGRESS.stat().st_size > 8192:
+        fail('invalid subscription metadata file')
+    data = json.loads(INGRESS.read_text(encoding='utf-8'))
+    if not isinstance(data, dict): fail('invalid subscription metadata')
+    return checked_subscription_name(data.get('name', 'MBox VPN'))
+
+
+def checked_subscription_name(name):
+    if not isinstance(name, str) or not 1 <= len(name) <= 48 or name != name.strip() or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        fail('subscription name must be 1..48 printable characters')
+    return name
+
+
+def write_endpoints(items, name=None):
     if not INGRESS.parent.is_dir() or INGRESS.is_symlink():
         fail('endpoints directory absent or file is symlink')
     # Validate the candidate fully before changing the file.
@@ -248,7 +264,8 @@ def write_endpoints(items):
         if not ENDPOINT_ID.fullmatch(x['id']) or not 1 <= len(x['name']) <= 48:
             fail('invalid ingress')
         checked_url(x['url'])
-    payload = (json.dumps({'endpoints': items}, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+    name = checked_subscription_name(name if name is not None else (subscription_name() if INGRESS.exists() else 'MBox VPN'))
+    payload = (json.dumps({'name': name, 'endpoints': items}, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
     tmp = INGRESS.with_name('.subscription-endpoints.' + str(os.getpid()) + '.tmp')
     fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     try:
@@ -390,6 +407,7 @@ def subscription_document(token, extended=False):
         fail('duplicate or oversized subscription profile ID')
     return {
         'version': 2,
+        'name': subscription_name(),
         'generated_at': datetime.now(timezone.utc).isoformat(),
         'account': {'expires_at': row['expires_at'],
                     'session_limit': row['max_sessions'],
@@ -493,6 +511,13 @@ def command(args):
         write_exits(rows)
         print('EXIT DELETED:',args.id)
         return
+    if args.operation == 'name-get':
+        print(subscription_name())
+        return
+    if args.operation == 'name-set':
+        write_endpoints(configured_endpoints(), name=checked_subscription_name(args.name))
+        print('NAME SAVED')
+        return
     if args.operation == 'endpoint-list':
         for x in configured_endpoints():
             print(x['id'], x['name'], x['url'], sep='\t')
@@ -545,6 +570,8 @@ def main():
     sub.add_parser('exit-list')
     a = sub.add_parser('exit-set'); a.add_argument('id'); a.add_argument('name'); a.add_argument('upstream')
     a = sub.add_parser('exit-delete'); a.add_argument('id')
+    sub.add_parser('name-get')
+    a = sub.add_parser('name-set'); a.add_argument('name')
     sub.add_parser('endpoint-list')
     a = sub.add_parser('endpoint-set'); a.add_argument('id'); a.add_argument('name'); a.add_argument('url')
     a = sub.add_parser('endpoint-delete'); a.add_argument('id')

@@ -97,15 +97,7 @@ DEFAULT_LIMITS = {
     "global_queued_bytes": "67108864",
 }
 
-DEFAULT_AUTH = {
-    # Transitional compatibility: new profiles use opaque random auth handles.
-    # Set false after all legacy profiles have migrated.
-    "accept_legacy_client_ids": "true",
-    # Only routed MBD2 is accepted. Old values are parsed for migration,
-    # but enabling either legacy OPEN or unsigned control is rejected.
-    "accept_legacy_empty_open": "false",
-    "require_authenticated_control": "true",
-}
+DEFAULT_AUTH = {"require_authenticated_control": "true"}
 
 
 DEFAULT_QUIC = {"enabled":"false", "url":"", "server_name":"", "ca_file":""}
@@ -175,6 +167,17 @@ def load_conf(required=True):
             for k, v in defaults.items():
                 if k not in cp[section]:
                     cp[section][k] = v
+    # One-time config migration: obsolete compatibility settings cannot enable
+    # the removed wire protocol. Reject an unsafe value rather than hide it.
+    if cp.has_option("auth", "accept_legacy_empty_open"):
+        try:
+            if cp.getboolean("auth", "accept_legacy_empty_open"):
+                die("auth.accept_legacy_empty_open is unsupported; disable it before upgrade")
+        except ValueError:
+            die("auth.accept_legacy_empty_open must be false")
+    if "auth" in cp:
+        cp["auth"].pop("accept_legacy_client_ids", None)
+        cp["auth"].pop("accept_legacy_empty_open", None)
     if "server" in cp and "enable_udp" not in cp["server"]:
         cp["server"]["enable_udp"] = "false"
     if "server" in cp and "enable_udp_lab" not in cp["server"]:
@@ -381,8 +384,6 @@ def credential_object(row, cp):
         "psk":bytes(row["psk"]).hex(),
         "max_sessions":int(row["max_sessions"] or 0),
     }
-    if cp.getboolean("auth","accept_legacy_client_ids"):
-        obj["legacy_id"]=row["id"]
     if row["expires_at"]:
         obj["expires_at"]=row["expires_at"]
     return obj
@@ -480,7 +481,6 @@ def render_runtime(reload_auth=False, restart=False):
             "credential_dir": cp["server"]["credential_dir"],
             "credential_reload_socket": cp["server"]["credential_reload_socket"],
             "require_authenticated_control": cp.getboolean("auth", "require_authenticated_control"),
-            "accept_legacy_empty_open": cp.getboolean("auth", "accept_legacy_empty_open"),
             "clients": clients,
         },
         "limits": {k:int(cp["limits"][k]) for k in DEFAULT_LIMITS},
@@ -639,15 +639,6 @@ def validate_config(cp):
     weights=sum(int(cv[k]) for k in ["quiet_weight","casual_weight","active_weight","burst_weight"])
     if weights <= 0:
         die("cover profile weights sum to zero")
-    try:
-        cp.getboolean("auth","accept_legacy_client_ids")
-    except ValueError:
-        die("auth.accept_legacy_client_ids must be true or false")
-    try:
-        if cp.getboolean("auth", "accept_legacy_empty_open"):
-            die("auth.accept_legacy_empty_open must be false")
-    except ValueError:
-        die("auth.accept_legacy_empty_open must be false")
     lm=cp["limits"]
     max_sessions=int(lm["max_sessions_global"]); default_sessions=int(lm["default_max_sessions_per_client"])
     streams_per_session=int(lm["max_streams_per_session"]); total_streams=int(lm["max_total_streams"])

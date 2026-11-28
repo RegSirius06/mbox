@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Uses the existing supervisor watch; no executor, alarm or extra WakeLock. */
 final class QuicFailback implements AutoCloseable {
-    private static final long PROBE_TIMEOUT_MS = 9_000;
+    private static final long PROBE_TIMEOUT_MS = 5_000;
     private static final AtomicLong attempts = new AtomicLong();
     private static final AtomicLong failures = new AtomicLong();
     private static final AtomicLong promotions = new AtomicLong();
@@ -76,8 +76,8 @@ final class QuicFailback implements AutoCloseable {
         status = "checking";
         nextCheckAt = 0;
         try {
-            probe = QuicLabTransport.startProbe(context, network);
             deadline = SystemClock.elapsedRealtime() + PROBE_TIMEOUT_MS;
+            probe = QuicLabTransport.startProbe(context, network);
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         } catch (InterruptedException interrupted) {
             closeProbe();
@@ -106,7 +106,7 @@ final class QuicFailback implements AutoCloseable {
     }
 
     private void waiting() {
-        status = policy.confirming() ? "confirming" : "waiting";
+        status = "waiting";
         nextCheckAt = policy.retryAt();
         backoff = policy.lastDelay();
     }
@@ -136,7 +136,6 @@ final class QuicFailback implements AutoCloseable {
         if (ru) {
             switch (current) {
                 case "checking": current = "проверка"; break;
-                case "confirming": current = "подтверждение"; break;
                 case "waiting": current = "ожидание"; break;
                 case "switch requested": current = "запрос переключения"; break;
                 default: current = "неактивен";

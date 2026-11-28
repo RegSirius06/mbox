@@ -245,6 +245,11 @@ func allowedPath(cfg *relayConfig, candidate string) bool {
 }
 
 func main() {
+	// Capability probe avoids sending SIGUSR1 to a non-rotatable old worker.
+	if len(os.Args) == 2 && os.Args[1] == "--rotation-capability" {
+		fmt.Println("MBOX_FCGI_IDLE_ROTATE_V1")
+		return
+	}
 	// A config-only preflight prevents deploying an incompatible FastCGI binary.
 	// Do not open a listener or contact the origin in this mode.
 	if len(os.Args) == 2 && os.Args[1] == "--check-config" {
@@ -362,7 +367,7 @@ func main() {
 		log.Print("FCGI_WATCHDOG_EXIT reason=request_deadline")
 		os.Exit(1) // this worker only; the kernel releases its locks
 	})
-	if err := serveGuardedFastCGI(guardedHandler); err != nil {
+	if err := serveRotatableFastCGI(guardedHandler); err != nil {
 		log.Printf("FCGI_WORKER_EXIT reason=serve_error")
 		log.Fatal(err)
 	}

@@ -18,7 +18,7 @@ const sidB = "1123456789abcdef0123456789abcdef"
 func seed(n byte) (s [32]byte) { s[0] = n; return }
 func record(t *testing.T, s [32]byte, sid, dir string) *Record {
 	t.Helper()
-	r, e := NewRecord(s, sid, dir)
+	r, e := NewRecordEpoch(s, sid, dir, 1)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -92,13 +92,19 @@ func TestRecordDomainAndMTU(t *testing.T) {
 		t.Fatal("counter exhausted")
 	}
 }
-func TestProofDomain(t *testing.T) {
-	a := Attach(seed(1), sidA)
-	if len(a) != AttachSize || !VerifyProof(seed(1), sidA, "attach", a[32:]) {
+func TestEpochProofDomain(t *testing.T) {
+	a := AttachEpoch(seed(1), sidA, 1)
+	if len(a) != AttachSize {
 		t.Fatal("attach")
 	}
-	if VerifyProof(seed(1), sidA, "accept", a[32:]) || VerifyProof(seed(1), sidB, "attach", a[32:]) || VerifyProof(seed(2), sidA, "attach", a[32:]) {
-		t.Fatal("proof crossover")
+	if epoch, ok := ParseAttachEpoch(seed(1), sidA, a[32:]); !ok || epoch != 1 {
+		t.Fatal("attach authentication")
+	}
+	if _, ok := ParseAttachEpoch(seed(1), sidB, a[32:]); ok {
+		t.Fatal("cross-session attach")
+	}
+	if _, ok := ParseAttachEpoch(seed(2), sidA, a[32:]); ok {
+		t.Fatal("cross-key attach")
 	}
 }
 func TestConcurrentSealUniqueCounters(t *testing.T) {
@@ -257,10 +263,6 @@ func FuzzRecordOpen(f *testing.F) {
 
 func TestEpochAttachAndIndependentTrafficKeys(t *testing.T) {
 	s := seed(1)
-	legacy := Attach(s, sidA)
-	if !VerifyProof(s, sidA, "attach", legacy[32:]) {
-		t.Fatal("legacy broken")
-	}
 	for _, epoch := range []uint32{1, 2, MaxEpoch} {
 		a := AttachEpoch(s, sidA, epoch)
 		if len(a) != AttachSize {
@@ -270,44 +272,40 @@ func TestEpochAttachAndIndependentTrafficKeys(t *testing.T) {
 		if !valid || got != epoch {
 			t.Fatal("bad epoch proof")
 		}
-		if VerifyProof(s, sidA, "attach", a[32:]) {
-			t.Fatal("v2 accepted as legacy")
-		}
 		if _, ok := ParseAttachEpoch(seed(2), sidA, a[32:]); ok {
 			t.Fatal("wrong key accepted")
 		}
 		if _, ok := ParseAttachEpoch(s, sidB, a[32:]); ok {
-			t.Fatal("wrong session accepted")
+			t.Fatal("wrong sid accepted")
 		}
 		b := append([]byte(nil), a...)
-		b[36] ^= 1 // epoch tamper must invalidate HMAC
+		b[36] ^= 1
 		if _, ok := ParseAttachEpoch(s, sidA, b[32:]); ok {
-			t.Fatal("tampered epoch accepted")
+			t.Fatal("tampered epoch")
 		}
 		proof := AcceptEpoch(s, sidA, epoch)
 		if !VerifyAcceptEpoch(s, sidA, epoch, proof[:]) || VerifyAcceptEpoch(s, sidA, epoch-1, proof[:]) {
-			t.Fatal("accept domain crossover")
+			t.Fatal("proof domain crossover")
 		}
 	}
 	if AttachEpoch(s, sidA, 0) != nil || AttachEpoch(s, sidA, MaxEpoch+1) != nil {
-		t.Fatal("unbounded epoch")
+		t.Fatal("bad epoch accepted")
 	}
-	legacyTx := record(t, s, sidA, "up")
+	if _, err := NewRecordEpoch(s, sidA, "up", 0); err == nil {
+		t.Fatal("legacy record epoch accepted")
+	}
 	fresh1, err := NewRecordEpoch(s, sidA, "up", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fresh1Rx, _ := NewRecordEpoch(s, sidA, "up", 1)
 	fresh2, _ := NewRecordEpoch(s, sidA, "up", 2)
-	p0 := seal(t, legacyTx, []byte("old"))
 	p1 := seal(t, fresh1, []byte("new"))
 	p2 := seal(t, fresh2, []byte("newer"))
 	wantOpen(t, fresh1Rx, p1, []byte("new"))
-	wantReject(t, fresh1Rx, p0)
 	wantReject(t, fresh1Rx, p2)
-	wantReject(t, record(t, s, sidA, "up"), p1)
 	wantReject(t, record(t, s, sidA, "down"), p1)
-	if bytes.Equal(p0[8:], p1[8:]) || bytes.Equal(p1[8:], p2[8:]) {
-		t.Fatal("epochs reused key")
+	if bytes.Equal(p1[8:], p2[8:]) {
+		t.Fatal("epoch reused key")
 	}
 }

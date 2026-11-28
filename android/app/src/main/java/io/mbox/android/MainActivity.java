@@ -543,46 +543,69 @@ public class MainActivity extends Activity {
         // remain accessible only from the seven-tap diagnostics easter egg.
     }
 
+    // MBOX_BETA5_SIMPLE_PROFILE_HUB: three everyday actions; maintenance is secondary.
     private void showProfileHub() {
-        LinearLayout content = openPage("Profiles", "Your current connection and subscriptions.",
-                Page.PROFILES);
-        String profileName = ProfileStore.hasProfile(this)
-                ? ProfileStore.profileName(this) : ui("No profile imported");
+        LinearLayout content = openPage("Profiles & subscriptions",
+                "Choose a connection or add a new one.", Page.PROFILES);
         TextView active = new TextView(this);
-        active.setText(ui("ACTIVE PROFILE") + "\n" + profileName);
-        active.setTextSize(16);
+        active.setText(ui("CURRENT CONNECTION") + "\n" + (ProfileStore.hasProfile(this)
+                ? ProfileStore.profileName(this) : ui("No profile imported")));
+        active.setTextSize(18);
+        active.setTypeface(null, Typeface.BOLD);
         active.setTextColor(getColor(R.color.mbox_text));
-        active.setPadding(dp(18), dp(20), dp(18), dp(20));
+        active.setPadding(dp(18), dp(18), dp(18), dp(18));
         GradientDrawable background = new GradientDrawable();
         background.setColor(getColor(R.color.mbox_surface));
-        background.setCornerRadius(dp(17));
+        background.setCornerRadius(dp(18));
         background.setStroke(dp(1), getColor(R.color.mbox_border));
         active.setBackground(background);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(18);
         content.addView(active, params);
 
-        addPageAction(content, "Local profiles", "Choose among manually imported profiles",
-                this::showDirectProfiles);
-        addPageAction(content, "Manage all subscriptions", "Select, refresh or remove saved subscriptions",
-                this::showSubscriptions);
-        if (SubscriptionStore.isConfigured(this)) {
-            addPageAction(content, "Refresh all subscriptions", "Download fresh profiles for all subscriptions",
-                    () -> refreshSubscription(true));
-        }
-        addPageAction(content, "Choose endpoint", "Available while VPN is stopped",
-                this::showSubscriptionEndpoints);
-        addPageAction(content, "Paste profile / subscription", "Review before importing",
+        addPageAction(content, "Change location", "Choose a saved location, even while connected",
+                this::chooseLocationFromHome);
+        addPageAction(content, "Add connection", "Paste a profile link or subscription URL",
                 this::showImportDialog);
-        addPageAction(content, "Import from clipboard", "Read a link from your clipboard",
-                this::importFromClipboard);
-        addPageAction(content, "Add HTTPS subscription", "Import a URL",
-                this::showSubscriptionDialog);
+        addPageAction(content, "My subscriptions", "View and update saved subscriptions",
+                this::showSubscriptions);
+
+        addPageAction(content, "More options", "Update all or manage a saved direct profile",
+                this::showProfileExtras);
+    }
+    // MBOX_BETA5_PROFILE_HUB_CATALOG_FIX: keep the direct-profile collection reachable.
+    private void showProfileExtras() {
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.List<Integer> choices = new java.util.ArrayList<>();
+        Runnable openSavedProfiles = this::showDirectProfiles;
+        if (SubscriptionStore.isConfigured(this)) { labels.add(ui("Update all subscriptions")); choices.add(0); }
+        if (SubscriptionStore.hasDirect(this)) { labels.add(ui("Use saved direct profile")); choices.add(1); }
         if (SubscriptionStore.hasDirect(this) ||
                 (SubscriptionStore.activeId(this).isEmpty() && ProfileStore.hasProfile(this))) {
-            addPageAction(content, "Delete direct profile", "Remove local direct credentials with confirmation",
-                    this::showDeleteDirectProfile);
+            labels.add(ui("Delete saved direct profile")); choices.add(2);
         }
+        labels.add(ui("Saved profiles")); choices.add(3);
+        new AlertDialog.Builder(this, R.style.MBoxDialog).setTitle(ui("More options"))
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    if (!vpnStopped()) {
+                        if (choices.get(which) != 3) { showStopVpnForEditing(); return; }
+                    }
+                    switch (choices.get(which)) {
+                        case 0: refreshSubscription(true); break;
+                        case 1:
+                            try { SubscriptionStore.activateDirect(this); showProfileHub(); }
+                            catch (Exception error) { showImportError(error); }
+                            break;
+                        case 2: showDeleteDirectProfile(); break;
+                        case 3: openSavedProfiles.run(); break;
+                        default: break;
+                    }
+                }).setNegativeButton(ui("Cancel"), null).show();
+    }
+    private void showStopVpnForEditing() {
+        new AlertDialog.Builder(this, R.style.MBoxDialog)
+                .setMessage(ui("Disconnect VPN to edit saved subscriptions or delete profiles."))
+                .setPositiveButton(ui("OK"), null).show();
     }
 
     private void showLanguagePage() {
@@ -699,8 +722,7 @@ public class MainActivity extends Activity {
         content.addView(diagnosticsView, diagnosticsParams);
         addPageAction(content, "Transport settings", "Available while VPN is stopped", () -> TransportSettings.show(this));
         addPageAction(content, "UDP routing (developer)", "AUTO / STREAMS only / DATAGRAM only", () -> TransportSettings.showUdpMode(this));
-        if (AppRuntime.udpLabEnabled(this))
-            addPageAction(content, "UDP Lab: STUN through VPN", "Run debug UDP probe", this::runUdpProbe);
+        addPageAction(content, "UDP Lab: STUN through VPN", "Check public UDP IP through active MBox VPN", this::runUdpProbe);
         addPageAction(content, "Export event logs", "Save a private, bounded event journal", this::exportEventLogs);
         addPageAction(content,
                 UiLanguage.text(this, "Recovery grace", "Время ожидания восстановления"),
@@ -771,7 +793,6 @@ public class MainActivity extends Activity {
         refreshUi();
         return false;
     }
-
     private void importSubscription(String url) {
         if (!vpnStopped() || subscriptionConnecting) return;
         subscriptionConnecting = true;
@@ -793,57 +814,61 @@ public class MainActivity extends Activity {
             }
         }, "MBox-subscribe").start();
     }
-
     private void showSubscriptions() {
-        LinearLayout content = openPage("Subscriptions", "Manage and refresh your saved subscriptions.",
-                Page.SUBSCRIPTIONS);
+        LinearLayout content = openPage("Subscriptions",
+                "Tap a subscription to choose a location or update it.", Page.SUBSCRIPTIONS);
         try {
             final java.util.List<String> ids = SubscriptionStore.ids(this);
             final String[] labels = SubscriptionStore.subscriptionLabels(this);
+            // MBOX_BETA5_SUBSCRIPTION_BRANDING_V1: local imports are not server subscriptions.
+            addPageAction(content, "Local profiles", "Imported links saved on this device (no automatic updates)",
+                    this::showDirectProfiles);
             if (ids.isEmpty()) {
-                addPageAction(content, "Add subscription", "Import another HTTPS subscription",
+                addPageAction(content, "Add subscription", "No subscriptions saved yet.",
                         this::showSubscriptionDialog);
                 return;
             }
             for (int i = 0; i < ids.size(); i++) {
                 final String id = ids.get(i);
-                addPageAction(content, labels[i], "Manage subscription",
+                String title = labels[i] + (id.equals(SubscriptionStore.activeId(this)) ? "  ✓" : "");
+                addPageAction(content, title, "Choose location, update or remove",
                         () -> showSubscriptionActions(id));
             }
-            addPageAction(content, "Refresh all subscriptions", "Download fresh profiles for all subscriptions",
-                    () -> refreshSubscription(true));
-            addPageAction(content, "Add subscription", "Import another HTTPS subscription",
+            addPageAction(content, "Add subscription", "Paste an HTTPS subscription URL",
                     this::showSubscriptionDialog);
+            addPageAction(content, "Update all subscriptions", "Get the latest available locations",
+                    () -> { if (vpnStopped()) refreshSubscription(true); else showStopVpnForEditing(); });
         } catch (Exception error) { showImportError(error); }
     }
-
     private void showSubscriptionActions(String id) {
-        final String[] choices = {"Use subscription", "Choose endpoint", "Refresh subscription", "Remove locally"};
+        final String[] choices = {ui("Choose location"), ui("Use subscription"),
+                ui("Refresh subscription"), ui("Remove locally")};
         new AlertDialog.Builder(this, R.style.MBoxDialog).setTitle(ui("Subscription"))
-                .setItems(choices, (dialog,which) -> {
-                    switch(which) {
-                        case 0:
-                            if (!vpnStopped()) return;
-                            try {
-                                SubscriptionStore.activate(this,id);
-                                uiMessage = "Subscription selected";
-                                refreshUi();
-                            } catch(Exception ex) { showImportError(ex); }
+                .setItems(choices, (dialog, which) -> {
+                    switch (which) {
+                        case 0: showSubscriptionEndpoints(id); break;
+                        case 1:
+                            if (!vpnStopped()) { showStopVpnForEditing(); return; }
+                            try { SubscriptionStore.activate(this, id); uiMessage = "Subscription selected"; refreshUi(); }
+                            catch (Exception error) { showImportError(error); }
                             break;
-                        case 1: showSubscriptionEndpoints(id);break;
-                        case 2: refreshOneSubscription(id);break;
+                        case 2:
+                            if (vpnStopped()) refreshOneSubscription(id); else showStopVpnForEditing();
+                            break;
                         case 3:
-                            if (!vpnStopped()) return;
-                            new AlertDialog.Builder(this, R.style.MBoxDialog).setTitle(ui("Remove subscription?"))
+                            if (!vpnStopped()) { showStopVpnForEditing(); return; }
+                            new AlertDialog.Builder(this, R.style.MBoxDialog)
+                                    .setTitle(ui("Remove subscription?"))
                                     .setMessage(ui("The local subscription will be removed. This does not revoke the server link or delete your last active VPN profile."))
-                                    .setNegativeButton(ui("Cancel"),null)
-                                    .setPositiveButton(ui("Remove"), (d,w) -> {
-                                        try { SubscriptionStore.remove(this,id);uiMessage="Subscription removed";refreshUi(); }
-                                        catch(Exception ex) { showImportError(ex); }
+                                    .setNegativeButton(ui("Cancel"), null)
+                                    .setPositiveButton(ui("Remove"), (d, w) -> {
+                                        try { SubscriptionStore.remove(this, id); uiMessage = "Subscription removed"; showSubscriptions(); }
+                                        catch (Exception error) { showImportError(error); }
                                     }).show();
                             break;
+                        default: break;
                     }
-                }).setNegativeButton(ui("Close"),null).show();
+                }).setNegativeButton(ui("Close"), null).show();
     }
     // Local imports are a virtual offline subscription in the same picker.
     private void chooseLocationFromHome() { chooseProfiles(false); }
@@ -886,7 +911,6 @@ public class MainActivity extends Activity {
     private void selectSubscriptionProfile(String id, int index) {
         requestProfileSelection(MBoxVpnService.ACTION_SWITCH_SUBSCRIPTION, id, index);
     }
-
     private void requestProfileSelection(String action, String id, int index) {
         if (subscriptionConnecting) return;
         MBoxVpnService.State s = MBoxVpnService.getState();
@@ -918,7 +942,6 @@ public class MainActivity extends Activity {
             refreshUi();
         }
     }
-
     private void showSubscriptionEndpoints() {
         String id = SubscriptionStore.activeId(this);
         if (id.isEmpty()) {
@@ -928,7 +951,6 @@ public class MainActivity extends Activity {
         }
         showSubscriptionEndpoints(id);
     }
-
     private void showSubscriptionEndpoints(String id) {
         new Thread(() -> {
             try {
@@ -942,7 +964,6 @@ public class MainActivity extends Activity {
             }
         }, "MBox-sub-profile-list").start();
     }
-
     private void refreshOneSubscription(String id) {
         if (!vpnStopped() || subscriptionConnecting) return;
         subscriptionConnecting = true;
@@ -958,7 +979,6 @@ public class MainActivity extends Activity {
             }
         }, "MBox-sub-refresh-one").start();
     }
-
     private void refreshSubscription(boolean notify) {
         if (!SubscriptionStore.isConfigured(this) || subscriptionConnecting || !vpnStopped()) return;
         subscriptionConnecting = true;
@@ -989,7 +1009,6 @@ public class MainActivity extends Activity {
             }
         }, "MBox-sub-refresh").start();
     }
-
     private void showImportDialog() {
         EditText input = new EditText(this);
         input.setHint(ui("mbox://… or https://…/api/v2/…"));
@@ -1006,11 +1025,8 @@ public class MainActivity extends Activity {
                 .setPositiveButton(ui("Review"), (d, w) -> importLink(input.getText().toString()))
                 .show();
     }
-
-
     private void runUdpProbe() {
-        if (!AppRuntime.udpLabEnabled(this) ||
-                MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) {
+        if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) {
             return;
         }
         if (udpLabButton != null) udpLabButton.setEnabled(false);
@@ -1026,11 +1042,9 @@ public class MainActivity extends Activity {
             });
         }, "MBox-udp-probe").start();
     }
-
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
-
     private void importFromClipboard() {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (clipboard == null || !clipboard.hasPrimaryClip()) {
@@ -1038,18 +1052,15 @@ public class MainActivity extends Activity {
             refreshUi();
             return;
         }
-
         ClipData clip = clipboard.getPrimaryClip();
         if (clip == null || clip.getItemCount() == 0) {
             uiMessage = "Clipboard is empty";
             refreshUi();
             return;
         }
-
         CharSequence text = clip.getItemAt(0).coerceToText(this);
         importLink(text == null ? "" : text.toString());
     }
-
     private void handleIntent(Intent intent) {
         if (intent == null || intent.getData() == null) {
             return;
@@ -1059,7 +1070,6 @@ public class MainActivity extends Activity {
             importLink(data.toString());
         }
     }
-
     /** Only the isolated Lab APK can import an operator-supplied profile file. */
     private void pickLabProfileFile() {
         if (!getPackageName().equals("io.mbox.android.lab")) return;
@@ -1073,7 +1083,6 @@ public class MainActivity extends Activity {
             showImportError(new Exception("No document picker installed"));
         }
     }
-
     private void importLink(String value) {
         if (SubscriptionStore.looksLikeSubscription(value)) { importSubscription(value);return; }
         try {
@@ -1115,7 +1124,6 @@ public class MainActivity extends Activity {
             confirm.show();
         } catch (Exception error) { showImportError(error); }
     }
-
     private void showImportError(Exception error) {
         // A persistent status message can be hidden by CONNECTING/FAILED states.
         // Show the failure without printing the secret provisioning link.
@@ -1130,7 +1138,6 @@ public class MainActivity extends Activity {
                 .setPositiveButton(ui("OK"), null)
                 .show();
     }
-
     private void requestVpn() {
         if (connectPending) return;
         if (subscriptionConnecting) { uiMessage = "Profile operation in progress"; refreshUi(); return; }
@@ -1143,7 +1150,7 @@ public class MainActivity extends Activity {
         }
         connectPending = true;
         connectRequestedAt = android.os.SystemClock.elapsedRealtime();
-        uiMessage = "Starting VPN…";
+        uiMessage = "";
         refreshUi();
         try {
             Intent prepare = VpnService.prepare(this);
@@ -1155,7 +1162,6 @@ public class MainActivity extends Activity {
             refreshUi();
         }
     }
-
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -1202,7 +1208,6 @@ public class MainActivity extends Activity {
             else { connectPending = false; uiMessage = "VPN permission denied"; refreshUi(); }
         }
     }
-
     private void startVpn() {
         try {
             Intent intent = new Intent(this, MBoxVpnService.class)
@@ -1214,7 +1219,6 @@ public class MainActivity extends Activity {
             refreshUi();
         }
     }
-
     private void refreshUi() {
         // Only when the verified VPN is connected; ReleaseUpdates binds to VPN.
         ReleaseUpdates.maybeCheck(this);
@@ -1226,7 +1230,7 @@ public class MainActivity extends Activity {
             }
         }
         boolean hasProfile = ProfileStore.hasProfile(this);
-        profile.setText(hasProfile ? ui("Profile: ") + ProfileStore.profileName(this) : ui("No profile"));
+        profile.setText(SubscriptionStore.homeHeading(this, hasProfile ? ui("Profile: ") + ProfileStore.profileName(this) : ui("No profile")));
         subscriptionStatus.setText(SubscriptionStore.summary(this));
         if (updateProfileButton != null) {
             String action = subscriptionConnecting ? "Updating profile…"
@@ -1235,7 +1239,6 @@ public class MainActivity extends Activity {
             if (!label.contentEquals(updateProfileButton.getText())) updateProfileButton.setText(label);
             updateProfileButton.setEnabled(!subscriptionConnecting);
         }
-
         MBoxVpnService.State vpnState = MBoxVpnService.getState();
         if (connectPending && (vpnState != MBoxVpnService.State.STOPPED &&
                 vpnState != MBoxVpnService.State.FAILED ||
@@ -1283,7 +1286,6 @@ public class MainActivity extends Activity {
                 }
                 break;
         }
-
         // Reflect the live transport state without adding a separate UI model.
         status.setTextColor(vpnState == MBoxVpnService.State.CONNECTED
                 ? getColor(R.color.mbox_accent)
@@ -1295,7 +1297,6 @@ public class MainActivity extends Activity {
                 ? "Disconnect" : "Stop connection");
         connectButton.setText(connectPending ? ui("Starting…") :
                 vpnState == MBoxVpnService.State.FAILED ? ui("Retry") : ui("Connect"));
-
         if (quicLabButton != null) {
             TransportPolicy.Mode selected = QuicLabTransport.mode(this);
             quicLabButton.setText(selected == TransportPolicy.Mode.AUTO
@@ -1340,7 +1341,6 @@ public class MainActivity extends Activity {
             }
         }
     }
-
     private void maybeRequestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

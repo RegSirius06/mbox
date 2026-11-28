@@ -16,12 +16,13 @@ def test_default_15_min_and_bounded_lab_selector():
     assert 'final int[] values = {1, 5, 15, 30}' in U
 
 
-def test_no_terminal_before_grace():
-    block = S.split('if (labDeadlineExceeded()) {', 1)[1].split('int failedCycles', 1)[0]
-    assert 'recordFailedCycle()' not in block
-    assert 'int failedCycles = recoveryBudget.recordFailedCycle()' in S
-    assert 'terminalFailure = true;' in S
-    assert 'LAB_SLEEP_RETRY_MS = 120_000' in S
+def test_warning_grace_does_not_override_five_cycle_budget():
+    assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in S
+    retry = S.split('if (immediateHttpsFallback) {', 1)[1].split('long actualDelay', 1)[0]
+    assert retry.index('if (isScreenAsleep())') < retry.index('int failedCycles = recoveryBudget.recordFailedCycle();')
+    assert 'if (labDeadlineExceeded()) {' not in retry
+    assert 'if (recoveryBudget.exhausted()) {' in retry
+    assert 'terminalFailure = true;' in retry
 
 
 def test_no_static_30_second_warning_and_localized_notice():
@@ -31,12 +32,14 @@ def test_no_static_30_second_warning_and_localized_notice():
     assert 'No connection for ' in block
     assert 'Нет связи ' in block
     assert 'UiLanguage.text(this' in block
-    assert '.setSmallIcon(R.drawable.ic_mbox_tile)' in block
+    helper = S.split('private void recoveryNotification(', 1)[1].split('private void notifyTerminalRecoveryFailure()', 1)[0]
+    assert '.setSmallIcon(R.drawable.ic_mbox_tile)' in helper
+    assert 'recoveryNotification(UiLanguage.text' in block
 
 
 def test_debug_only_control_and_no_polling():
     diagnostics = U.split('private void showDiagnostics()', 1)[1].split('private void confirmClearEventLogs()', 1)[0]
-    assert 'if (AppRuntime.udpLabEnabled(this))' in diagnostics
+    assert 'if (AppRuntime.udpLabEnabled(this))' not in diagnostics
     assert 'this::showRecoveryGraceDialog' in diagnostics
     assert 'AlarmManager' not in S
     assert 'WakeLock' not in S

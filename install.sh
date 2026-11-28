@@ -15,10 +15,6 @@ FRESH_INSTALL=0
 WITH_QUIC=0
 WITH_ADMIN=0
 WITH_SUBSCRIPTIONS=0
-# Preserve existing settings on upgrades. New installs default to strict authenticated controls.
-LEGACY_IDS_MODE=""
-LEGACY_EMPTY_MODE=""
-LEGACY_CONTROL_MODE=""
 usage() {
   cat <<'EOF'
 Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|--fresh-install|--relay-only|--experimental
@@ -29,12 +25,6 @@ Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|-
   --with-admin      Install/update SSH-only admin UI + mboxctl; NO origin restart.
   --with-subscriptions Install/update subscription server + SSH admin UI; NO origin restart.
   --fresh-install   Explicit first installation. Refuses an existing installation.
-  --legacy-client-ids=on|off  Accept old account IDs (fresh-install default: on).
-  --legacy-empty-open=on|off Accept old empty Noise OPEN (fresh-install default: off).
-  --legacy-unsigned-control=on|off Accept unsigned HTTP control requests
-                                (fresh-install default: off; INSECURE, requires TTY confirmation).
-  Compatibility switches require --fresh-install or --upgrade-origin.
-  During upgrades, existing compatibility settings are kept unless specified.
   --with-quic       Disabled for now: existing 7443/7444 gateways are managed
                     separately, preventing port collisions and trust changes.
   Without a flag:   No changes. Install and upgrade are never implicit.
@@ -44,9 +34,7 @@ EOF
 }
 # MBOX_BETA43_RELEASE_CONSISTENCY9: explicit opt-in interactive installer.
 # No arguments in a terminal show a menu; noninteractive no-args stays a no-op.
-WIZARD=0
 if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
-  WIZARD=1
   printf '\nMBox %s · installer\n' "$(cat "$ROOT/VERSION")"
   printf '  1) New server installation (includes optional REG.RU wizard)\n'
   printf '  2) Update admin panel only\n'
@@ -78,42 +66,6 @@ if [[ "${1:-}" == "--experimental" ]]; then
   exec bash "$ROOT/tools/install-experimental.sh" "$@"
 fi
 
-# Compatibility preferences are part of the interactive install/upgrade wizard,
-# not hidden flags. Enter defaults to keep a new install secure or leave existing
-# production settings untouched. Never silently relax auth during upgrades.
-if (( WIZARD )) && [[ "${1:-}" == --fresh-install || "${1:-}" == --upgrade-origin ]]; then
-  printf '\nCompatibility (beta.4.3 remains supported by Noise MBD1 and signed controls).\n'
-  if [[ $1 == --fresh-install ]]; then
-    printf 'Defaults: legacy account IDs ON, empty Noise OPEN OFF, unsigned HTTP controls OFF.\n'
-    read -r -p 'Customize compatibility? [y/N] ' answer
-    case "${answer,,}" in
-      y|yes)
-        read -r -p 'Legacy account IDs for older profiles? [Y/n] ' answer
-        case "${answer,,}" in n|no) LEGACY_IDS_MODE=false ;; *) LEGACY_IDS_MODE=true ;; esac
-        read -r -p 'Pre-beta.4.3 empty Noise OPEN? [y/N] ' answer
-        case "${answer,,}" in y|yes) LEGACY_EMPTY_MODE=true ;; *) LEGACY_EMPTY_MODE=false ;; esac
-        read -r -p 'UNSAFE: allow unsigned HTTP control requests? [y/N] ' answer
-        case "${answer,,}" in y|yes) LEGACY_CONTROL_MODE=true ;; *) LEGACY_CONTROL_MODE=false ;; esac
-        ;;
-      *) : ;;
-    esac
-  else
-    printf 'Existing production compatibility settings will be preserved.\n'
-    read -r -p 'Change compatibility settings? [y/N] ' answer
-    case "${answer,,}" in
-      y|yes)
-        read -r -p 'Legacy account IDs [keep/on/off]: ' answer
-        case "${answer,,}" in on) LEGACY_IDS_MODE=true ;; off) LEGACY_IDS_MODE=false ;; ''|keep) : ;; *) echo 'Invalid answer'; exit 2 ;; esac
-        read -r -p 'Pre-beta.4.3 empty Noise OPEN [keep/on/off]: ' answer
-        case "${answer,,}" in on) LEGACY_EMPTY_MODE=true ;; off) LEGACY_EMPTY_MODE=false ;; ''|keep) : ;; *) echo 'Invalid answer'; exit 2 ;; esac
-        read -r -p 'UNSAFE: unsigned HTTP control requests [keep/on/off]: ' answer
-        case "${answer,,}" in on) LEGACY_CONTROL_MODE=true ;; off) LEGACY_CONTROL_MODE=false ;; ''|keep) : ;; *) echo 'Invalid answer'; exit 2 ;; esac
-        ;;
-      *) : ;;
-    esac
-  fi
-fi
-
 for opt in "$@"; do
   case "$opt" in
     --check) CHECK_ONLY=1 ;;
@@ -122,12 +74,6 @@ for opt in "$@"; do
     --with-quic) WITH_QUIC=1 ;;
     --with-admin) WITH_ADMIN=1 ;;
     --with-subscriptions) WITH_SUBSCRIPTIONS=1 ;;
-    --legacy-client-ids=on) LEGACY_IDS_MODE=true ;;
-    --legacy-client-ids=off) LEGACY_IDS_MODE=false ;;
-    --legacy-empty-open=on) LEGACY_EMPTY_MODE=true ;;
-    --legacy-empty-open=off) LEGACY_EMPTY_MODE=false ;;
-    --legacy-unsigned-control=on) LEGACY_CONTROL_MODE=true ;;
-    --legacy-unsigned-control=off) LEGACY_CONTROL_MODE=false ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $opt" >&2; usage >&2; exit 2 ;;
   esac
@@ -135,21 +81,6 @@ done
 if (( CHECK_ONLY + UPGRADE_ORIGIN + FRESH_INSTALL + WITH_QUIC + WITH_ADMIN + WITH_SUBSCRIPTIONS > 1 )); then
   echo 'Choose exactly one mode; install operations are deliberately separate.' >&2
   exit 2
-fi
-if [[ -n "$LEGACY_IDS_MODE$LEGACY_EMPTY_MODE$LEGACY_CONTROL_MODE" ]] && (( ! UPGRADE_ORIGIN && ! FRESH_INSTALL )); then
-  echo 'Compatibility switches require --fresh-install or --upgrade-origin.' >&2
-  exit 2
-fi
-# Enabling unsigned HTTP controls weakens the authentication boundary.
-# It must never be enabled accidentally, by a default, or in an unattended job.
-if [[ $LEGACY_CONTROL_MODE == true ]]; then
-  if [[ ! -t 0 || ! -t 1 ]]; then
-    echo 'REFUSED: unsigned controls require interactive confirmation.' >&2
-    exit 2
-  fi
-  printf 'WARNING: unsigned HTTP control requests reduce MBox security.\n' >&2
-  read -r -p 'Type ALLOW-UNSIGNED to continue: ' unsafe_confirmation
-  [[ $unsafe_confirmation == ALLOW-UNSIGNED ]] || { echo 'No changes; cancelled.'; exit 0; }
 fi
 if (( WITH_QUIC )); then
   echo 'REFUSED: native QUIC 7443/7444 is managed separately with LoadCredential.' >&2
@@ -470,35 +401,6 @@ elif [[ -s /etc/mbox/server.json ]]; then
 else
   echo 'Fresh install: configure public HTTPS frontend, origin URL and first user.'
   mboxctl init
-fi
-# Apply explicit compatibility changes only after the backup and config upgrade,
-# but before the single final origin restart. Do not use mboxctl config set:
-# that command would restart production once per flag.
-if [[ -n "$LEGACY_IDS_MODE$LEGACY_EMPTY_MODE$LEGACY_CONTROL_MODE" ]]; then
-  python3 - "$LEGACY_IDS_MODE" "$LEGACY_EMPTY_MODE" "$LEGACY_CONTROL_MODE" <<'PYCOMPAT'
-import configparser, os, sys, tempfile
-from pathlib import Path
-path = Path('/etc/mbox/mbox.conf')
-cp = configparser.ConfigParser(interpolation=None)
-if not cp.read(path) or not cp.has_section('auth'):
-    raise SystemExit('Compatibility settings need [auth] in mbox.conf')
-legacy_ids, empty_open, unsigned_control = sys.argv[1:]
-for name, value in (('accept_legacy_client_ids', legacy_ids),
-                    ('accept_legacy_empty_open', empty_open)):
-    if value: cp['auth'][name] = value
-if unsigned_control:
-    cp['auth']['require_authenticated_control'] = 'false' if unsigned_control == 'true' else 'true'
-fd, tmp = tempfile.mkstemp(prefix='.mbox-conf-compat-', dir=str(path.parent))
-try:
-    with os.fdopen(fd, 'w') as f:
-        os.fchmod(f.fileno(), 0o600)
-        cp.write(f)
-        f.flush(); os.fsync(f.fileno())
-    os.replace(tmp, path)
-finally:
-    if os.path.exists(tmp): os.unlink(tmp)
-PYCOMPAT
-  mboxctl config validate
 fi
 installer_ok
 installer_step "Sync config and restart production origin"

@@ -8,7 +8,8 @@ def test_fastcgi_watchdog_wraps_complete_request_handler():
     guard = (ROOT / "relay/fcgi_guard.go").read_text()
     assert "guardedHandler := fcgiWatchdogWithGrace(metrics.wrap(handler), fcgiHardLimit" in main
     assert "metrics.wrap(handler)" in main
-    assert "serveGuardedFastCGI(guardedHandler)" in main
+    assert "serveRotatableFastCGI(guardedHandler)" in main
+    assert "serveGuardedFastCGI(" in guard
     assert "guardRelayProxy" not in main
     assert "A hung handler may still hold a global slot" in guard
     assert "fcgiWatchdogGrace = 25 * time.Second" in guard

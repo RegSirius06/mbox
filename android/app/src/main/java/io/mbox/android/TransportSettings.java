@@ -4,9 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.text.InputType;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -19,11 +17,7 @@ import android.widget.Toast;
 final class TransportSettings {
     private static final String PREFS = "mbox-transport-settings";
     private static final String MODE = "mode-v2";
-    private static final String INITIAL = "initial-seconds";
-    private static final String MAXIMUM = "maximum-seconds";
-    private static final String BACKOFF = "exponential-backoff";
     private static final String FAILBACK = "auto-failback";
-    private static final String HTTPS_FIRST = "https-first";
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -39,14 +33,6 @@ final class TransportSettings {
     static void setMode(Context c, TransportPolicy.Mode mode) {
         if (!prefs(c).edit().putString(MODE, mode.name()).commit())
             throw new IllegalStateException("Cannot persist transport selection");
-    }
-
-    private static int initial(SharedPreferences p) {
-        return Math.max(30, Math.min(300, p.getInt(INITIAL, 60)));
-    }
-
-    private static int maximum(SharedPreferences p) {
-        return Math.max(initial(p), Math.min(1800, p.getInt(MAXIMUM, 900)));
     }
 
     // Stable QUIC feature, enabled automatically whenever QUIC is configured.
@@ -99,9 +85,7 @@ final class TransportSettings {
 
     static void configure(Context c, TransportPolicy policy) {
         SharedPreferences p = prefs(c);
-        policy.configure(initial(p) * 1000L, maximum(p) * 1000L,
-                p.getBoolean(BACKOFF, true), p.getBoolean(FAILBACK, true),
-                p.getBoolean(HTTPS_FIRST, false) ? TransportPolicy.Path.HTTPS : TransportPolicy.Path.QUIC);
+        policy.configure(p.getBoolean(FAILBACK, true));
     }
 
     static void show(Activity a) {
@@ -130,14 +114,8 @@ final class TransportSettings {
             if (prior == options[i]) group.check(ids[i]);
         }
         box.addView(group);
-        Switch httpsFirst = toggle(a, box, tr(a, "Start AUTO with HTTPS (off: QUIC)",
-                "Начинать AUTO с HTTPS (выкл.: QUIC)"), p.getBoolean(HTTPS_FIRST, false));
-        httpsFirst.setEnabled(quicConfigured && group.getCheckedRadioButtonId() == ids[0]);
-        group.setOnCheckedChangeListener((g, id) -> httpsFirst.setEnabled(quicConfigured && id == ids[0]));
-        Switch failback = toggle(a, box, tr(a, "Automatic QUIC failback", "Автовозврат на QUIC"), p.getBoolean(FAILBACK, true));
-        Switch exponential = toggle(a, box, tr(a, "Exponential backoff", "Экспоненциальный backoff"), p.getBoolean(BACKOFF, true));
-        EditText initial = number(a, box, tr(a, "Initial interval (30–300 s)", "Начальный интервал (30–300 с)"), initial(p));
-        EditText maximum = number(a, box, tr(a, "Maximum interval (up to 1800 s)", "Максимальный интервал (до 1800 с)"), maximum(p));
+        Switch failback = toggle(a, box, tr(a, "Automatic QUIC failback every 30 minutes",
+                "Автовозврат на QUIC каждые 30 минут"), p.getBoolean(FAILBACK, true));
         TextView message = new TextView(a);
         message.setText(tr(a, "Changes apply at the next connection. QUIC probes do not authenticate an MBox session.",
                 "Настройки действуют со следующего подключения. Проверка QUIC не аутентифицирует сессию MBox."));
@@ -149,30 +127,18 @@ final class TransportSettings {
                 .setNegativeButton(tr(a, "Cancel", "Отмена"), null).create();
         dialog.setOnShowListener(ignored -> {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                group.check(ids[0]); httpsFirst.setChecked(false);
-                failback.setChecked(true); exponential.setChecked(true);
-                initial.setText("60"); maximum.setText("900");
+                group.check(ids[0]); failback.setChecked(true);
             });
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if (!stopped(a)) { dialog.dismiss(); return; }
-                int i, m;
-                try {
-                    i = Integer.parseInt(initial.getText().toString());
-                    m = Integer.parseInt(maximum.getText().toString());
-                    if (i < 30 || i > 300 || m < i || m > 1800) throw new NumberFormatException();
-                } catch (NumberFormatException invalid) {
-                    message.setText(tr(a, "Invalid retry intervals", "Недопустимые интервалы проверок"));
-                    return;
-                }
                 TransportPolicy.Mode selected = TransportPolicy.Mode.AUTO;
                 for (int n = 0; n < ids.length; n++) if (group.getCheckedRadioButtonId() == ids[n]) selected = options[n];
                 if (selected == TransportPolicy.Mode.QUIC && !QuicLabTransport.configured(a)) {
                     message.setText(tr(a, "QUIC is not configured in this profile", "QUIC не настроен в этом профиле"));
                     return;
                 }
-                if (!p.edit().putString(MODE, selected.name()).putInt(INITIAL, i).putInt(MAXIMUM, m)
-                        .putBoolean(BACKOFF, exponential.isChecked()).putBoolean(FAILBACK, failback.isChecked())
-                        .putBoolean(HTTPS_FIRST, httpsFirst.isChecked()).commit()) {
+                if (!p.edit().putString(MODE, selected.name())
+                        .putBoolean(FAILBACK, failback.isChecked()).commit()) {
                     message.setText(tr(a, "Could not save settings", "Не удалось сохранить настройки"));
                     return;
                 }
@@ -194,18 +160,6 @@ final class TransportSettings {
         control.setChecked(checked);
         box.addView(control);
         return control;
-    }
-
-    private static EditText number(Activity a, LinearLayout box, String title, int value) {
-        TextView label = new TextView(a);
-        label.setText(title);
-        box.addView(label);
-        EditText field = new EditText(a);
-        field.setInputType(InputType.TYPE_CLASS_NUMBER);
-        field.setSingleLine(true);
-        field.setText(Integer.toString(value));
-        box.addView(field);
-        return field;
     }
 
     private static String tr(Context c, String en, String ru) { return UiLanguage.text(c, en, ru); }

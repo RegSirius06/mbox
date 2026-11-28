@@ -10,7 +10,7 @@ def test_udp_probe_is_debug_only_and_manual_transport_stays_in_diagnostics():
     diagnostics = ui.split('private void showDiagnostics()', 1)[1].split('private void confirmClearEventLogs()', 1)[0]
     public_settings = ui.split('private void showSettingsHome() {', 1)[1].split('private void showProfileHub()', 1)[0]
     assert 'TransportSettings.show(this)' in diagnostics
-    assert 'if (AppRuntime.udpLabEnabled(this))' in diagnostics
+    assert 'if (AppRuntime.udpLabEnabled(this))' not in diagnostics
     assert 'this::runUdpProbe' in diagnostics
     assert 'this::runUdpProbe' not in public_settings
     assert 'showLabTools' not in ui
@@ -34,7 +34,7 @@ def test_production_settings_are_hidden_and_do_not_enable_lab():
     ui = (ANDROID / "MainActivity.java").read_text()
     diagnostics = ui.split('private void showDiagnostics()', 1)[1].split('private void showLabTools()', 1)[0]
     assert 'TransportSettings.show(this)' in diagnostics
-    assert diagnostics.index('TransportSettings.show(this)') < diagnostics.index('if (AppRuntime.udpLabEnabled(this))')
+    assert diagnostics.index('TransportSettings.show(this)') < diagnostics.index('this::runUdpProbe')
     settings = (ANDROID / "TransportSettings.java").read_text()
     assert '"mbox-transport-settings"' in settings and '"mode-v2"' in settings
     assert 'State.STOPPED' in settings and 'if (!stopped(a))' in settings

@@ -52,7 +52,7 @@ func TestDatagramRetriesBeforeAcceptOnly(t *testing.T) {
 				c.Close()
 				continue
 			}
-			if !dgram.VerifyProof(up.DatagramSecret(), sid, "attach", request[32:]) {
+			if got, ok := dgram.ParseAttachEpoch(up.DatagramSecret(), sid, request[32:]); !ok || got != 1 {
 				c.Close()
 				return
 			}
@@ -60,7 +60,7 @@ func TestDatagramRetriesBeforeAcceptOnly(t *testing.T) {
 				c.Close()
 				continue
 			}
-			p := dgram.Proof(down.DatagramSecret(), sid, "accept")
+			p := dgram.AcceptEpoch(down.DatagramSecret(), sid, 1)
 			_ = dgram.WriteFull(c, p[:])
 			close(ready)
 			<-tun.done
@@ -120,7 +120,7 @@ func TestDatagramReattachUsesNewEpochWithoutNoiseReconnect(t *testing.T) {
 	gatewayDone := make(chan struct{})
 	go func() {
 		defer close(gatewayDone)
-		for epoch := uint32(0); epoch < 2; epoch++ {
+		for epoch := uint32(1); epoch <= 2; epoch++ {
 			c, e := ln.Accept()
 			if e != nil {
 				return
@@ -130,21 +130,11 @@ func TestDatagramReattachUsesNewEpochWithoutNoiseReconnect(t *testing.T) {
 				c.Close()
 				return
 			}
-			if epoch == 0 {
-				if !dgram.VerifyProof(up.DatagramSecret(), sid, "attach", request[32:]) {
-					c.Close()
-					return
-				}
-			} else {
-				if got, ok := dgram.ParseAttachEpoch(up.DatagramSecret(), sid, request[32:]); !ok || got != epoch {
-					c.Close()
-					return
-				}
+			if got, ok := dgram.ParseAttachEpoch(up.DatagramSecret(), sid, request[32:]); !ok || got != epoch {
+				c.Close()
+				return
 			}
-			proof := dgram.Proof(down.DatagramSecret(), sid, "accept")
-			if epoch != 0 {
-				proof = dgram.AcceptEpoch(down.DatagramSecret(), sid, epoch)
-			}
+			proof := dgram.AcceptEpoch(down.DatagramSecret(), sid, epoch)
 			_ = dgram.WriteFull(c, proof[:])
 			// Allow the core to install the lane, then retire it as if QUIC idled.
 			time.Sleep(100 * time.Millisecond)

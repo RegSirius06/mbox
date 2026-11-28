@@ -47,8 +47,8 @@ func TestDatagramHTTP3RoundTrip(t *testing.T) {
 			}
 			up, down := [32]byte{1}, [32]byte{2}
 			sid := "0123456789abcdef0123456789abcdef"
-			attach := dgram.Attach(up, sid)
-			ack := dgram.Proof(down, sid, "accept")
+			attach := dgram.AttachEpoch(up, sid, 1)
+			ack := dgram.AcceptEpoch(down, sid, 1)
 			originDone := make(chan error, 1)
 			if tc.origin {
 				ln, err := dgram.ListenPrivate(path)
@@ -82,13 +82,13 @@ func TestDatagramHTTP3RoundTrip(t *testing.T) {
 						originDone <- e
 						return
 					}
-					rx, _ := dgram.NewRecord(up, sid, "up")
+					rx, _ := dgram.NewRecordEpoch(up, sid, "up", 1)
 					plain, e := rx.Open(p)
 					if e != nil {
 						originDone <- e
 						return
 					}
-					tx, _ := dgram.NewRecord(down, sid, "down")
+					tx, _ := dgram.NewRecordEpoch(down, sid, "down", 1)
 					out, e := tx.Seal(plain)
 					if e == nil {
 						e = dgram.WritePacket(c, out)
@@ -141,7 +141,7 @@ func TestDatagramHTTP3RoundTrip(t *testing.T) {
 				if err != nil || gotAck != ack {
 					t.Fatal("bad authenticated negotiation", err)
 				}
-				tx, _ := dgram.NewRecord(up, sid, "up")
+				tx, _ := dgram.NewRecordEpoch(up, sid, "up", 1)
 				payload := []byte("opaque UDP fixture")
 				p, _ := tx.Seal(payload)
 				if err = dgram.WritePacket(local, p); err != nil {
@@ -151,7 +151,7 @@ func TestDatagramHTTP3RoundTrip(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				rx, _ := dgram.NewRecord(down, sid, "down")
+				rx, _ := dgram.NewRecordEpoch(down, sid, "down", 1)
 				plain, err := rx.Open(got)
 				if err != nil || !bytes.Equal(plain, payload) {
 					t.Fatal("bad authenticated down datagram", err)
@@ -221,7 +221,7 @@ func TestDatagramTooLargeRetiresLaneForStreamFallback(t *testing.T) {
 	}()
 	// Supply a real authenticated record that fits the local framing cap
 	// but exceeds the mock QUIC transport's current payload limit.
-	tx, err := dgram.NewRecord([32]byte{1}, "0123456789abcdef0123456789abcdef", "up")
+	tx, err := dgram.NewRecordEpoch([32]byte{1}, "0123456789abcdef0123456789abcdef", "up", 1)
 	if err != nil {
 		t.Fatal(err)
 	}

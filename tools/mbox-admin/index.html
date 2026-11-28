@@ -98,7 +98,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 
 </style>
 <aside class="mbox-rail" aria-label="MBox Admin">
-  <div class="mbox-brand"><div class="mbox-mark" aria-hidden="true">M</div><div><strong>MBox</strong><small>CONTROL CENTER · beta.4.4</small></div></div>
+  <div class="mbox-brand"><div class="mbox-mark" aria-hidden="true">M</div><div><strong>MBox</strong><small>CONTROL CENTER · beta.5</small></div></div>
   <nav id="mbox-nav" aria-label="Sections">
     <button type="button" data-mbox-tab="overview" aria-current="page">Обзор</button>
     <button type="button" data-mbox-tab="clients">Клиенты</button>
@@ -109,7 +109,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
   </nav>
   <div class="mbox-rail-foot"><span>●</span> Панель администратора<br>SSH (рекомендуется) · HTTPS-домен (по настройке)<br><a href="https://t.me/github_mailbox" target="_blank" rel="noopener noreferrer">Сообщество MBox</a></div>
 </aside>
-<header><div><h1>MBox <span class="quiet">beta.4.4</span></h1><small>Управление VPN · защищённый доступ</small></div><button id="logout" class="hidden">Выйти</button></header>
+<header><div><h1>MBox <span class="quiet">beta.5</span></h1><small>Управление VPN · защищённый доступ</small></div><button id="logout" class="hidden">Выйти</button></header>
 <p id="message" role="status"></p>
 <section id="login"><h2>Вход</h2><form id="loginform" class="row"><input id="password" type="password" autocomplete="current-password" required placeholder="Пароль администратора"><button>Войти</button></form></section>
 <main id="app" class="hidden">
@@ -135,6 +135,11 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <section data-mbox-panel="subscriptions"><h2>Подписки и точки входа</h2>
 <small><b>Показать подписку</b> — открывает одну и ту же постоянную ссылку, без повторной выдачи токена. Если раньше выпускались разные ссылки, они остаются действительными; столбец «Ссылок» показывает их количество. Кнопка «Отозвать подписки» отключает ВСЕ ссылки выбранного пользователя. После отзыва можно получить новую постоянную ссылку.</small>
 <small>Постоянная HTTPS-подписка; при её обновлении Android получает актуальные MBox-профили. Дополнительные точки входа (например, REG.RU и Beget) должны вести к одному origin с совместимыми camouflage-путями.</small>
+<!-- MBOX_BETA5_SUBSCRIPTION_BRANDING_V1 -->
+<form id="subscriptionnameform" class="row" style="margin:16px 0">
+<label for="subscriptionname">Название подписки<input id="subscriptionname" maxlength="48" required placeholder="Например, MBox VPN" autocomplete="off" style="min-width:220px"></label>
+<button type="submit">Сохранить название</button></form>
+<small>Это название показывается всем пользователям при следующем обновлении подписки. Ссылки и ключи не меняются.</small>
 <div class="row"><button id="endpoints">Обновить точки входа</button></div>
 <div id="endpointcards" class="endpointcards"></div>
 <form id="endpointform" class="row" style="margin-top:14px">
@@ -333,6 +338,15 @@ $('deletebatch').onclick=async()=>{
  if(!confirm('Последнее подтверждение: удалить '+ids.join(', ')+'?'))return;
  await action({action:'delete_batch',ids,confirm:check});
 };
+async function readSubscriptionName(){
+ const r=await req('/api/action',{action:'subscription_name_get'});
+ $('subscriptionname').value=String(r.output||'MBox VPN').trim();
+}
+$('subscriptionnameform').onsubmit=async e=>{
+ e.preventDefault();const name=$('subscriptionname').value.trim();
+ try{if(await action({action:'subscription_name_set',name})) await readSubscriptionName()}
+ catch(err){setmsg(err.message,true)}
+};
 async function readEndpoints(){
  const r=await req('/api/action',{action:'endpoint_list'});
  const parent=$('endpointcards');parent.replaceChildren();
@@ -392,7 +406,7 @@ $('exitform').onsubmit=async e=>{
 };
 let cfg=null;
 const cfgDocs={subscription:'Подписки',quic:'QUIC',server:'Сервер',relay:'HTTPS-релей',camouflage:'Маскировка',limits:'Лимиты',auth:'Аутентификация',cover:'Фоновый трафик'};
-const cfgNames={public_url:'Публичный URL',server_name:'TLS-имя сервера',enabled:'Включено',url:'Адрес',default_max_sessions_per_client:'Сессий на пользователя',max_sessions_global:'Всего сессий',upstream:'Адрес назначения',origin_url:'Origin URL',base_path:'Базовый путь',listen:'Локальный адрес'};
+const cfgNames={public_url:'Публичный URL',server_name:'TLS-имя сервера',enabled:'Включено',url:'Адрес',default_max_sessions_per_client:'Сессий на пользователя',max_sessions_global:'Всего сессий',require_authenticated_control:'Обязательная аутентификация управления (MAC)',ca_file:'Файл CA',max_streams_per_session:'Потоков на сессию',upstream:'Адрес назначения',origin_url:'Origin URL',base_path:'Базовый путь',listen:'Локальный адрес'};
 async function readConfig(){
  const data=await req('/api/settings');cfg={...data, dirty:new Map()};
  const select=$('cfgSection');const prev=select.value;select.replaceChildren();
@@ -485,7 +499,7 @@ function mboxAdminSelectTab(name){
   });
 }
 document.querySelectorAll('[data-mbox-tab]').forEach(button=>
-  button.addEventListener('click',()=>{mboxAdminSelectTab(button.dataset.mboxTab);if(button.dataset.mboxTab==='subscriptions')Promise.all([readExits(),readEndpoints()]).catch(e=>setmsg(e.message,true));}));
+  button.addEventListener('click',()=>{mboxAdminSelectTab(button.dataset.mboxTab);if(button.dataset.mboxTab==='subscriptions')Promise.all([readExits(),readEndpoints(),readSubscriptionName()]).catch(e=>setmsg(e.message,true));}));
 mboxAdminSelectTab('overview');
 document.querySelectorAll('[data-mbox-open]').forEach(button =>
   button.addEventListener('click', () => mboxAdminSelectTab(button.dataset.mboxOpen)));

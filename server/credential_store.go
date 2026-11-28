@@ -101,14 +101,9 @@ func decodeCredentialFile(raw []byte) (credentialFile, map[string]clientPolicy, 
 		}
 		p.ExpiresAt = t
 	}
-	entries := map[string]clientPolicy{c.AuthHandle: p}
-	if c.LegacyID != "" {
-		if c.LegacyID == c.AuthHandle {
-			return c, nil, fmt.Errorf("legacy_id collides with auth_handle")
-		}
-		entries[c.LegacyID] = p
-	}
-	return c, entries, nil
+	// Historical legacy_id may remain on disk for one-time migration and
+	// rollback, but it is no longer an authentication alias on beta.5.
+	return c, map[string]clientPolicy{c.AuthHandle: p}, nil
 }
 
 func readCredentialFile(path string) (credentialFile, map[string]clientPolicy, error) {

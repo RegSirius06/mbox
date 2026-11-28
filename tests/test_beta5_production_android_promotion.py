@@ -20,7 +20,8 @@ def test_beta5_release_identity_and_shared_feature_source():
 
 def test_release_has_15_minute_recovery_not_lab_only():
     assert 'LAB_DEFAULT_GRACE_MINUTES = 15' in S
-    assert 'if (labDeadlineExceeded()) {' in S
+    assert 'if (labDeadlineExceeded()) {' not in S
+    assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in S
     assert 'if (isScreenAsleep()) {' in S
     assert 'if (!labWarningSent) {' in S
     assert 'if (isLab() && isScreenAsleep())' not in S

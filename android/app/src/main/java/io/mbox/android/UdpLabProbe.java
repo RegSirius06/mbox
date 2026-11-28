@@ -12,7 +12,7 @@ import java.net.InetSocketAddress;
 import java.security.SecureRandom;
 import java.util.Arrays;
 
-/** A debug-only STUN probe, forced onto Android's VPN Network, never physical. */
+/** Manual diagnostic STUN probe, pinned to VPN Network, never physical. */
 final class UdpLabProbe {
     private static final int STUN_PORT = 19302;
     // Public Google STUN IPv4 endpoint. Use a literal IP in this narrow lab
@@ -24,9 +24,8 @@ final class UdpLabProbe {
     private static final SecureRandom RNG = new SecureRandom();
 
     static String run(Context context) {
-        if (!AppRuntime.udpLabEnabled(context) ||
-                MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) {
-            return "UDP LAB: VPN not connected or debug mode unavailable";
+        if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) {
+            return "UDP STUN: VPN not connected";
         }
         String stage = "VPN network lookup";
         try {

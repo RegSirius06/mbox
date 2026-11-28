@@ -1,0 +1,11 @@
+[Unit]
+Description=MBox optional REG.RU FastCGI worker rotation scheduler
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10min
+Persistent=false
+Unit=mbox-relay-rotation.service
+
+[Install]
+WantedBy=timers.target

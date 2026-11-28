@@ -129,6 +129,14 @@ final class SubscriptionStore {
     }
     private static void validate(JSONObject doc) throws Exception {
         if (doc.getInt("version") != 1 && doc.getInt("version") != 2) throw new Exception("Неподдерживаемый формат подписки");
+        // MBOX_BETA5_SUBSCRIPTION_BRANDING_V1: optional metadata; old subscriptions remain readable.
+        if (doc.has("name")) {
+            String title = doc.getString("name");
+            if (title.codePointCount(0, title.length()) < 1 || title.codePointCount(0, title.length()) > 48 || !title.equals(title.trim()))
+                throw new Exception("Некорректное название подписки");
+            for (int j = 0; j < title.length(); j++)
+                if (Character.isISOControl(title.charAt(j))) throw new Exception("Некорректное название подписки");
+        }
         JSONArray ps = doc.getJSONArray("profiles");
         if (ps.length() < 1 || ps.length() > 12) throw new Exception("Недопустимое число точек входа");
         String client = null, psk = null, server = null;
@@ -243,9 +251,10 @@ final class SubscriptionStore {
             JSONArray ps = doc.getJSONArray("profiles");
             ProfileStore.Candidate candidate = ProfileStore.parseLink(ps.getJSONObject(0).getString("link"));
             String prefix = id.equals(activeId(c)) ? "● " : "";
-            String name = candidate.name;
+            String name = doc.optString("name", candidate.name);
             if (name.length() > 50) name = name.substring(0, 50);
-            labels[i] = prefix + name + " · " + ps.length() + " профилей";
+            labels[i] = prefix + name + UiLanguage.text(c,
+                    " · " + ps.length() + " connections", " · " + ps.length() + " подключений");
         }
         return labels;
     }
@@ -277,7 +286,7 @@ final class SubscriptionStore {
         for (int i = 0; i < ps.length(); i++)
             if (ps.getJSONObject(i).getString("id").equals(selected)) { index = i; break; }
         // Never silently switch countries if a previously selected exit vanished.
-        if (index < 0) throw new Exception("Выбранная страна больше не доступна. Выберите профиль вручную.");
+        if (index < 0) throw new Exception("Выбранное подключение недоступно. Выберите его вручную.");
         selectEndpoint(c,id,index);
     }
     static void applySelected(Context c) throws Exception {
@@ -327,6 +336,25 @@ final class SubscriptionStore {
         if (!LEGACY.equals(id)) itemDir(c,id).delete();
         prefs(c).edit().remove(endpointPref(id)).apply();
     }
+    // MBOX_BETA5_HOME_BRAND_HIERARCHY: subscription title > exit profile > account limits.
+    static CharSequence homeHeading(Context c, String profileLine) {
+        String id = activeId(c);
+        if (id.isEmpty()) return profileLine; // Direct profile, no subscription provider.
+        try {
+            String name = cached(c,id).optString("name", "");
+            if (name.isEmpty()) return profileLine; // Older, unnamed subscriptions.
+            android.text.SpannableString label = new android.text.SpannableString(name + "\n" + profileLine);
+            int flags = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+            label.setSpan(new android.text.style.RelativeSizeSpan(1.8f), 0, name.length(), flags);
+            label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, name.length(), flags);
+            label.setSpan(new android.text.style.ForegroundColorSpan(c.getColor(R.color.mbox_text)),
+                    0, name.length(), flags);
+            return label;
+        } catch (Exception ignored) {
+            return profileLine; // A corrupt cache cannot break HOME.
+        }
+    }
+
     static String summary(Context c) {
         List<String> list = ids(c);
         if (list.isEmpty()) return "";

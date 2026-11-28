@@ -65,6 +65,8 @@ def snapshot():
     for section in cp.sections():
         rows=[]
         for key,value in cp.items(section, raw=True):
+            if section == 'auth' and key in ('accept_legacy_client_ids', 'accept_legacy_empty_open'):
+                continue  # Historical config is migrated by `mboxctl config upgrade`.
             rows.append({'key':key,'value':'' if MASK.search(key) else value,
                          'secret':bool(MASK.search(key))})
         sections[section]=rows
@@ -191,6 +193,8 @@ def apply(revision, changes, confirmation):
             if not isinstance(val,str) or len(val)>8192 or any(c in val for c in '\r\n\x00'):
                 raise ValueError('Invalid field value')
             if (sec,key) in keys:raise ValueError('Duplicate field')
+            if sec == 'auth' and key in ('accept_legacy_client_ids','accept_legacy_empty_open'):
+                raise ValueError('Legacy authentication options are no longer supported')
             keys.add((sec,key))
             if sec!='subscription' or key!='public_url':
                 if not cp.has_option(sec,key):raise ValueError('Unknown field: '+sec+'.'+key)

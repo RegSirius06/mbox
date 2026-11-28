@@ -55,15 +55,10 @@ func serveOriginDatagram(c net.Conn) {
 		return
 	}
 	up, down := s.crypto.up.DatagramSecret(), s.crypto.down.DatagramSecret()
-	legacy := dgram.VerifyProof(up, sid, "attach", request[32:])
-	var epoch uint32
-	if !legacy {
-		var valid bool
-		epoch, valid = dgram.ParseAttachEpoch(up, sid, request[32:])
-		if !valid {
-			log.Print("DATAGRAM code=ORIGIN_ATTACH_AUTH_FAILED")
-			return
-		}
+	epoch, valid := dgram.ParseAttachEpoch(up, sid, request[32:])
+	if !valid {
+		log.Print("DATAGRAM code=ORIGIN_ATTACH_AUTH_FAILED")
+		return
 	}
 	tx, err := dgram.NewRecordEpoch(down, sid, "down", epoch)
 	if err != nil {
@@ -73,10 +68,9 @@ func serveOriginDatagram(c net.Conn) {
 	if err != nil {
 		return
 	}
-	// Monotonic epochs reject replay. Legacy epoch 0 stays strictly one-shot.
-	// Each newer epoch derives different AEAD keys before counters restart.
+	// Monotonic, nonzero epochs reject replay and rekey before counters restart.
 	s.mu.Lock()
-	if s.closed || (s.datagramUsed && (legacy || epoch <= s.datagramEpoch)) {
+	if s.closed || (s.datagramUsed && epoch <= s.datagramEpoch) {
 		s.mu.Unlock()
 		log.Print("DATAGRAM code=ORIGIN_ATTACH_ALREADY_USED")
 		return
@@ -88,10 +82,7 @@ func serveOriginDatagram(c net.Conn) {
 	if old != nil {
 		old.Close()
 	}
-	proof := dgram.Proof(down, sid, "accept")
-	if !legacy {
-		proof = dgram.AcceptEpoch(down, sid, epoch)
-	}
+	proof := dgram.AcceptEpoch(down, sid, epoch)
 	if dgram.WriteFull(c, proof[:]) != nil || c.SetDeadline(time.Time{}) != nil {
 		return
 	}

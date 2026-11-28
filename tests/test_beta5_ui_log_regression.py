@@ -55,7 +55,8 @@ def test_lab_recovery_grace_is_warning_not_terminal_and_remains_fail_closed():
     assert 'private long labFailureWindowMs()' in SERVICE
     assert 'return recoveryGraceMinutes(this) * 60_000L;' in SERVICE
     assert 'SystemClock.uptimeMillis() - labFailureSince >= labFailureWindowMs()' in SERVICE
-    assert 'if (labDeadlineExceeded()) {' in SERVICE
+    assert 'if (labDeadlineExceeded()) {' not in SERVICE
+    assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in SERVICE
     assert 'awaitUsableNetwork(remaining)' in SERVICE
     assert 'network = monitor.awaitUsableNetwork();' in SERVICE
     assert 'wait(left)' in MONITOR

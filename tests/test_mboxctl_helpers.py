@@ -142,8 +142,8 @@ def test_db_migrates_opaque_auth_handles(tmp_path, monkeypatch):
     assert isinstance(row['auth_handle'], bytes) and len(row['auth_handle']) == 16
 
 
-def test_default_auth_keeps_staged_legacy_compatibility():
-    assert m.DEFAULT_AUTH['accept_legacy_client_ids'] == 'true'
+def test_default_auth_is_strict_and_no_legacy_switches():
+    assert m.DEFAULT_AUTH == {'require_authenticated_control': 'true'}
 
 
 def _credential_test_env(tmp_path, monkeypatch):
@@ -170,7 +170,7 @@ def _credential_test_env(tmp_path, monkeypatch):
     return cp
 
 
-def test_credential_object_uses_opaque_handle_and_legacy_alias(tmp_path, monkeypatch):
+def test_credential_object_uses_only_opaque_handle(tmp_path, monkeypatch):
     cp=_credential_test_env(tmp_path,monkeypatch)
     con=m.db_connect(); ts=m.now()
     con.execute("INSERT INTO users(id,auth_handle,psk,enabled,label,note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",('alice',m.allocate_auth_handle(con),b'p'*32,1,'Alice','',ts,ts)); con.commit()
@@ -179,7 +179,7 @@ def test_credential_object_uses_opaque_handle_and_legacy_alias(tmp_path, monkeyp
     assert len(obj['auth_handle']) == 32
     assert obj['auth_handle'] != 'alice'
     assert obj['internal_id'] == 'alice'
-    assert obj['legacy_id'] == 'alice'
+    assert 'legacy_id' not in obj
     assert obj['psk'] == (b'p'*32).hex()
 
 

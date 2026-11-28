@@ -12,7 +12,7 @@ def test_same_simple_ui_in_debug_and_release():
     assert 'this::showLabTools' not in source
     diagnostics = source.split('private void showDiagnostics()', 1)[1].split('private void confirmClearEventLogs()', 1)[0]
     assert 'TransportSettings.show(this)' in diagnostics
-    assert 'if (AppRuntime.udpLabEnabled(this))' in diagnostics
+    assert 'if (AppRuntime.udpLabEnabled(this))' not in diagnostics
     assert 'this::runUdpProbe' in diagnostics
 
 def test_profile_import_failures_are_visible():

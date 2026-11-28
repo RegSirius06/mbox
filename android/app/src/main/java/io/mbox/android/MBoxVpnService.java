@@ -90,7 +90,7 @@ public class MBoxVpnService extends VpnService {
     private final AtomicLong sleepRecoverySignals = new AtomicLong();
     private final AtomicLong underlyingChangeGeneration = new AtomicLong();
     private final AtomicLong lastWakeProbeElapsed = new AtomicLong();
-    private final TransportPolicy transportPolicy = new TransportPolicy(MBoxVpnService::jitteredReconnectDelay);
+    private final TransportPolicy transportPolicy = new TransportPolicy();
     private final RecoveryBudget recoveryBudget = new RecoveryBudget();
     private final Object recoveryGate = new Object();
 
@@ -453,27 +453,25 @@ public class MBoxVpnService extends VpnService {
                     continue;
                 }
 
-                // Metro/poor coverage: transient failures during the grace period
-                // are not five independent proofs that a healthy gateway is down.
-                // Keep the fail-closed TUN and the existing bounded backoff.
-                if (labDeadlineExceeded()) {
-                    int failedCycles = recoveryBudget.recordFailedCycle();
-                    Log.i(TAG, "RECOVERY failed_cycles=" + failedCycles + "/" + RecoveryBudget.MAX_FAILURES);
-                    if (!getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
-                            .putInt(PREF_FAILED_CYCLES, failedCycles)
-                            .putBoolean(PREF_TERMINAL_FAILURE, recoveryBudget.exhausted()).commit()) {
-                        Log.w(TAG, "Could not persist recovery budget");
-                    }
-                    if (recoveryBudget.exhausted()) {
-                        terminalFailure = true;
-                        updateState(State.FAILED, "Five recovery cycles failed; tap Retry");
-                        updatePhase("Auto recovery stopped; manual retry required");
-                        continue;
-                    }
+                // Every completed failed cycle consumes the fixed five-cycle budget.
+                // Network loss and sleeping devices are handled above without charging it.
+                int failedCycles = recoveryBudget.recordFailedCycle();
+                Log.i(TAG, "RECOVERY failed_cycles=" + failedCycles + "/" + RecoveryBudget.MAX_FAILURES);
+                if (!getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
+                        .putInt(PREF_FAILED_CYCLES, failedCycles)
+                        .putBoolean(PREF_TERMINAL_FAILURE, recoveryBudget.exhausted()).commit()) {
+                    Log.w(TAG, "Could not persist recovery budget");
+                }
+                if (recoveryBudget.exhausted()) {
+                    terminalFailure = true;
+                    updateState(State.FAILED, "Five recovery cycles failed; tap Retry");
+                    updatePhase("Auto recovery stopped; manual retry required");
+                    notifyTerminalRecoveryFailure();
+                    continue;
                 }
 
                 long actualDelay = jitteredReconnectDelay(reconnectDelay);
-                // Recovery grace postpones budget consumption; retries remain bounded.
+                // The grace timer controls warnings only, never the five-cycle budget.
                 updatePhase("Retry after " + formatDelay(actualDelay) + "…");
                 Log.i(TAG, "RECONNECT base=" + reconnectDelay + "ms actual=" + actualDelay + "ms");
 
@@ -606,31 +604,38 @@ public class MBoxVpnService extends VpnService {
             MBoxEventLog.event(this, "RECOVERY_RESUMED_WAKE");
     }
 
-    private void maybeNotifyLabRecoveryDelayed() {
-        if (!desiredRunning || stopping.get() || terminalFailure || labWarningSent
-                || !labDeadlineExceeded()) return;
-        labWarningSent = true;
-        MBoxEventLog.event(this, "RECOVERY_GRACE_EXPIRED");
+    private void recoveryNotification(String title, String message) {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager == null) return;
         try {
             manager.createNotificationChannel(new NotificationChannel("mbox-recovery",
                     UiLanguage.text(this, "MBox recovery warnings", "Предупреждения о восстановлении MBox"),
                     NotificationManager.IMPORTANCE_DEFAULT));
-            int minutes = recoveryGraceMinutes(this);
             manager.notify(LAB_RECOVERY_NOTIFICATION_ID, new Notification.Builder(this, "mbox-recovery")
                     .setSmallIcon(R.drawable.ic_mbox_tile)
-                    .setContentTitle(UiLanguage.text(this, "MBox: no connection", "MBox: нет соединения"))
-                    .setContentText(UiLanguage.text(this,
-                            "No connection for " + minutes + " min. Auto recovery continues.",
-                            "Нет связи " + minutes + " мин. Автовосстановление продолжается."))
-                    .setAutoCancel(true)
-                    .setContentIntent(notificationOpenIntent())
-                    .build());
+                    .setContentTitle(title).setContentText(message)
+                    .setContentIntent(notificationOpenIntent()).setAutoCancel(true).build());
         } catch (RuntimeException unavailable) {
-            // Notification failures must never kill the fail-closed supervisor.
             Log.w(TAG, "Recovery notification unavailable");
         }
+    }
+    private void notifyTerminalRecoveryFailure() {
+        MBoxEventLog.event(this, "RECOVERY_TERMINAL_5");
+        recoveryNotification("MBox VPN", UiLanguage.text(this,
+                "Five recovery attempts failed. Open MBox to retry.",
+                "Пять попыток подключения не удались. Откройте MBox для повтора."));
+    }
+
+    private void maybeNotifyLabRecoveryDelayed() {
+        if (!desiredRunning || stopping.get() || terminalFailure || labWarningSent
+                || !labDeadlineExceeded()) return;
+        labWarningSent = true;
+        MBoxEventLog.event(this, "RECOVERY_GRACE_EXPIRED");
+        int minutes = recoveryGraceMinutes(this);
+        recoveryNotification(UiLanguage.text(this, "MBox: no connection", "MBox: нет соединения"),
+                UiLanguage.text(this,
+                        "No connection for " + minutes + " min. Auto recovery continues.",
+                        "Нет связи " + minutes + " мин. Автовосстановление продолжается."));
     }
 
     private void requestSwitch(String action, Intent request) {
@@ -775,6 +780,7 @@ public class MBoxVpnService extends VpnService {
 
     private synchronized Process startCoreTransport(TransportPolicy.Path path) throws Exception {
         cleanupCoreTransport();
+        long attemptDeadline = SystemClock.elapsedRealtime() + 5_000L;
 
         if (!desiredRunning) {
             throw new InterruptedException("VPN stopped");
@@ -817,8 +823,10 @@ public class MBoxVpnService extends VpnService {
         }
         updatePhase(quicLabMode ? "Starting protected QUIC gateway…"
                 : "Starting Cronet HTTPS transport…");
-        if (quicLabMode) quicLabTransport = new QuicLabTransport(this, underlyingNetwork);
+        if (quicLabMode) quicLabTransport = new QuicLabTransport(this, underlyingNetwork, attemptDeadline);
         else cronetBridge = CronetBridge.start(this, endpointUrl, underlyingNetwork, networkDebug);
+        if (SystemClock.elapsedRealtime() >= attemptDeadline)
+            throw new Exception("Local transport exceeded 5-second attempt");
         updatePhase("Local transport ready; preparing encrypted MBox session…");
 
         CountDownLatch coreReady = new CountDownLatch(1);
@@ -852,13 +860,15 @@ public class MBoxVpnService extends VpnService {
             processBuilder.environment().put("MBOX_UDP_MODE", TransportSettings.udpMode(this).name().toLowerCase(java.util.Locale.ROOT));
             processBuilder.environment().put("MBOX_DEVICE_ID", ProfileStore.installationDeviceId(this));
             updatePhase("Starting MBox core and remote authentication…");
+            if (SystemClock.elapsedRealtime() >= attemptDeadline)
+                throw new Exception("MBox core startup exceeded 5-second attempt");
             Process process = processBuilder.start();
             mbox = process;
             new Thread(() -> readCoreLog(process, coreReady, remoteVerified), "MBox-log").start();
-            waitForCore(process, coreReady);
+            waitForCore(process, coreReady, attemptDeadline);
             updateState(State.VERIFYING, "");
             updatePhase("Checking authenticated remote " + path + " response…");
-            waitForRemoteVerification(process, remoteVerified);
+            waitForRemoteVerification(process, remoteVerified, attemptDeadline);
             if (!desiredRunning) {
                 throw new InterruptedException("VPN stopped");
             }
@@ -943,35 +953,33 @@ public class MBoxVpnService extends VpnService {
         }
     }
 
-    private void waitForCore(Process process, CountDownLatch ready) throws Exception {
-        long deadline = System.currentTimeMillis() + 15_000;
-        while (System.currentTimeMillis() < deadline) {
+    private void waitForCore(Process process, CountDownLatch ready, long deadline) throws Exception {
+        while (SystemClock.elapsedRealtime() < deadline) {
             maybeNotifyLabRecoveryDelayed();
             if (!desiredRunning) {
                 throw new InterruptedException("VPN stopped");
             }
-            if (ready.await(200, TimeUnit.MILLISECONDS)) {
+            if (ready.await(Math.min(200, Math.max(1, deadline - SystemClock.elapsedRealtime())), TimeUnit.MILLISECONDS)) {
                 return;
             }
             if (!process.isAlive()) {
                 throw new Exception("MBox core завершился до запуска SOCKS");
             }
         }
-        throw new Exception("MBox core не поднял SOCKS за 15 секунд");
+        throw new Exception("MBox core not ready within 5-second attempt");
     }
 
-    private void waitForRemoteVerification(Process process, CountDownLatch verified) throws Exception {
-        long deadline = SystemClock.elapsedRealtime() + 20_000;
+    private void waitForRemoteVerification(Process process, CountDownLatch verified, long deadline) throws Exception {
         while (SystemClock.elapsedRealtime() < deadline) {
             maybeNotifyLabRecoveryDelayed();
             if (!desiredRunning) throw new InterruptedException("VPN stopped");
-            if (verified.await(200, TimeUnit.MILLISECONDS)) return;
+            if (verified.await(Math.min(200, Math.max(1, deadline - SystemClock.elapsedRealtime())), TimeUnit.MILLISECONDS)) return;
             if (!process.isAlive()) throw new Exception("MBox core exited before remote verification");
             if (quicLabTransport != null && !quicLabTransport.isAlive()) {
                 throw new Exception("QUIC gateway exited before remote verification");
             }
         }
-        throw new Exception("Remote MBox session did not answer authenticated ping");
+        throw new Exception("Remote MBox session not verified within 5-second attempt");
     }
 
     private void requestStop() {
