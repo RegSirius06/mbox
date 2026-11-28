@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -257,4 +258,92 @@ func TestFastCGIWatchdogBoundsStalledRequestBody(t *testing.T) {
 	guardAwait(t, fired)
 	_ = writer.Close()
 	guardAwait(t, done)
+}
+
+// One stuck request must not immediately terminate unrelated healthy work.
+// Once draining, new work fails fast, and the worker still exits after grace.
+func TestFastCGIWatchdogGracePreservesHealthyRequest(t *testing.T) {
+	stuck := make(chan struct{})
+	healthy := make(chan struct{})
+	started := make(chan string, 2)
+	exited := make(chan struct{}, 2)
+	h := fcgiWatchdogWithGrace(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/stuck":
+			started <- "stuck"
+			<-stuck
+		case "/healthy":
+			started <- "healthy"
+			<-healthy
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}), 40*time.Millisecond, 300*time.Millisecond, func() { exited <- struct{}{} })
+	var done sync.WaitGroup
+	for _, path := range []string{"/stuck", "/healthy"} {
+		done.Add(1)
+		go func(path string) {
+			defer done.Done()
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))
+		}(path)
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			t.Fatal("request did not start")
+		}
+	}
+	// The stuck request must trigger the drain before the grace expires.
+	var reject *httptest.ResponseRecorder
+	until := time.Now().Add(200 * time.Millisecond)
+	for time.Now().Before(until) {
+		reject = httptest.NewRecorder()
+		h.ServeHTTP(reject, httptest.NewRequest("GET", "/new", nil))
+		if reject.Code == http.StatusServiceUnavailable {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if reject.Code != http.StatusServiceUnavailable || reject.Header().Get("Retry-After") != "1" {
+		t.Fatalf("drain did not reject new work, got %d", reject.Code)
+	}
+	select {
+	case <-exited:
+		t.Fatal("worker exited before grace")
+	default:
+	}
+	close(healthy) // Unrelated in-flight request can now complete.
+	close(stuck)
+	done.Wait()
+	select {
+	case <-exited:
+	case <-time.After(time.Second):
+		t.Fatal("worker not exited after grace")
+	}
+	select {
+	case <-exited:
+		t.Fatal("worker exit callback fired twice")
+	default:
+	}
+}
+
+func TestFastCGIWatchdogNoDrainAfterFastRequest(t *testing.T) {
+	fired := make(chan struct{}, 1)
+	h := fcgiWatchdogWithGrace(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}), 30*time.Millisecond, 50*time.Millisecond, func() { fired <- struct{}{} })
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+	time.Sleep(120 * time.Millisecond)
+	select {
+	case <-fired:
+		t.Fatal("fast request triggered drain")
+	default:
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("healthy worker rejected request: %d", w.Code)
+	}
 }

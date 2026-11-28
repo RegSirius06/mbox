@@ -358,7 +358,7 @@ func main() {
 		proxy.ServeHTTP(w, r.WithContext(ctx))
 	})
 
-	guardedHandler := fcgiWatchdog(metrics.wrap(handler), fcgiHardLimit, func() {
+	guardedHandler := fcgiWatchdogWithGrace(metrics.wrap(handler), fcgiHardLimit, fcgiWatchdogGrace, func() {
 		log.Print("FCGI_WATCHDOG_EXIT reason=request_deadline")
 		os.Exit(1) // this worker only; the kernel releases its locks
 	})

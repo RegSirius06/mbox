@@ -8,6 +8,8 @@ import argparse
 import http.server
 import ssl
 import time
+import threading
+from pathlib import Path
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -23,7 +25,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Length', str(len(content)))
             self.end_headers()
             self.wfile.write(content)
+        elif self.path == '/delay':
+            if self.server.slow_marker:
+                Path(self.server.slow_marker + '.healthy').touch()
+            time.sleep(3)
+            content = b'healthy\n'
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
         elif self.path == '/slow':
+            if self.server.slow_marker:
+                Path(self.server.slow_marker).touch()
+                # Unique marker per active Origin handler thread: proves
+                # concurrent in-flight requests before SIGKILL injection.
+                Path(f'{self.server.slow_marker}.{threading.get_ident()}').touch()
             time.sleep(24)
             self.send_response(204)
             self.send_header('Content-Length', '0')
@@ -51,8 +67,10 @@ if __name__ == '__main__':
     p.add_argument('--port', type=int, required=True)
     p.add_argument('--cert', required=True)
     p.add_argument('--key', required=True)
+    p.add_argument('--slow-marker', default='')
     args = p.parse_args()
     server = http.server.ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    server.slow_marker = args.slow_marker
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(args.cert, args.key)
     server.socket = ctx.wrap_socket(server.socket, server_side=True)
