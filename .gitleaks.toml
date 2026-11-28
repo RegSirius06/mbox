@@ -11,6 +11,7 @@ condition = "AND"
 regexTarget = "secret"
 paths = [
   '^server/credential_admin_boundary_test\.go$',
+  '^server/legacy_wire_removed_test\.go$',
   '^server/credential_file_secure_open_test\.go$',
   '^tests/BridgeAuthGateHarness\.java$',
 ]
