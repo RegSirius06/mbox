@@ -1,3 +1,14 @@
+## 1.0.0-beta.5 — working integration candidate / 2026-11-28 (NOT RELEASED)
+
+- **Routing:** explicit DK/KZ egress, no implicit/default SOCKS fallback; profiles without egress require refresh.
+- **Protocol/security:** mandatory MBD2 Noise OPEN with device/egress IDs; old MBD1/empty OPEN rejected; mandatory control MAC.
+- **Android:** local direct-profile collection, selected-profile synchronization, single active marker, pending Connect guard and improved recovery grace (15 minutes).
+- **HTTPS:** removed periodic three-minute authenticated keepalive during full idle. The post-expiry first request is **not yet validated**.
+- **Deployment:** previous Stage1 Origin DK/KZ rollout is live; **these integrated changes have NOT been deployed to production**.
+- **Still open:** FastCGI 500, complete AUTO candidate/commit, passive HTTPS recovery, Doze/battery, physical leak matrix and coordinated rollback. See [integration status](docs/BETA5_STATUS.md).
+
+> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](docs/BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+
 ## 1.0.0-beta.4.4 — on-demand UDP DATAGRAM, routed exits and release hardening / 2026-11-21
 
 - Per-lane authenticated QUIC DATAGRAM for application UDP: on-demand start, idle expiry, monotonic rekey epochs with independent AEAD contexts, replay protection, fallback to streams. No periodic DATAGRAM keepalive.

@@ -206,7 +206,9 @@ func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 		}
 		upstream := s.upstreamAddr
 		if upstream == "" {
-			upstream = socksAddr
+			totalStreams.Add(-1)
+			_ = appendFrame(s, streamID, frameError, []byte("egress not configured"))
+			return nil
 		}
 		conn, err := net.DialTimeout("tcp", upstream, 5*time.Second)
 		if err != nil {

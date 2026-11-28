@@ -81,7 +81,7 @@ def test_runtime_status_reader(tmp_path, monkeypatch):
 
 
 def test_user_link_parser_network_debug():
-    args=m.make_parser().parse_args(['user','link','alice','--network-debug'])
+    args=m.make_parser().parse_args(['user','link','alice','--network-debug','--egress-id','dk'])
     assert args.id=='alice' and args.network_debug is True
 
 
@@ -90,21 +90,21 @@ def test_build_app_link_keeps_profile_out_of_query(monkeypatch):
         pass
     cp={'server':{'public_url':'https://vpn.example.com/base'}}
     monkeypatch.setattr(m,'load_conf',lambda:cp)
-    monkeypatch.setattr(m,'build_link',lambda uid,name=None,network_debug=False,android_http_stack='cronet',deterministic_transport=False:'mbox://secret-payload#alice')
-    got=m.build_app_link('alice')
+    monkeypatch.setattr(m,'build_link',lambda uid,name=None,network_debug=False,android_http_stack='cronet',deterministic_transport=False,egress_id=None:'mbox://secret-payload#alice')
+    got=m.build_app_link('alice',egress_id='dk')
     assert '?profile=' not in got
     assert '#profile=' in got
 
 
 def test_user_link_parser_android_http_stack():
-    args=m.make_parser().parse_args(['user','link','alice','--android-http-stack','go'])
+    args=m.make_parser().parse_args(['user','link','alice','--android-http-stack','go','--egress-id','dk'])
     assert args.android_http_stack == 'go'
-    args=m.make_parser().parse_args(['user','link','alice'])
+    args=m.make_parser().parse_args(['user','link','alice','--egress-id','dk'])
     assert args.android_http_stack == 'cronet'
 
 
 def test_user_link_parser_deterministic_transport():
-    args=m.make_parser().parse_args(['user','link','alice','--deterministic-transport'])
+    args=m.make_parser().parse_args(['user','link','alice','--deterministic-transport','--egress-id','dk'])
     assert args.deterministic_transport is True
 
 

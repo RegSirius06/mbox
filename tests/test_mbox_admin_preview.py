@@ -128,10 +128,16 @@ class AdminTest(unittest.TestCase):
 
     def test_links_explicitly_requested_and_no_debug_flags(self):
         self.login()
+        # Missing route must be rejected without invoking the provisioning CLI.
         code, data, _ = self.req('POST','/api/action',{'action':'link','id':'client1'})
+        self.assertEqual(code,400)
+        self.assertFalse(self.log.exists())
+        # An explicitly selected exit is accepted and passed intact to mboxctl.
+        code, data, _ = self.req('POST','/api/action',{'action':'link','id':'client1','egress_id':'dk'})
         self.assertEqual(code,200)
         self.assertEqual(data['link'], 'mbox://CONFIDENTIAL_LINK')
         self.assertIn("'link'",self.log.read_text())
+        self.assertIn("'--egress-id', 'dk'",self.log.read_text())
         code, data, _ = self.req('GET','/api/users')
         self.assertNotIn('CONFIDENTIAL_LINK',json.dumps(data))
         self.assertNotIn('SECRETPSK',json.dumps(data))

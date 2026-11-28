@@ -3,6 +3,7 @@
 set -euo pipefail
 umask 077
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/tools/installer-progress.sh"
 NAME=lab
 LAB_ROOT=''
 PORT=19449
@@ -145,16 +146,21 @@ else
   exit 2
 fi
 
+installer_begin "experimental-$NAME" 10
 # Build all dependencies BEFORE creating the root, user or systemd unit.
 TMP="$(mktemp -d /var/tmp/mbox-experimental-build.XXXXXXXX)"
 trap 'rm -rf -- "$TMP"' EXIT
 for entry in 'server:mbox-server' 'tools/mbox-key:mbox-key' 'tools/mbox-link:mbox-link'; do
   dir=${entry%%:*}; output=${entry#*:}
-  (cd "$ROOT/$dir" && GO111MODULE=off go build -trimpath -o "$TMP/$output" .)
+  installer_step "Build $output"
+  installer_task bash -c 'cd "$1" && GO111MODULE=off go build -trimpath -o "$2" .' _ "$ROOT/$dir" "$TMP/$output"
 done
-bash "$ROOT/tools/build-relay.sh" "$TMP/relay.fcgi"
-python3 -m py_compile "$ROOT/tools/mboxctl/mboxctl.py"
+installer_step "Build and validate FastCGI relay (local artifact only)"
+installer_task bash "$ROOT/tools/build-relay.sh" "$TMP/relay.fcgi"
+installer_step "Validate Python administration CLI"
+installer_task python3 -m py_compile "$ROOT/tools/mboxctl/mboxctl.py"
 
+installer_step "Install binaries and tools to isolated filesystem"
 # All destinations are staging-only. Stop if a prior failed installation exists.
 install -d -m 0700 "$LAB_ROOT" "$BIN" "$ETC" "$STATE"
 install -m 0755 "$TMP/mbox-server" "$BIN/mbox-server"
@@ -185,6 +191,8 @@ exec /usr/bin/python3 $(printf '%q' "$BIN/mboxctl.py") "\$@"
 WRAPPER
 chmod 0755 "$BIN/mboxctl"
 
+installer_ok
+installer_step "Create isolated unprivileged Linux account"
 # A unique OS account keeps both read access and run-time sockets isolated.
 groupadd --system "mbox-$NAME"
 useradd --system --gid "mbox-$NAME" --home-dir /nonexistent --shell /usr/sbin/nologin "mbox-$NAME"
@@ -192,6 +200,8 @@ chown "root:mbox-$NAME" "$LAB_ROOT"
 chmod 0750 "$LAB_ROOT"
 chmod 0755 "$BIN"
 
+installer_ok
+installer_step "Install isolated systemd unit"
 cat > "$UNIT" <<UNITFILE
 [Unit]
 Description=MBox experimental origin ($NAME)
@@ -236,15 +246,20 @@ WantedBy=multi-user.target
 UNITFILE
 chmod 0644 "$UNIT"
 systemctl daemon-reload
+installer_ok
+installer_step "Initialize independent keys, SQLite and service"
 # mboxctl init creates ONLY the staging config/DB, then enables ONLY staging service.
 init_args=(init --listen "$LISTEN" --upstream "$UPSTREAM"
   --public-url "$PUBLIC_URL" --origin-url "$ORIGIN_URL" --first-user "$FIRST_USER")
 [[ -z "$BASE_PATH" ]] || init_args+=(--base-path "$BASE_PATH")
 "$BIN/mboxctl" "${init_args[@]}"
 systemctl is-active --quiet "$SERVICE"
-python3 "$BIN/health.py" "$LAB_ROOT"
+installer_ok
+installer_step "Verify authenticated Origin health"
+installer_task python3 "$BIN/health.py" "$LAB_ROOT"
 echo 'EXPERIMENTAL ORIGIN READY (loopback only). No public HTTPS/QUIC/REG.RU ingress configured.'
 echo "Staging CLI: sudo $BIN/mboxctl user list"
 echo "Readiness: sudo python3 $BIN/health.py $LAB_ROOT"
 echo "Logs: journalctl -u $SERVICE -f"
 echo 'Never use the production /usr/local/bin/mboxctl for this instance.'
+installer_done

@@ -33,7 +33,10 @@ def test_home_keeps_one_connect_action_and_settings():
     src = (ROOT / 'android/app/src/main/java/io/mbox/android/MainActivity.java').read_text()
     assert 'MBOX_COMPACT_HOME_V2' in src
     assert 'connectButton.setVisibility(running ? View.GONE : View.VISIBLE)' in src
-    assert 'disconnectButton.setVisibility(running ? View.VISIBLE : View.GONE)' in src
+    # On terminal failure show both Retry and Stop; STOPPING remains on the stop surface.
+    assert 'disconnectButton.setVisibility(running || vpnState == MBoxVpnService.State.FAILED' in src
+    assert 'if (vpnState == MBoxVpnService.State.FAILED)' in src
+    assert 'connectButton.setVisibility(View.VISIBLE);' in src
     assert 'settings.setOnClickListener(v -> showSettingsHome())' in src
 
 

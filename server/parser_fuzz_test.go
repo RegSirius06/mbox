@@ -22,10 +22,10 @@ func FuzzHTTPEnvelopeParser(f *testing.F) {
 
 func FuzzNoiseOpenPayloadParser(f *testing.F) {
 	f.Add([]byte{})
-	f.Add(append(append([]byte(nil), devicePayloadPrefix...), make([]byte, 16)...))
+	f.Add(append(append([]byte("MBD2"), make([]byte, 16)...), 2, 'd', 'k'))
 	f.Add([]byte("MBD1-short"))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, _ = parseNoiseOpenPayload(data)
+		_, _, _ = parseNoiseRoutePayload(data)
 	})
 }
 

@@ -15,7 +15,7 @@ sub = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sub)
 
 
-def fake_link(*_):
+def fake_link(*_, **__):
     payload = {'v':1,'name':'Legacy', 'transport':{'url':'https://ingress.invalid/edge', 'quic_url':'https://quic.invalid:7443'},
                'crypto':{'psk':'a'*64,'server_public_key':'b'*64},'camouflage':{},'client_id':'phone'}
     return 'mbox://' + base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip('=')
@@ -38,25 +38,24 @@ def setup(tmp_path,monkeypatch):
     con.commit();con.close()
     monkeypatch.setattr(sub,'DB',db)
     monkeypatch.setattr(sub,'EGRESS',exits)
-    monkeypatch.setattr(sub,'configured_endpoints',lambda:[{'id':'primary','name':'Primary','url':'https://ingress.invalid/edge'}])
+    monkeypatch.setattr(sub,'configured_endpoints',lambda:[{'id':'reg1','name':'REG.RU #1','url':'https://ingress.invalid/edge'}])
     monkeypatch.setattr(sub,'ctl_module',lambda:SimpleNamespace(build_link=fake_link))
     return exits,token
 
 
-def test_v1_preserved_and_v2_countries_share_ingress(tmp_path,monkeypatch):
+def test_v2_country_routes_share_stable_subscription_token(tmp_path,monkeypatch):
     exits,token=setup(tmp_path,monkeypatch)
     exits.write_text(json.dumps({'exits':[
         {'id':'kz','name':'Kazakhstan','upstream':'127.0.0.1:12001'},
         {'id':'dk','name':'Denmark','upstream':'127.0.0.1:12002'}]}))
     old=sub.subscription_document(token,extended=False)
-    assert old['version']==1 and [p['id'] for p in old['profiles']]==['primary']
     fresh=sub.subscription_document(token,extended=True)
-    assert fresh['version']==2
-    assert [p['id'] for p in fresh['profiles']]==['primary','primary_kz','primary_dk']
+    assert old['version']==fresh['version']==2
+    assert [p['id'] for p in old['profiles']]==['reg1_kz','reg1_dk']
+    assert old['profiles']==fresh['profiles']
     assert all(decode(p['link'])['transport']['url']=='https://ingress.invalid/edge' for p in fresh['profiles'])
-    assert all('egress_id' not in decode(p['link'])['transport'] for p in old['profiles'])
-    assert [decode(p['link'])['transport'].get('egress_id') for p in fresh['profiles']]==[None,'kz','dk']
-    assert [decode(p['link'])['crypto']['psk'] for p in fresh['profiles']]==['a'*64]*3
+    assert [decode(p['link'])['transport']['egress_id'] for p in fresh['profiles']]==['kz','dk']
+    assert [decode(p['link'])['crypto']['psk'] for p in fresh['profiles']]==['a'*64]*2
 
 
 def test_rejects_non_loopback_and_duplicates(tmp_path,monkeypatch):

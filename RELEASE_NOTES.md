@@ -1,4 +1,11 @@
-# MBox v1.0.0-beta.4.4 — prerelease notes
+# MBox v1.0.0-beta.5 — integration notes (NOT PUBLISHED)
+
+Current Android versionCode is **12**. Changes in this working tree: local direct profiles, single selection, fail-closed egress and MBD2 routing, mandatory control MAC, and passive HTTPS idle. These changes are *not a fully validated beta.5 release*: FastCGI 500 and the post-expiry first HTTPS request still need verification. See [beta.5 status](docs/BETA5_STATUS.md).
+
+## Historical beta.4.4 release notes (retained for reference)
+
+> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](docs/BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+
 
 [Русский](RELEASE_NOTES.ru.md) · [Home](README.md) · [Checklist](RELEASE_CHECKLIST.md)
 

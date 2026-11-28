@@ -1,3 +1,5 @@
+> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+
 **beta.4.4 operator note:** `bash install.sh --check` is read-only and does not prove a clean fresh-install. Updating a working VPS must preserve its configured systemd unit, DATAGRAM Unix socket/ACL and separate native QUIC gateway. Do not use a general installer as a substitute for backups and an explicit maintenance window. For multiple exit countries, see [Subscriptions](MBOX_SUBSCRIPTIONS.md).
 
 # MBox 1.0.0-beta.4.4: first-time server setup

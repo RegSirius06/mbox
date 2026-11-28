@@ -54,6 +54,8 @@ final class ReleaseUpdates {
 
     /** Triggered by UI open or successful VPN authentication. Never starts a timer. */
     static void maybeCheck(Context context) {
+        // Lab is deliberately separate from production GitHub release alerts.
+        if ("io.mbox.android.lab".equals(context.getPackageName())) return;
         if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return;
         long now = SystemClock.elapsedRealtime();
         synchronized (ReleaseUpdates.class) {

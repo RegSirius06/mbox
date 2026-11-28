@@ -255,7 +255,7 @@ final class SubscriptionStore {
         for (int i = 0; i < labels.length; i++) {
             JSONObject p = ps.getJSONObject(i);
             String name = p.optString("name", "Вход " + (i + 1));
-            labels[i] = (p.getString("id").equals(selectedEndpoint(c,id)) ? "● " : "") + name;
+            labels[i] = (id.equals(activeId(c)) && p.getString("id").equals(selectedEndpoint(c,id)) ? "● " : "") + name;
         }
         return labels;
     }
@@ -291,6 +291,10 @@ final class SubscriptionStore {
         deactivate(c);
     }
     static boolean hasDirect(Context c) { return new File(directory(c),DIRECT_FILE).isFile(); }
+    // Read only for first-time catalog migration; caller must encrypt immediately.
+    static String readDirectForMigration(Context c) throws Exception {
+        return CredentialVault.decryptFromFile(new File(directory(c), DIRECT_FILE));
+    }
     static void activateDirect(Context c) throws Exception {
         String link = CredentialVault.decryptFromFile(new File(directory(c),DIRECT_FILE));
         ProfileStore.Candidate candidate = ProfileStore.parseLink(link);
@@ -309,7 +313,15 @@ final class SubscriptionStore {
 
     static void remove(Context c, String id) throws Exception {
         if (!ids(c).contains(id)) throw new Exception("Подписка не найдена");
-        if (id.equals(activeId(c))) deactivate(c); // retain active local runtime as direct
+        // A removed subscription cannot remain an implicitly runnable direct profile.
+        // The caller only permits removal while the VPN is stopped.
+        boolean wasActive = id.equals(activeId(c));
+        // Clear runnable credentials before the cached subscription disappears.
+        // If file removal fails, the user may explicitly re-select the saved item.
+        if (wasActive) {
+            ProfileStore.deleteActiveProfile(c);
+            deactivate(c);
+        }
         File url = urlFile(c,id), bundle = bundleFile(c,id);
         if (!url.delete() || !bundle.delete()) throw new Exception("Не удалось удалить локальную подписку");
         if (!LEGACY.equals(id)) itemDir(c,id).delete();

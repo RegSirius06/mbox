@@ -1,0 +1,20 @@
+package main
+
+import "testing"
+
+func TestBuildOpenRefusesAbsentDeviceOrExitBeforeCredentialRead(t *testing.T) {
+	oldClient, oldExit := clientID, egressID
+	defer func() { clientID, egressID = oldClient, oldExit }()
+	clientID = "phone"
+	for _, tc := range []struct{ device, route string }{
+		{"", "dk"},
+		{"00112233445566778899aabbccddeeff", ""},
+		{"broken", "dk"},
+		{"00112233445566778899aabbccddeeff", "not/valid"},
+	} {
+		egressID = tc.route
+		if _, _, _, err := buildOpenRequestForDevice(tc.device); err == nil {
+			t.Fatalf("accepted invalid device/route: %q %q", tc.device, tc.route)
+		}
+	}
+}

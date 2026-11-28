@@ -52,13 +52,14 @@ func TestSessionStreamLifecycleReturnsResourcesNearBaseline(t *testing.T) {
 
 	for cycle := 0; cycle < 200; cycle++ {
 		s := &session{
-			streams:     make(map[uint32]*stream),
-			downReady:   make(chan struct{}, 1),
-			downReplay:  make(map[uint64]cachedDownResponse),
-			downReqSeen: make(map[uint64]struct{}),
-			upCache:     make(map[uint64]cachedUpResponse),
-			done:        make(chan struct{}),
-			lastSeen:    time.Now(),
+			upstreamAddr: ln.Addr().String(),
+			streams:      make(map[uint32]*stream),
+			downReady:    make(chan struct{}, 1),
+			downReplay:   make(map[uint64]cachedDownResponse),
+			downReqSeen:  make(map[uint64]struct{}),
+			upCache:      make(map[uint64]cachedUpResponse),
+			done:         make(chan struct{}),
+			lastSeen:     time.Now(),
 		}
 		id := randomID()
 		sessionsMu.Lock()

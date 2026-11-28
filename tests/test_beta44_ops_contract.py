@@ -6,7 +6,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_fastcgi_watchdog_wraps_complete_request_handler():
     main = (ROOT / "relay/main.go").read_text()
     guard = (ROOT / "relay/fcgi_guard.go").read_text()
-    assert "guardedHandler := fcgiWatchdog(handler, fcgiHardLimit" in main
+    assert "guardedHandler := fcgiWatchdog(metrics.wrap(handler), fcgiHardLimit" in main
+    assert "metrics.wrap(handler)" in main
     assert "serveGuardedFastCGI(guardedHandler)" in main
     assert "guardRelayProxy" not in main
     assert "complete application handler" in guard

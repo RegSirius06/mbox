@@ -15,8 +15,8 @@ func TestEgressRoutingFailClosed(t *testing.T) {
 	d := t.TempDir()
 	egressConfigFile = filepath.Join(d, "egress.json")
 	socksAddr = "127.0.0.1:10001"
-	if a, err := resolveSessionUpstream(""); err != nil || a != socksAddr {
-		t.Fatalf("legacy %s %v", a, err)
+	if _, err := resolveSessionUpstream(""); err == nil {
+		t.Fatal("missing egress must fail closed")
 	}
 	if _, err := resolveSessionUpstream("kz"); err == nil {
 		t.Fatal("unconfigured route must fail")
@@ -40,28 +40,21 @@ func TestEgressRoutingFailClosed(t *testing.T) {
 		t.Fatal("invalid route table must fail closed")
 	}
 }
-func TestNoiseRoutePayloadCompat(t *testing.T) {
-	device := strings.Repeat("1", 32)
-	id, route, err := parseNoiseRoutePayload(nil)
-	if err != nil || id != "" || route != "" {
-		t.Fatal("empty")
+func TestNoiseOpenRequiresExplicitAuthenticatedRoute(t *testing.T) {
+	for _, payload := range [][]byte{nil, []byte("MBD1"), append([]byte("MBD1"), make([]byte, 16)...), []byte("MBD2"), append(append([]byte("MBD2"), make([]byte, 16)...), 0)} {
+		if _, _, err := parseNoiseRoutePayload(payload); err == nil {
+			t.Fatalf("accepted legacy or invalid OPEN %q", payload)
+		}
 	}
-	legacy := append([]byte("MBD1"), make([]byte, 16)...)
-	id, route, err = parseNoiseRoutePayload(legacy)
-	if err != nil || len(id) != 32 || route != "" {
-		t.Fatal("MBD1")
-	}
-	routed := append([]byte("MBD2"), make([]byte, 16)...)
-	routed = append(routed, byte(2), 'k', 'z')
-	id, route, err = parseNoiseRoutePayload(routed)
+	routed := append(append([]byte("MBD2"), make([]byte, 16)...), 2, 'k', 'z')
+	id, route, err := parseNoiseRoutePayload(routed)
 	if err != nil || len(id) != 32 || route != "kz" {
-		t.Fatal("MBD2", id, route, err)
+		t.Fatalf("routed OPEN: %q %q %v", id, route, err)
 	}
 	routed[len(routed)-1] = '/'
-	if _, _, err = parseNoiseRoutePayload(routed); err == nil {
-		t.Fatal("invalid route")
+	if _, _, err := parseNoiseRoutePayload(routed); err == nil {
+		t.Fatal("accepted invalid egress")
 	}
-	_ = device
 }
 
 func TestRoutedNoiseHandshakeCarriesAuthenticatedExit(t *testing.T) {
@@ -99,15 +92,8 @@ func TestRoutedNoiseHandshakeCarriesAuthenticatedExit(t *testing.T) {
 	}
 }
 
-// Disabling pre-device-id OPEN must not disable beta.4+ MBD1 or routed MBD2.
-func TestLegacyEmptyNoiseOpenSwitch(t *testing.T) {
-	old := acceptLegacyEmptyOpen
-	defer func() { acceptLegacyEmptyOpen = old }()
-	acceptLegacyEmptyOpen = false
-	if _, _, err := parseNoiseRoutePayload(nil); err != nil {
-		t.Fatal("parser must retain backwards-compatible format detection")
-	}
-	// The policy is enforced only after the Noise authentication succeeds.
+// Even after a successful Noise authentication, legacy OPEN must be rejected.
+func TestServerRejectsLegacyNoisePayloads(t *testing.T) {
 	psk := bytes.Repeat([]byte{0x62}, 32)
 	secret := bytes.Repeat([]byte{0x35}, 32)
 	keys, err := noise.KeypairFromPrivate(secret)
@@ -123,7 +109,7 @@ func TestLegacyEmptyNoiseOpenSwitch(t *testing.T) {
 		allowed bool
 	}{
 		{nil, false},
-		{append([]byte("MBD1"), make([]byte, 16)...), true},
+		{append([]byte("MBD1"), make([]byte, 16)...), false},
 		{append(append([]byte("MBD2"), make([]byte, 16)...), 2, 'k', 'z'), true},
 	} {
 		hs, err := noise.NewInitiator(psk, keys.Public, noisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x41}, 32)))
@@ -134,8 +120,7 @@ func TestLegacyEmptyNoiseOpenSwitch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		body := append([]byte{5}, []byte("phone")...)
-		body = append(body, msg...)
+		body := append(append([]byte{5}, []byte("phone")...), msg...)
 		_, _, err = serverHandshake(body, "0123456789abcdef0123456789abcdef")
 		if (err == nil) != tc.allowed {
 			t.Fatalf("payload %q allowed=%v err=%v", tc.payload, tc.allowed, err)

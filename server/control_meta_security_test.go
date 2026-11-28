@@ -126,7 +126,7 @@ func TestSignedCloseCannotBeForged(t *testing.T) {
 	}
 }
 
-func TestControlMACTransitionModeRejectsInvalidPresentSignature(t *testing.T) {
+func TestUnsignedControlIsAlwaysRejectedEvenWithHistoricalFlag(t *testing.T) {
 	var key [32]byte
 	s := &session{crypto: &cryptoState{controlKey: key}}
 	old := requireAuthenticatedControl
@@ -134,14 +134,11 @@ func TestControlMACTransitionModeRejectsInvalidPresentSignature(t *testing.T) {
 	defer func() { requireAuthenticatedControl = old }()
 	for _, raw := range []string{
 		"https://relay.invalid/sync?seq=1&ack=0",
+		"https://relay.invalid/sync?seq=1&ack=0&cmac=fake",
 	} {
 		req := httptest.NewRequest(http.MethodGet, raw, nil)
-		if !verifyHTTPControlMeta(s, req, "DOWN", 1, 0) {
-			t.Fatal("transition rejected legacy request")
+		if verifyHTTPControlMeta(s, req, "DOWN", 1, 0) {
+			t.Fatal("unsigned or invalid MAC accepted")
 		}
-	}
-	req := httptest.NewRequest(http.MethodGet, "https://relay.invalid/sync?seq=1&ack=0&cmac=fake", nil)
-	if verifyHTTPControlMeta(s, req, "DOWN", 1, 0) {
-		t.Fatal("transition silently downgraded invalid MAC")
 	}
 }

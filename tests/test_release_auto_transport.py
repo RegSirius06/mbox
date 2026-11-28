@@ -5,13 +5,16 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/java/io/mbox/android"
 
 
-def test_transport_selector_is_debug_only():
+def test_udp_probe_is_debug_only_and_manual_transport_stays_in_diagnostics():
     ui = (ANDROID / "MainActivity.java").read_text()
-    assert 'private void showLabTools()' in ui
-    assert 'if (!AppRuntime.udpLabEnabled(this)) return;' in ui
-    assert 'this::showLabTools' in ui
-    assert 'showTransportDialog()' in ui
-    assert 'if (!AppRuntime.udpLabEnabled(this)) return;' in ui
+    diagnostics = ui.split('private void showDiagnostics()', 1)[1].split('private void confirmClearEventLogs()', 1)[0]
+    public_settings = ui.split('private void showSettingsHome() {', 1)[1].split('private void showProfileHub()', 1)[0]
+    assert 'TransportSettings.show(this)' in diagnostics
+    assert 'if (AppRuntime.udpLabEnabled(this))' in diagnostics
+    assert 'this::runUdpProbe' in diagnostics
+    assert 'this::runUdpProbe' not in public_settings
+    assert 'showLabTools' not in ui
+    assert 'showTransportDialog()' not in ui
 
 
 def test_release_overrides_stale_manual_preferences():

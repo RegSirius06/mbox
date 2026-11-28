@@ -26,6 +26,7 @@ func serverUDPFixtures(t *testing.T) (*session, <-chan []byte) {
 	globalQueuedBytes.Store(0)
 	totalStreams.Store(0)
 	s := newUDPFlowTestSession(t)
+	s.upstreamAddr = addr
 	t.Cleanup(func() {
 		closeSessionState("udp-test", s)
 		socksAddr = old

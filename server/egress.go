@@ -42,8 +42,8 @@ func validateEgressAddr(addr string) error {
 
 func resolveSessionUpstream(route string) (string, error) {
 	if route == "" {
-		return socksAddr, nil
-	} // Old beta.4.3 clients preserve their route.
+		return "", errors.New("explicit egress ID required")
+	}
 	if !validEgressID(route) {
 		return "", errors.New("invalid egress ID")
 	}
@@ -58,7 +58,7 @@ func resolveSessionUpstream(route string) (string, error) {
 	var file struct {
 		Exits []egressEntry `json:"exits"`
 	}
-	if err = json.Unmarshal(data, &file); err != nil || len(file.Exits) > 12 {
+	if err = json.Unmarshal(data, &file); err != nil || len(file.Exits) == 0 || len(file.Exits) > 12 {
 		return "", errors.New("invalid egress routes")
 	}
 	found := ""

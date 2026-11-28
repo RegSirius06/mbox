@@ -144,23 +144,16 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <button>Добавить / сохранить</button></form>
 <small>Один вход — один публичный HTTPS-релей к origin. Дополнительные страны не требуют дополнительных REG.RU-аккаунтов.</small>
 <h3>Конечные страны (выходы)</h3>
-<small><b>Шаг 1 — основной выход.</b> Укажи только отображаемое имя. Его маршрут уже настроен на origin, менять SOCKS5 здесь не требуется.</small>
-<form id="exitdefaultform" class="row" style="margin-top:14px">
-<label for="exitdefaultname">Название основного выхода</label>
-<input id="exitdefaultname" required maxlength="48" placeholder="Дания · каскад" aria-label="Название основного выхода">
-<button type="submit">Сохранить название</button></form>
-<small>Внутренний ID <code>primary</code> сохраняется для совместимости, но в новых подписках будет показано выбранное имя после добавления второго выхода.</small>
-<h4>Шаг 2 — дополнительный выход</h4>
-<small>Добавь маршрут, который уже работает на RU VPS. Например: <code>kz</code> → «Kazakhstan | Cascade» → <code>127.0.0.1:2085</code>. Дания по умолчанию добавляется автоматически — второй раз её создавать не нужно.</small>
+<small>Все выходы равнозначны. Добавь Данию и Казахстан с явными ID и локальными SOCKS5 адресами. Никакой скрытый выход не создаётся.</small>
 <form id="exitform" style="margin-top:14px">
 <label for="exitid">Код выхода (ID)<input id="exitid" required maxlength="16" pattern="[a-z][a-z0-9_-]*" placeholder="kz"></label>
 <label for="exitname">Название в подписке<input id="exitname" required maxlength="48" placeholder="Kazakhstan | Cascade"></label>
 <label for="exitupstream">Локальный SOCKS5 на RU VPS<input id="exitupstream" required maxlength="64" placeholder="127.0.0.1:2085"></label>
 <button type="submit">Добавить / сохранить выход</button></form>
-<h4>Шаг 3 — проверить и обновить подписку</h4>
+<h4>Обновление подписки</h4>
 <div class="row"><button type="button" id="exits-read">Обновить список выходов</button></div>
 <div id="exitcards" class="endpointcards"></div>
-<small>После сохранения <code>kz</code> здесь появится карточка выхода. Затем обнови прежний URL подписки в Android: будут доступны основной профиль (Дания) и новый (Казахстан). beta.4.3 продолжает получать прежний маршрут.</small></section>
+<small>Старый URL и токен подписки остаются прежними. После обновления появляются только явно настроенные сочетания входа и выхода.</small></section>
 <section id="settingspanel" data-mbox-panel="configuration"><h2>Конфигурация MBox</h2>
 <small>Все параметры mbox.conf. Изменения применяются после проверки; для части параметров сервер будет перезапущен один раз. Секреты скрыты и не меняются, пока ты не введёшь новое значение.</small>
 <div class="row"><label for="cfgSection">Раздел</label><select id="cfgSection" aria-label="Раздел конфигурации"></select><button id="cfgReload">Обновить конфигурацию</button></div>
@@ -283,6 +276,12 @@ async function refresh({quiet=false}={}){
     const b=document.createElement('button');b.textContent=label;b.style.margin='2px';
     b.onclick=async()=>{
       const d={action:a,id:u.id};
+       if(a==='link'){
+         const id=prompt('Укажи ID выхода (например dk или kz):','');
+         if(id===null)return;
+         if(!/^[a-z][a-z0-9_-]{0,15}$/.test(id)){setmsg('Неверный ID выхода',true);return}
+         d.egress_id=id;
+       }
       try{
        if(a==='sub_revoke'){
          const n=prompt('Отозвать ВСЕ ссылки подписок для '+u.id+'? Введите ID:','');
@@ -385,17 +384,7 @@ async function readExits(){
   };actions.appendChild(del);card.appendChild(actions);parent.appendChild(card);
  }
 }
-async function readDefaultExitName(){
- const r=await req('/api/action',{action:'exit_default_get'});
- $('exitdefaultname').value=String(r.output||'Default');
-}
-$('exitdefaultform').onsubmit=async e=>{
- e.preventDefault();const name=$('exitdefaultname').value.trim();
- if(!name||name.length>48)return;
- if(!confirm('Изменить название основного выхода на «'+name+'»? Маршрут останется прежним.'))return;
- try{await req('/api/action',{action:'exit_default_set',default_exit_name:name});await readDefaultExitName();setmsg('Название основного выхода сохранено')}catch(err){setmsg(err.message,true)}
-};
-$('exits-read').onclick=async()=>{try{await readExits();await readDefaultExitName()}catch(e){setmsg(e.message,true)}};
+$('exits-read').onclick=async()=>{try{await readExits()}catch(e){setmsg(e.message,true)}};
 $('exitform').onsubmit=async e=>{
  e.preventDefault();const id=$('exitid').value.trim(),name=$('exitname').value.trim(),upstream=$('exitupstream').value.trim();
  if(!confirm('Сохранить '+name+'? Новый выход появится в подписках сразу; проверь, что SOCKS5 уже работает.'))return;
@@ -496,7 +485,7 @@ function mboxAdminSelectTab(name){
   });
 }
 document.querySelectorAll('[data-mbox-tab]').forEach(button=>
-  button.addEventListener('click',()=>{mboxAdminSelectTab(button.dataset.mboxTab);if(button.dataset.mboxTab==='subscriptions')Promise.all([readExits(),readDefaultExitName()]).catch(e=>setmsg(e.message,true));}));
+  button.addEventListener('click',()=>{mboxAdminSelectTab(button.dataset.mboxTab);if(button.dataset.mboxTab==='subscriptions')Promise.all([readExits(),readEndpoints()]).catch(e=>setmsg(e.message,true));}));
 mboxAdminSelectTab('overview');
 document.querySelectorAll('[data-mbox-open]').forEach(button =>
   button.addEventListener('click', () => mboxAdminSelectTab(button.dataset.mboxOpen)));

@@ -1,5 +1,8 @@
 # QUIC DATAGRAM in 1.0.0-beta.4.4: implemented, experimental cryptography
 
+> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+
+
 [Русский](ru/BETA44_DATAGRAM_EXPERIMENT.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md)
 
 **Status:** working field-trial feature, **not** a proposed staging-only lab and not independently audited. A separate authenticated HTTP/3 DATAGRAM lane carries **UDP DATA** of already-open MBox UDP associations. TCP, Noise OPEN, UDP association OPEN/CLOSE, authenticated control and HTTPS remain on reliable streams. Native QUIC and origin communicate over private Unix sockets; REG.RU does not carry these DATAGRAM frames.

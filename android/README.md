@@ -1,3 +1,5 @@
+> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](../docs/BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+
 **beta.4.4:** on-demand QUIC DATAGRAM for application UDP; no periodic PING, hidden three-way UDP developer selector; subscription v2 country profiles. See [DATAGRAM](../docs/BETA44_DATAGRAM_EXPERIMENT.md). Production-signed APK requires original certificate and versionCode 11.
 
 # MBox Android 1.0.0-beta.4.4

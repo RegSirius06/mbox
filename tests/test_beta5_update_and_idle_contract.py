@@ -26,7 +26,7 @@ def test_https_idle_is_event_driven_not_polled():
     assert 'httpsPassive := os.Getenv("MBOX_PASSIVE_HTTPS") == "1"' in down
     assert 'if httpsPassive {' in down
     assert 'camouflage.Timing.IdleMinMS' in down  # QUIC push still polled
-    assert 'if os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == "" && t.activeStreams() == 0' in health
+    assert 'if !waitForPassiveIdle(t.done, t.healthWake)' in health
     assert 'healthIdleInterval' in health  # QUIC health preserved
     assert 'case <-t.healthWake:' in health
 

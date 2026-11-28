@@ -11,8 +11,8 @@ android {
         applicationId 'io.mbox.android'
         minSdk 29
         targetSdk 36
-        versionCode 11
-        versionName '1.0.0-beta.4.4'
+        versionCode 12
+        versionName '1.0.0-beta.5'
 
         manifestPlaceholders = [mboxProvisioningHost: providers.gradleProperty('mboxProvisioningHost').orElse('provision.invalid').get()]
 
@@ -39,6 +39,13 @@ android {
         debug {
             // Make the local UDP laboratory APK distinguishable from beta.3.
             versionNameSuffix '-udp-lab'
+        }
+        // Side-by-side development build. Production release and debug are unchanged.
+        lab {
+            initWith debug
+            applicationIdSuffix '.lab'
+            versionNameSuffix '-lab'
+            matchingFallbacks = ['debug']
         }
     }
 }

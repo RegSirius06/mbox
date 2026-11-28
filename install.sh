@@ -4,6 +4,7 @@
 set -euo pipefail
 umask 077
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$ROOT/tools/installer-progress.sh"
 # Relay-only installation is deliberately separate from origin and TLS.
 if [[ $# == 1 && $1 == --relay-only ]]; then
   exec bash "$ROOT/tools/install-relay.sh"
@@ -164,8 +165,8 @@ need() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '\n==> %s\n' "$*"; }
 # Never install a mixed client/server release by mistake.
 source_version=$(cat "$ROOT/VERSION")
-[[ "$source_version" == "1.0.0-beta.4.4" ]] || {
-  echo "Expected MBox 1.0.0-beta.4.4; found: $source_version" >&2; exit 1;
+[[ "$source_version" == "1.0.0-beta.5" ]] || {
+  echo "Expected MBox 1.0.0-beta.5; found: $source_version" >&2; exit 1;
 }
 grep -Fq "mboxctl $source_version" "$ROOT/tools/mboxctl/mboxctl.py" || {
   echo "CLI version differs from VERSION; refusing mixed release" >&2; exit 1;
@@ -215,9 +216,14 @@ if (( WITH_SUBSCRIPTIONS )); then
   for cmd in python3 systemctl install cp mv; do
     need "$cmd" || { echo "Missing: $cmd" >&2; exit 1; }
   done
-  python3 -m py_compile "$ROOT/tools/mbox-subscription/mbox_subscription.py" "$ROOT/tools/mbox-admin/mbox_admin.py" "$ROOT/tools/mbox-admin/config_ui.py"
+  installer_begin production-subscriptions 4
+  installer_step "Validate subscription/admin Python"
+  installer_task python3 -m py_compile "$ROOT/tools/mbox-subscription/mbox_subscription.py" "$ROOT/tools/mbox-admin/mbox_admin.py" "$ROOT/tools/mbox-admin/config_ui.py"
+  installer_step "Check subscription configuration"
   # Validate source-generated subscription ingress endpoints before touching services.
   python3 "$ROOT/tools/mbox-subscription/mbox_subscription.py" check
+  installer_ok
+  installer_step "Back up subscriptions and active panel files"
   stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$
   backup="/root/mbox-subscriptions-preinstall-$stamp"
   install -d -m 0700 "$backup"
@@ -265,7 +271,9 @@ PYBACKUP
     systemctl restart mbox-admin.service >/dev/null 2>&1 || true
     echo "SUBSCRIPTIONS ROLLBACK attempted. Files backed up at $backup" >&2
   }
-  trap 'rc=$?; rollback_subscriptions; exit "$rc"' ERR
+  installer_ok
+  installer_step "Install/restart subscriptions and admin"
+  trap 'rc=$?; installer_failed "$rc"; rollback_subscriptions; exit "$rc"' ERR
   install -d -m 0755 /usr/local/lib/mbox-admin
   install -d -m 0700 /var/lib/mbox/config-backups
   install -m 0755 "$ROOT/tools/mbox-subscription/mbox_subscription.py" /usr/local/bin/mbox-subscription
@@ -286,6 +294,8 @@ PYBACKUP
   echo 'SUBSCRIPTIONS STAGED: 127.0.0.1:18450 (NOT exposed publicly).'
   echo 'Operator must explicitly add Caddy handle /mbox/sub/* => 127.0.0.1:18450.'
   echo 'No origin/QUIC/Caddy restart. No database users or PSKs changed.'
+  installer_ok
+  installer_done
   exit 0
 fi
 if (( WITH_ADMIN )); then
@@ -295,9 +305,12 @@ if (( WITH_ADMIN )); then
   for cmd in python3 systemctl install cp mv; do
     need "$cmd" || { echo "Missing admin dependency: $cmd" >&2; exit 1; }
   done
-  python3 -m py_compile "$ROOT/tools/mboxctl/mboxctl.py" "$ROOT/tools/mbox-admin/mbox_admin.py" "$ROOT/tools/mbox-admin/config_ui.py"
+  installer_begin production-admin 3
+  installer_step "Validate admin components"
+  installer_task python3 -m py_compile "$ROOT/tools/mboxctl/mboxctl.py" "$ROOT/tools/mbox-admin/mbox_admin.py" "$ROOT/tools/mbox-admin/config_ui.py"
   # Validate the prospective CLI before installing it, without writing config.
   python3 "$ROOT/tools/mboxctl/mboxctl.py" config validate
+  installer_step "Back up existing admin files"
   stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$
   backup="/root/mbox-admin-preinstall-$stamp"
   install -d -m 0700 "$backup"
@@ -309,6 +322,8 @@ if (( WITH_ADMIN )); then
     fi
   done
   echo "ADMIN_BACKUP=$backup"
+  installer_ok
+  installer_step "Install and restart SSH-only admin UI"
   install -d -m 0755 /usr/local/lib/mbox-admin
   install -d -m 0700 /var/lib/mbox/config-backups
   install -d -m 0700 /etc/mbox-admin
@@ -330,6 +345,8 @@ if (( WITH_ADMIN )); then
   }
   echo 'ADMIN READY: SSH -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@VPS'
   echo 'Origin, production QUIC, staging QUIC, Caddy and REG.RU were not restarted.'
+  installer_ok
+  installer_done
   exit 0
 fi
 if ((${#missing[@]})); then
@@ -339,22 +356,29 @@ if ((${#missing[@]})); then
 fi
 # Go's native-quic module requires Go 1.26+. With GOTOOLCHAIN=auto the go tool
 # can obtain the required toolchain. If that fails, do not partially install.
+installer_begin production-origin "$((10 + FRESH_INSTALL))"
+installer_step "Prepare isolated build directory"
 say 'Building all server-side components before modifying running services'
 BUILD_DIR="$(mktemp -d /var/tmp/mbox-install.XXXXXXXX)"
 trap 'rm -rf -- "$BUILD_DIR"' EXIT
+installer_ok
+installer_step "Build Go server, client and key tools"
 for entry in 'server:mbox-server' 'client:mbox-client' 'tools/mbox-key:mbox-key' 'tools/mbox-link:mbox-link'; do
   dir=${entry%%:*}; name=${entry#*:}
-  (cd "$ROOT/$dir" && GO111MODULE=off go build -trimpath -ldflags='-s -w' -o "$BUILD_DIR/$name" .)
+  installer_run bash -c 'cd "$1" && GO111MODULE=off go build -trimpath -ldflags="-s -w" -o "$2" .' _ "$ROOT/$dir" "$BUILD_DIR/$name"
 done
-bash "$ROOT/tools/build-relay.sh" "$BUILD_DIR/relay.fcgi"
+installer_ok
+installer_step "Build and validate FastCGI relay"
+installer_task bash "$ROOT/tools/build-relay.sh" "$BUILD_DIR/relay.fcgi"
+installer_step "Build optional native QUIC / validate Python CLI"
 # An existing QUIC gateway uses an independently managed binary and TLS.
 # Do not rebuild or replace it during a routine origin upgrade.
 if (( FRESH_INSTALL )); then
-  (cd "$ROOT/native-quic" && GO111MODULE=on GOTOOLCHAIN=auto \
-    go build -trimpath -ldflags='-s -w' -o "$BUILD_DIR/mbox-native-quic" .)
+  installer_run bash -c 'cd "$1" && GO111MODULE=on GOTOOLCHAIN=auto go build -trimpath -ldflags="-s -w" -o "$2" .' _ "$ROOT/native-quic" "$BUILD_DIR/mbox-native-quic"
 fi
-python3 -m py_compile "$ROOT/tools/mboxctl/mboxctl.py"
-
+installer_run python3 -m py_compile "$ROOT/tools/mboxctl/mboxctl.py"
+installer_ok
+installer_step "Backup live SQLite safely and archive files"
 say 'Creating pre-change backup (SQLite online snapshot + file archive)'
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 BACKUP="/root/mbox-preinstall-${STAMP}"
@@ -400,10 +424,14 @@ if [[ -f /var/lib/mbox/users.db ]]; then
 fi
 echo "BACKUP=$BACKUP (rollback is manual, no automatic DB overwrite)"
 
+installer_ok
+installer_step "Ensure unprivileged production service account"
 say 'Creating unprivileged service account'
 if ! getent group mbox >/dev/null 2>&1; then groupadd --system mbox; fi
 if ! id -u mbox >/dev/null 2>&1; then useradd --system --gid mbox --home-dir /nonexistent --shell /usr/sbin/nologin mbox; fi
 
+installer_ok
+installer_step "Stage production binaries and service unit"
 say 'Installing origin binaries (explicit operator-approved action)'
 install -d -m 0755 /usr/local/lib/mbox /usr/local/share/mbox/regru-site
 origin_bins=(mbox-server mbox-client mbox-key mbox-link)
@@ -430,6 +458,8 @@ install -m 0644 "$ROOT/deploy/systemd/mbox-quic-renew.timer" /etc/systemd/system
 
 systemctl daemon-reload
 
+installer_ok
+installer_step "Initialize/migrate config and credentials"
 say 'Upgrading existing config or initializing new deployment'
 if [[ -s /etc/mbox/mbox.conf ]]; then
   mboxctl config upgrade
@@ -470,6 +500,8 @@ finally:
 PYCOMPAT
   mboxctl config validate
 fi
+installer_ok
+installer_step "Sync config and restart production origin"
 mboxctl sync >/dev/null
 systemctl enable mbox-server.service >/dev/null
 systemctl restart mbox-server.service
@@ -477,6 +509,8 @@ systemctl is-active --quiet mbox-server.service || {
   echo "Origin service failed. Previous state files are in $BACKUP; inspect before manual rollback." >&2
   exit 1
 }
+installer_ok
+installer_step "Verify server health and describe next steps"
 say 'Self-check'
 mboxctl doctor
 echo 'Origin installed; existing QUIC services were not modified.'
@@ -485,11 +519,19 @@ echo 'TLS renewal is NOT auto-enabled; existing QUIC services remain untouched.'
 echo "Backup: $BACKUP"
 # MBOX_BETA43_POLISH: optional, explicit, first-install-only REG.RU wizard.
 # Never change an existing production frontend during --upgrade-origin.
-if (( FRESH_INSTALL )) && [[ -t 0 ]]; then
+if (( FRESH_INSTALL )); then
+  installer_ok
+  installer_step "Optional REG.RU setup (interactive)"
+  if [[ -t 0 ]]; then
   printf '\nREG.RU shared-host FastCGI relay is optional.\n'
   read -r -p 'Configure and deploy relay now? [y/N] ' relay_answer
   case "${relay_answer,,}" in
     y|yes) bash "$ROOT/tools/relay-setup.sh" ;;
     *) echo 'Relay deployment skipped; origin installation complete.' ;;
   esac
+  fi
+  installer_ok
+else
+  installer_ok
 fi
+installer_done

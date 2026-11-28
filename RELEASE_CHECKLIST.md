@@ -1,5 +1,8 @@
 # MBox v1.0.0-beta.4.4 — final release gate
 
+> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](docs/BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+
+
 [Русский](RELEASE_CHECKLIST.ru.md) · [Release notes](RELEASE_NOTES.md) · [Release body](docs/GITHUB_RELEASE_BODY.md)
 
 **Pre-release, not RC1.** Perform on the **final source commit** and production-signed APK. A box may be checked only with actual evidence.

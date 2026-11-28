@@ -1,5 +1,8 @@
 # MBox v1.0.0-beta.4.4 — prerelease
 
+> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+
+
 **DRAFT — REPLACE ALL PENDING FIELDS BEFORE PUBLISHING.** Android 10+, ARM64, `io.mbox.android`, versionCode 11. **Pre-release, not RC1.**
 
 ## Changes

@@ -1,5 +1,8 @@
 # MBox — собственный VPN для Android через QUIC и HTTPS
 
+> **Текущая рабочая версия: 1.0.0-beta.5 (интеграционный кандидат, не RC1).** Указания ниже про совместимость beta.4.4, выход по умолчанию и публикацию — исторические. Актуальные изменения и блокеры описаны в [статусе beta.5](docs/ru/BETA5_STATUS.md).
+
+
 [English](README.md) · [Android](docs/ru/GETTING_STARTED.md) · [Поднять сервер](docs/ru/SERVER_QUICKSTART.md) · [Документация](docs/ru/README.md) · [Изменения](CHANGELOG.ru.md)
 
 **Кандидат `1.0.0-beta.4.4`, Android `versionCode=11`.** Экспериментальный **prerelease**, не RC1 и не сертификат независимого аудита. Публикация GitHub Release и подписанного APK считается завершённой лишь после проверки последнего SHA, CI и файла релиза.

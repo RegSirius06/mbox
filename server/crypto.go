@@ -75,37 +75,21 @@ func validClientID(id string) bool {
 	return true
 }
 
-var devicePayloadPrefix = []byte{'M', 'B', 'D', '1'}
-
-func parseNoiseOpenPayload(payload []byte) (string, error) {
-	if len(payload) == 0 {
-		return "", nil
-	}
-	if len(payload) != len(devicePayloadPrefix)+16 || !bytes.Equal(payload[:len(devicePayloadPrefix)], devicePayloadPrefix) {
-		return "", errors.New("invalid Noise OPEN payload")
-	}
-	return hex.EncodeToString(payload[len(devicePayloadPrefix):]), nil
-}
-
-// MBD2 extends the authenticated Noise payload, never the unauthenticated HTTP URL.
-// Old MBD1 and empty payloads remain fully supported.
+// Only the routed MBD2 Noise OPEN payload is accepted by beta.5.
+// The route is inside the authenticated Noise handshake, not the URL.
 func parseNoiseRoutePayload(payload []byte) (string, string, error) {
-	if len(payload) > 0 && len(payload) >= 4 && bytes.Equal(payload[:4], []byte("MBD2")) {
-		if len(payload) < 4+16+1 {
-			return "", "", errors.New("invalid routed Noise payload")
-		}
-		n := int(payload[20])
-		if n < 1 || n > 16 || len(payload) != 21+n {
-			return "", "", errors.New("invalid routed Noise payload")
-		}
-		route := string(payload[21:])
-		if !validEgressID(route) {
-			return "", "", errors.New("invalid routed Noise payload")
-		}
-		return hex.EncodeToString(payload[4:20]), route, nil
+	if len(payload) < 4+16+1 || !bytes.Equal(payload[:4], []byte("MBD2")) {
+		return "", "", errors.New("invalid routed Noise OPEN payload")
 	}
-	device, err := parseNoiseOpenPayload(payload)
-	return device, "", err
+	routeLen := int(payload[20])
+	if routeLen < 1 || routeLen > 16 || len(payload) != 21+routeLen {
+		return "", "", errors.New("invalid routed Noise OPEN payload")
+	}
+	route := string(payload[21:])
+	if !validEgressID(route) {
+		return "", "", errors.New("invalid routed Noise OPEN payload")
+	}
+	return hex.EncodeToString(payload[4:20]), route, nil
 }
 
 func noisePrologue(id string) []byte {
@@ -141,11 +125,6 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 	}
 	payload, _, _, err := hs.ReadMessage(openBody[1+idLen:])
 	if err != nil {
-		return nil, nil, errors.New("open authentication failed")
-	}
-	// Only the historical empty payload is optional. MBD1 and MBD2 are
-	// authenticated Noise OPEN payloads and remain compatible regardless.
-	if len(payload) == 0 && !acceptLegacyEmptyOpen {
 		return nil, nil, errors.New("open authentication failed")
 	}
 	deviceID, egressID, err := parseNoiseRoutePayload(payload)

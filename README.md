@@ -1,5 +1,8 @@
 # MBox — a self-hosted Android VPN over QUIC and HTTPS
 
+> **Working version: 1.0.0-beta.5 (integration candidate, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5 integration status](docs/BETA5_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+
+
 [Русский](README.ru.md) · [Install Android](docs/GETTING_STARTED.md) · [Run the server](docs/SERVER_QUICKSTART.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
 **Release candidate: `1.0.0-beta.4.4`, Android `versionCode=11`.** Experimental **pre-release**, not RC1 or a claim of independent security certification. A GitHub release / APK is not considered published until the signed artifact, CI and final SHA are verified.
