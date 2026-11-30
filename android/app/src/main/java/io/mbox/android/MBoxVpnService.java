@@ -437,7 +437,8 @@ public class MBoxVpnService extends VpnService {
                 }
 
                 if (immediateHttpsFallback) {
-                    reconnectDelay = RECONNECT_MIN_MS;
+                    // Preserve backoff across a failed QUIC/HTTPS cycle;
+                    // try HTTPS immediately without resetting the next cycle's delay.
                     Log.i(TAG, "TRANSPORT mode=AUTO code=QUIC_FAILED failover=HTTPS cooldown_ms="
                             + transportPolicy.lastDelay());
                     updatePhase("QUIC unavailable; switching to HTTPS…");

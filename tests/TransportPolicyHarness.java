@@ -45,8 +45,34 @@ public final class TransportPolicyHarness {
         p.failed(AUTO, QUIC, 3, Long.MAX_VALUE - 1);
         eq(HTTPS, p.select(AUTO, 3, Long.MAX_VALUE - 1));
     }
+    private static void retryQuicAfterHttpsFailure() {
+        for (boolean allowFailback : new boolean[] {true, false}) {
+            TransportPolicy p = new TransportPolicy();
+            p.configure(allowFailback);
+            eq(QUIC, p.select(AUTO, 1, 100));
+            eq(true, p.failed(AUTO, QUIC, 1, 120));
+            eq(HTTPS, p.select(AUTO, 1, 121));
+            p.connected(AUTO, HTTPS, 1, 122);
+            eq(false, p.probeDue(AUTO, HTTPS, 1, 123));
+            eq(false, p.failed(AUTO, HTTPS, 1, 124));
+            eq(QUIC, p.select(AUTO, 1, 125));
+            eq(true, p.failed(AUTO, QUIC, 1, 126));
+            eq(HTTPS, p.select(AUTO, 1, 127));
+        }
+    }
+    private static void staleHttpsFailureAndManualMode() {
+        TransportPolicy p = new TransportPolicy();
+        eq(QUIC, p.select(AUTO, 2, 100));
+        eq(true, p.failed(AUTO, QUIC, 2, 101));
+        eq(false, p.failed(AUTO, HTTPS, 1, 102));
+        eq(false, p.failed(TransportPolicy.Mode.HTTPS, HTTPS, 2, 103));
+        eq(HTTPS, p.select(AUTO, 2, 104));
+        eq(HTTPS, p.select(TransportPolicy.Mode.HTTPS, 2, 105));
+        eq(QUIC, p.select(TransportPolicy.Mode.QUIC, 2, 105));
+    }
     public static void main(String[] args) {
         auto30Min(); generationsAndModes(); disabledAndOverflow();
+        retryQuicAfterHttpsFailure(); staleHttpsFailureAndManualMode();
         System.out.println("TransportPolicy OK");
     }
 }

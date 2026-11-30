@@ -33,7 +33,13 @@ final class TransportPolicy {
 
     /** AUTO's failed QUIC candidate is followed by HTTPS in the same cycle. */
     boolean failed(Mode mode, Path path, long generation, long nowMs) {
-        if (mode != Mode.AUTO || path != Path.QUIC) return false;
+        if (mode != Mode.AUTO) return false;
+        if (path == Path.HTTPS) {
+            // Failback controls probes while HTTPS is healthy, not recovery
+            // when neither transport is working. Retry QUIC next cycle.
+            if (networkGeneration == generation) nextQuicCheck = 0;
+            return false;
+        }
         resetOnNetworkChange(generation);
         nextQuicCheck = failback ? deadline(nowMs) : Long.MAX_VALUE;
         return true;
