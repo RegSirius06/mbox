@@ -10,7 +10,7 @@ def test_removed_https_first_override_and_authenticated_connection():
     policy = (JAVA / "TransportPolicy.java").read_text()
     assert 'HTTPS_FIRST' not in settings
     assert 'exponential-backoff' not in settings
-    assert 'static final long FAILBACK_INTERVAL_MS = 30 * 60_000L;' in policy
+    assert 'static final long FAILBACK_MAX_MS = 300_000L;' in policy
     assert 'TransportSettings.configure(this, transportPolicy)' in service
     assert service.index('Process process = startCoreTransport(path);') < service.index(
         'transportPolicy.connected(requestedMode, path, attemptNetworkGeneration, connectedAt);')

@@ -8,20 +8,23 @@ public final class TransportPolicyHarness {
     private static void eq(Object want, Object got) {
         if (!want.equals(got)) throw new AssertionError("wanted=" + want + " got=" + got);
     }
-    private static void auto30Min() {
+    private static void autoAdaptive() {
         TransportPolicy p = new TransportPolicy();
         eq(QUIC, p.select(AUTO, 1, 100));
         eq(true, p.failed(AUTO, QUIC, 1, 120));
+        long first = p.retryAt();
         eq(HTTPS, p.select(AUTO, 1, 120));
-        eq(HTTPS, p.select(AUTO, 1, 1_800_119));
-        eq(false, p.probeDue(AUTO, HTTPS, 1, 1_800_119));
-        eq(true, p.probeDue(AUTO, HTTPS, 1, 1_800_120));
-        eq(false, p.probeResult(1, 1_800_120, false));
-        eq(false, p.probeDue(AUTO, HTTPS, 1, 3_600_119));
-        eq(true, p.probeDue(AUTO, HTTPS, 1, 3_600_120));
-        eq(true, p.probeResult(1, 3_600_120, true));
-        eq(QUIC, p.select(AUTO, 1, 3_600_121));
-        eq(false, p.probeDue(AUTO, HTTPS, 1, 3_600_121));
+        eq(HTTPS, p.select(AUTO, 1, first - 1));
+        eq(false, p.probeDue(AUTO, HTTPS, 1, first - 1));
+        eq(true, p.probeDue(AUTO, HTTPS, 1, first));
+        eq(HTTPS, p.select(AUTO, 1, first + 1));
+        eq(false, p.probeResult(1, first, false));
+        long second = p.retryAt();
+        eq(false, p.probeDue(AUTO, HTTPS, 1, second - 1));
+        eq(true, p.probeDue(AUTO, HTTPS, 1, second));
+        eq(true, p.probeResult(1, second, true));
+        eq(QUIC, p.select(AUTO, 1, second + 1));
+        eq(false, p.probeDue(AUTO, HTTPS, 1, second + 1));
     }
     private static void generationsAndModes() {
         TransportPolicy p = new TransportPolicy();
@@ -71,7 +74,7 @@ public final class TransportPolicyHarness {
         eq(QUIC, p.select(TransportPolicy.Mode.QUIC, 2, 105));
     }
     public static void main(String[] args) {
-        auto30Min(); generationsAndModes(); disabledAndOverflow();
+        autoAdaptive(); generationsAndModes(); disabledAndOverflow();
         retryQuicAfterHttpsFailure(); staleHttpsFailureAndManualMode();
         System.out.println("TransportPolicy OK");
     }

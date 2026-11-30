@@ -45,8 +45,10 @@ def test_restored_retry_budget_is_not_a_terminal_lock():
     assert '.putBoolean(PREF_TERMINAL_FAILURE, true)' in switch
     assert 'while (terminalFailure && desiredRunning) recoveryGate.wait();' in S
 
-def test_failback_not_continuous_or_exponential():
-    assert 'FAILBACK_INTERVAL_MS = 30 * 60_000L' in P
+def test_failback_is_bounded_and_not_continuous():
+    assert 'FAILBACK_MAX_MS = 300_000L' in P
+    assert 'ThreadLocalRandom.current().nextLong(low, high + 1)' in P
+    assert 'Automatic QUIC failback (adaptive interval)' in T
     assert 'PROBE_TIMEOUT_MS = 5_000' in Q
     assert 'exponential-backoff' not in T
     assert 'https-first' not in T
