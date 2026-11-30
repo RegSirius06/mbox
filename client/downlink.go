@@ -33,24 +33,24 @@ func (t *tunnel) downDeliveryLoop() {
 		case record := <-t.downDeliver:
 			counter, padded, err := t.crypto.openDown(t.sid, record)
 			if err != nil {
-				t.fail(fmt.Errorf("down authentication: %w", err))
+				t.fail(coreFailure{"DOWN_AUTH", fmt.Errorf("down authentication: %w", err)})
 				return
 			}
 			plain, err := unpadTransportPlaintext(padded)
 			if err != nil {
-				t.fail(fmt.Errorf("down padding: %w", err))
+				t.fail(coreFailure{"DOWN_AUTH", fmt.Errorf("down padding: %w", err)})
 				return
 			}
 			if counter < t.nextDown {
 				continue
 			}
 			if counter-t.nextDown > 256 {
-				t.fail(fmt.Errorf("down reorder window exceeded: got=%d want=%d", counter, t.nextDown))
+				t.fail(coreFailure{"DOWN_ORDER", fmt.Errorf("down reorder window exceeded: got=%d want=%d", counter, t.nextDown)})
 				return
 			}
 			if _, exists := t.downPending[counter]; !exists {
 				if t.downPendingBytes+len(plain) > maxDownPendingBytes {
-					t.fail(fmt.Errorf("down pending memory budget exceeded"))
+					t.fail(coreFailure{"DOWN_MEMORY", fmt.Errorf("down pending memory budget exceeded")})
 					return
 				}
 				t.downPending[counter] = plain
@@ -64,7 +64,7 @@ func (t *tunnel) downDeliveryLoop() {
 				delete(t.downPending, t.nextDown)
 				t.downPendingBytes -= len(p)
 				if err := t.handleFrames(p); err != nil {
-					t.fail(fmt.Errorf("down frame delivery: %w", err))
+					t.fail(coreFailure{"DOWN_FRAME", fmt.Errorf("down frame delivery: %w", err)})
 					return
 				}
 				t.downAck.Store(t.nextDown)
@@ -144,7 +144,9 @@ func (t *tunnel) downloader() {
 	activeDelay := randomDuration(camouflage.Timing.ActiveMinMS, camouflage.Timing.ActiveMaxMS)
 	var failureSince time.Time
 	for {
-		if t.activeStreams() == 0 && failureSince.IsZero() {
+		// A pending health probe needs DOWN even when there are no streams.
+		// Once the reply arrives (or the probe fails), resume passive idle.
+		if t.activeStreams() == 0 && failureSince.IsZero() && !(httpsPassive && t.healthPending()) {
 			if httpsPassive {
 				// No timer in full HTTPS idle. UP, final DOWN ACK, and
 				// explicit wake probes still trigger an event-driven GET.
@@ -218,11 +220,14 @@ func (t *tunnel) downloader() {
 				break
 			}
 			if reqErr == nil && (status == http.StatusGone || status == http.StatusNotFound) {
-				t.fail(fmt.Errorf("session lost: download HTTP %d", status))
+				t.fail(coreFailure{"DOWN_SESSION_LOST", fmt.Errorf("session lost: download HTTP %d", status)})
 				return
 			}
-			if reqErr == nil && status >= 400 && status < 500 {
-				t.fail(fmt.Errorf("download protocol HTTP %d", status))
+			// A relay timeout or throttling is transient. Retry the same signed
+			// request with the existing bounded backoff, as for HTTP 5xx.
+			if reqErr == nil && status >= 400 && status < 500 &&
+				status != http.StatusRequestTimeout && status != http.StatusTooManyRequests {
+				t.fail(coreFailure{"DOWN_PROTOCOL", fmt.Errorf("download protocol HTTP %d", status)})
 				return
 			}
 			if failureSince.IsZero() {
@@ -235,7 +240,7 @@ func (t *tunnel) downloader() {
 				failure = fmt.Errorf("HTTP %d", status)
 			}
 			if time.Since(failureSince) >= time.Duration(camouflage.Recovery.FailureTimeoutMS)*time.Millisecond {
-				t.fail(fmt.Errorf("download unavailable: %w", failure))
+				t.fail(coreFailure{"DOWN_UNAVAILABLE", fmt.Errorf("download unavailable: %w", failure)})
 				return
 			}
 			timer := time.NewTimer(retry)

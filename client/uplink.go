@@ -175,7 +175,7 @@ func (t *tunnel) uploader() {
 					break
 				}
 				if reqErr == nil && (status == http.StatusNotFound || status == http.StatusGone) {
-					t.fail(fmt.Errorf("session lost: upload HTTP %d", status))
+					t.fail(coreFailure{"UP_SESSION_LOST", fmt.Errorf("session lost: upload HTTP %d", status)})
 					return
 				}
 				if failureSince.IsZero() {
@@ -188,7 +188,7 @@ func (t *tunnel) uploader() {
 					failure = fmt.Errorf("HTTP %d", status)
 				}
 				if time.Since(failureSince) >= time.Duration(camouflage.Recovery.FailureTimeoutMS)*time.Millisecond {
-					t.fail(fmt.Errorf("upload unavailable: %w", failure))
+					t.fail(coreFailure{"UP_UNAVAILABLE", fmt.Errorf("upload unavailable: %w", failure)})
 					return
 				}
 				timer := time.NewTimer(retry)

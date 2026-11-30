@@ -14,17 +14,17 @@ func main() {
 	signal.Notify(probeSigCh, syscall.SIGUSR1)
 	defer signal.Stop(probeSigCh)
 	if err := loadRuntimeConfig(runtimeConfigPath("/etc/mbox/client.json")); err != nil {
-		log.Fatalf("CONFIG: %v", err)
+		logCoreFailure(coreFailure{"CONFIG", err})
 	}
 
 	t, err := newTunnel()
 	if err != nil {
-		log.Fatal(err)
+		logCoreFailure(coreFailure{"OPEN", err})
 	}
 
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
-		log.Fatal(err)
+		logCoreFailure(coreFailure{"LISTEN", err})
 	}
 
 	log.Printf("NET stage=PROCESS code=CORE_PID pid=%d", os.Getpid())
@@ -35,6 +35,7 @@ func main() {
 	)
 
 	shutdown := make(chan struct{})
+	defer close(shutdown)
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
@@ -52,33 +53,9 @@ func main() {
 		}
 	}()
 
-	go func() {
-		select {
-		case err := <-t.fatalErr:
-			log.Printf("FATAL: %v", err)
-			_ = ln.Close()
-		case sig := <-sigCh:
-			log.Printf("SHUTDOWN signal=%s", sig)
-			t.closeRemote()
-			close(shutdown)
-			_ = ln.Close()
-		}
-	}()
-
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			select {
-			case <-t.done:
-				return
-			case <-shutdown:
-				return
-			default:
-				log.Printf("ACCEPT: %v", err)
-				continue
-			}
-		}
-
-		go t.handleLocal(conn)
+	// Only an explicit shutdown is a successful process exit. The supervisor
+	// owns transport selection; the core must report a failed logical tunnel.
+	if err := serveCoreListener(ln, t.fatalErr, sigCh, t.closeRemote, t.handleLocal); err != nil {
+		logCoreFailure(err)
 	}
 }

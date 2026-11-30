@@ -29,6 +29,21 @@ func (t *tunnel) pokeHealth() {
 	}
 }
 
+// An authenticated ping may be awaiting a DOWN record even with no streams.
+func (t *tunnel) healthPending() bool {
+	t.healthMu.Lock()
+	defer t.healthMu.Unlock()
+	return t.healthReply != nil
+}
+
+// Passive HTTPS must leave its idle health wait on real application traffic,
+// not only on an Android screen-on signal. QUIC keeps its existing schedule.
+func (t *tunnel) wakeHealthForTraffic() {
+	if os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == "" && !t.healthPending() {
+		t.pokeHealth()
+	}
+}
+
 func (t *tunnel) acceptHealthPong(id uint32, payload []byte) {
 	if id != 0 || len(payload) != 16 {
 		return
@@ -91,7 +106,7 @@ func (t *tunnel) healthLoop() {
 			case <-t.done:
 				return
 			default:
-				t.fail(fmt.Errorf("MBox liveness: %w", err))
+				t.fail(coreFailure{"HEALTH", fmt.Errorf("MBox liveness: %w", err)})
 				return
 			}
 		}

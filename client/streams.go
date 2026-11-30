@@ -195,8 +195,12 @@ func (t *tunnel) handleLocal(conn net.Conn) {
 	}
 	id := t.nextID.Add(1)
 	st := &localStream{conn: conn, writeQ: flowctl.NewByteQueue(streamWriteQueueMaxBytes), creditWake: make(chan struct{}, 1), writerDone: make(chan struct{})}
+	wasIdle := len(t.streams) == 0 && len(t.udpFlows) == 0
 	t.streams[id] = st
 	t.streamsMu.Unlock()
+	if wasIdle {
+		t.wakeHealthForTraffic()
+	}
 	t.startLocalWriter(id, st)
 	if err := t.queue(id, frameOpen, nil); err != nil {
 		t.closeLocal(id, false)

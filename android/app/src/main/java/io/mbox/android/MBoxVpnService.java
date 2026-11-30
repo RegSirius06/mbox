@@ -372,6 +372,7 @@ public class MBoxVpnService extends VpnService {
                         updateState(State.RECOVERING, "");
                         updatePhase("QUIC reachable; verifying new encrypted session…");
                         Log.i(TAG, "TRANSPORT mode=AUTO code=FAILBACK_REQUESTED");
+                        MBoxEventLog.event(this, "FAILBACK_REQUESTED");
                         cleanupCoreTransport(); // Deliberately retain TUN + HEV.
                         reconnectDelay = RECONNECT_MIN_MS;
                         continue;
@@ -386,11 +387,12 @@ public class MBoxVpnService extends VpnService {
                         break;
                     }
 
-                    if (code == 0) {
-                        Log.i(TAG, "MBox core exited: 0");
-                    } else {
-                        Log.e(TAG, "MBox core exited unexpectedly: " + code);
-                    }
+                    boolean expectedNetworkRestart = underlyingChangeGeneration.get() != attemptNetworkGeneration;
+                    if (!expectedNetworkRestart) Log.e(TAG, "MBox core exited unexpectedly: " + code);
+                    // Journal before cleanup; a zero exit while desiredRunning is
+                    // not success. Network/profile restarts are not path failures.
+                    MBoxEventLog.event(this, expectedNetworkRestart ? "CORE_EXIT_NETWORK_CHANGE"
+                            : (code == 0 ? "CORE_EXIT_UNEXPECTED_ZERO" : "CORE_EXIT_ERROR"));
 
                     // Keep TUN+HEV installed while the outer transport is down.
                     cleanupCoreTransport();
@@ -398,11 +400,11 @@ public class MBoxVpnService extends VpnService {
                         break;
                     }
                     markLabUnavailable();
-                    MBoxEventLog.event(this, "CORE_EXIT_" + (code == 0 ? "NORMAL" : "ERROR"));
                     updateState(State.RECOVERING, "MBox core завершился: " + code);
                     updatePhase("Core exited; restarting transport…");
-                    immediateHttpsFallback = transportPolicy.failed(requestedMode, path,
-                            attemptNetworkGeneration, SystemClock.elapsedRealtime());
+                    if (!expectedNetworkRestart && underlyingChangeGeneration.get() == attemptNetworkGeneration)
+                        immediateHttpsFallback = transportPolicy.failed(requestedMode, path,
+                                attemptNetworkGeneration, SystemClock.elapsedRealtime());
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     break;
@@ -417,8 +419,9 @@ public class MBoxVpnService extends VpnService {
                     updateState(State.RECOVERING, MBoxLogSanitizer.sanitize(message));
                     updatePhase("Connection failed; replacing transport session…");
                     cleanupCoreTransport();
-                    immediateHttpsFallback = transportPolicy.failed(requestedMode, path,
-                            attemptNetworkGeneration, SystemClock.elapsedRealtime());
+                    if (underlyingChangeGeneration.get() == attemptNetworkGeneration)
+                        immediateHttpsFallback = transportPolicy.failed(requestedMode, path,
+                                attemptNetworkGeneration, SystemClock.elapsedRealtime());
                 }
 
                 if (!desiredRunning) {
@@ -911,6 +914,10 @@ public class MBoxVpnService extends VpnService {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
             String line;
             while ((line = reader.readLine()) != null) {
+                // A fatal marker can arrive after Process.waitFor() returned.
+                // Keep its fixed reason even if cleanup has already detached it.
+                String fatalEvent = CoreExitReason.eventLabel(line);
+                if (fatalEvent != null) MBoxEventLog.event(this, fatalEvent);
                 final String pidPrefix = "NET stage=PROCESS code=CORE_PID pid=";
                 if (line.contains(pidPrefix)) {
                     int reported = parseCorePid(line);
