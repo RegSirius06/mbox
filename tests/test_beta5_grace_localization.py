@@ -16,13 +16,14 @@ def test_default_15_min_and_bounded_lab_selector():
     assert 'final int[] values = {1, 5, 15, 30}' in U
 
 
-def test_warning_grace_does_not_override_five_cycle_budget():
+def test_warning_grace_does_not_stop_recovery_after_five_cycles():
     assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in S
     retry = S.split('if (immediateHttpsFallback) {', 1)[1].split('long actualDelay', 1)[0]
     assert retry.index('if (isScreenAsleep())') < retry.index('int failedCycles = recoveryBudget.recordFailedCycle();')
     assert 'if (labDeadlineExceeded()) {' not in retry
     assert 'if (recoveryBudget.exhausted()) {' in retry
-    assert 'terminalFailure = true;' in retry
+    assert 'terminalFailure = true;' not in retry
+    assert 'reconnectDelay = RECONNECT_MAX_MS;' in retry
 
 
 def test_no_static_30_second_warning_and_localized_notice():
@@ -32,7 +33,7 @@ def test_no_static_30_second_warning_and_localized_notice():
     assert 'No connection for ' in block
     assert 'Нет связи ' in block
     assert 'UiLanguage.text(this' in block
-    helper = S.split('private void recoveryNotification(', 1)[1].split('private void notifyTerminalRecoveryFailure()', 1)[0]
+    helper = S.split('private void recoveryNotification(', 1)[1].split('private void notifyDegradedRecovery()', 1)[0]
     assert '.setSmallIcon(R.drawable.ic_mbox_tile)' in helper
     assert 'recoveryNotification(UiLanguage.text' in block
 

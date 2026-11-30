@@ -141,8 +141,11 @@ public class MBoxVpnService extends VpnService {
                 .getBoolean(PREF_DESIRED_RUNNING, false);
         recoveryBudget.restore(getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
                 .getInt(PREF_FAILED_CYCLES, 0));
+        // A saturated quick-retry budget is not a terminal failure. Preserve
+        // explicit/legacy persisted locks until the user retries: beta.5 did
+        // not distinguish a failed profile switch from a five-cycle lock.
         terminalFailure = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
-                .getBoolean(PREF_TERMINAL_FAILURE, false) || recoveryBudget.exhausted();
+                .getBoolean(PREF_TERMINAL_FAILURE, false);
         connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         // Security invariant: restoration may be initiated by Android with a
         // null intent. Diagnose whether the service was actually recreated,
@@ -286,9 +289,9 @@ public class MBoxVpnService extends VpnService {
             while (desiredRunning) {
                 maybeNotifyLabRecoveryDelayed();
                 if (terminalFailure) {
-                    // Keep the TUN/HEV fail-closed. No network callback or wake event
-                    // can restart a terminal cycle; an explicit Connect/Retry can.
-                    updateState(State.FAILED, "Five recovery cycles failed; tap Retry");
+                    // Keep the TUN/HEV fail-closed for explicit/legacy locks.
+                    // Only a user action can reopen this gate.
+                    updateState(State.FAILED, "VPN recovery requires manual retry");
                     updatePhase("Auto recovery stopped; manual retry required");
                     synchronized (recoveryGate) {
                         while (terminalFailure && desiredRunning) recoveryGate.wait();
@@ -454,25 +457,24 @@ public class MBoxVpnService extends VpnService {
                     continue;
                 }
 
-                // Every completed failed cycle consumes the fixed five-cycle budget.
+                // Count complete failed cycles, not individual transport attempts.
                 // Network loss and sleeping devices are handled above without charging it.
+                boolean wasDegraded = recoveryBudget.exhausted();
                 int failedCycles = recoveryBudget.recordFailedCycle();
                 Log.i(TAG, "RECOVERY failed_cycles=" + failedCycles + "/" + RecoveryBudget.MAX_FAILURES);
                 if (!getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
-                        .putInt(PREF_FAILED_CYCLES, failedCycles)
-                        .putBoolean(PREF_TERMINAL_FAILURE, recoveryBudget.exhausted()).commit()) {
+                        .putInt(PREF_FAILED_CYCLES, failedCycles).commit()) {
                     Log.w(TAG, "Could not persist recovery budget");
                 }
                 if (recoveryBudget.exhausted()) {
-                    terminalFailure = true;
-                    updateState(State.FAILED, "Five recovery cycles failed; tap Retry");
-                    updatePhase("Auto recovery stopped; manual retry required");
-                    notifyTerminalRecoveryFailure();
-                    continue;
+                    // Five failures exhaust fast retries, not auto recovery.
+                    // Keep TUN/HEV installed and use the capped jittered backoff.
+                    reconnectDelay = RECONNECT_MAX_MS;
+                    if (!wasDegraded) notifyDegradedRecovery();
                 }
 
                 long actualDelay = jitteredReconnectDelay(reconnectDelay);
-                // The grace timer controls warnings only, never the five-cycle budget.
+                // The grace timer controls warnings only, never retry eligibility.
                 updatePhase("Retry after " + formatDelay(actualDelay) + "…");
                 Log.i(TAG, "RECONNECT base=" + reconnectDelay + "ms actual=" + actualDelay + "ms");
 
@@ -620,11 +622,11 @@ public class MBoxVpnService extends VpnService {
             Log.w(TAG, "Recovery notification unavailable");
         }
     }
-    private void notifyTerminalRecoveryFailure() {
-        MBoxEventLog.event(this, "RECOVERY_TERMINAL_5");
+    private void notifyDegradedRecovery() {
+        MBoxEventLog.event(this, "RECOVERY_DEGRADED");
         recoveryNotification("MBox VPN", UiLanguage.text(this,
-                "Five recovery attempts failed. Open MBox to retry.",
-                "Пять попыток подключения не удались. Откройте MBox для повтора."));
+                "Five recovery cycles failed. Automatic recovery continues.",
+                "Пять циклов восстановления не удались. Автовосстановление продолжается."));
     }
 
     private void maybeNotifyLabRecoveryDelayed() {

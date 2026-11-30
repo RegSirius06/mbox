@@ -40,8 +40,10 @@ def test_grace_warning_is_one_shot_not_a_terminal_error():
 
 def test_real_recovery_budget_and_fail_closed_remain():
     assert 'if (recoveryBudget.exhausted()) {' in SERVICE
-    assert 'terminalFailure = true;' in SERVICE
-    assert 'updateState(State.FAILED, "Five recovery cycles failed; tap Retry")' in SERVICE
+    retry = SERVICE.split('int failedCycles = recoveryBudget.recordFailedCycle();', 1)[1].split('long actualDelay', 1)[0]
+    assert 'terminalFailure = true;' not in retry
+    assert 'reconnectDelay = RECONNECT_MAX_MS;' in retry
+    assert 'cleanupAllTransport' not in retry
     assert 'ensureFailClosedVpnInterface()' in SERVICE
     assert 'PowerManager' in SERVICE
     assert 'WakeLock' not in SERVICE

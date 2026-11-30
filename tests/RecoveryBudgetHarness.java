@@ -13,11 +13,16 @@ public final class RecoveryBudgetHarness {
         check(b.failures() == 0, "offline wait must not consume attempts");
         for (int i = 1; i <= 5; i++) {
             check(b.recordFailedCycle() == i, "failed cycle " + i);
-            check(b.exhausted() == (i == 5), "terminal boundary");
+            check(b.exhausted() == (i == 5), "slow retry boundary");
         }
-        check(b.recordFailedCycle() == 5, "terminal budget saturates");
+        for (int i = 0; i < 100; i++) {
+            check(b.recordFailedCycle() == 5, "slow retry budget saturates");
+        }
         b.connectedFor(119_999);
         check(b.exhausted(), "short connections do not erase previous failures");
+        b.connectedFor(120_000);
+        check(b.failures() == 0 && !b.exhausted(), "stable recovery after more than five cycles");
+        b.restore(5);
         b.manualRetry();
         check(b.failures() == 0 && !b.exhausted(), "explicit retry resets budget");
         b.recordFailedCycle();
@@ -26,7 +31,7 @@ public final class RecoveryBudgetHarness {
         b.restore(-7);
         check(b.failures() == 0, "invalid negative persisted budget");
         b.restore(100);
-        check(b.exhausted() && b.failures() == 5, "restored terminal remains terminal");
+        check(b.exhausted() && b.failures() == 5, "restored budget resumes slow retries");
         System.out.println("RecoveryBudget OK");
     }
 }

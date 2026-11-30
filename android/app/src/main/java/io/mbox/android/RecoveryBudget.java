@@ -21,5 +21,6 @@ final class RecoveryBudget {
 
     synchronized void manualRetry() { failures = 0; }
     synchronized int failures() { return failures; }
+    // Only the quick-retry budget is exhausted. This never requires a manual retry.
     synchronized boolean exhausted() { return failures >= MAX_FAILURES; }
 }
