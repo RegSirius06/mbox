@@ -33,7 +33,7 @@ def test_five_failed_cycles_degrade_but_keep_retrying():
     assert 'if (isScreenAsleep()) {' in part
     assert S.count('recoveryBudget.manualRetry();') >= 1
     assert 'jitteredReconnectDelay(reconnectDelay)' in S
-    assert 'Thread.sleep(actualDelay)' in S
+    assert 'awaitRetryDelay(actualDelay, attemptNetworkGeneration, attemptSleepSignal)' in S
 
 
 def test_restored_retry_budget_is_not_a_terminal_lock():

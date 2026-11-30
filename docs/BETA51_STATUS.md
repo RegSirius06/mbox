@@ -15,11 +15,13 @@ without the maintainer's explicit decision.
   maintainer reported 9 targeted pytest tests passed.
 - 01b: `be23013` — keep recovering after five temporary failures;
   maintainer reported 430 pytest tests passed.
-- 01c: adaptive failback with jitter and cap; maintainer reported 430 pytest
-  tests passed. Commit SHA not yet provided at this checkpoint.
-- 02: proposed client-only lifecycle/diagnostic/passive HTTPS patch.
-  Standalone Go lifecycle race tests and Java reason parser were run by the
-  patch author. Full-checkout validation, APK build and field testing pending.
+- 01c: `1919212` — adaptive failback with jitter and cap; 430 pytest passed.
+- 02: `778e8f7` — client lifecycle, diagnostics and passive HTTPS. Maintainer
+  confirmed 432 pytest tests, Go client/server/common race tests, ARM64 core
+  and native QUIC builds, and Android assembleRelease. Field testing pending.
+- 03: proposed network callback, event-driven recovery and probe observation
+  fixes; host regression for missed handover passed. Full checkout and device
+  verification pending. No server or wire changes.
 
 ## Evidence and decisions
 
@@ -36,10 +38,13 @@ No wire format, authentication, queue/replay, server or relay changes in 02.
 
 ## Next
 
-1. Apply 02 to the local branch and run full pytest and Go tests (including race).
+1. Apply 03 to the local branch; run full pytest and build checks.
 2. Investigate remaining shutdown causes, FastCGI errors, Android lifecycle,
-   authenticated failback and actual HTTPS/QUIC behavior; change server only
-   when a concrete defect requires it. No production changes during coding.
+   authenticated failback and actual HTTPS/QUIC behavior. Both the old and new
+   FastCGI relays exhibited HTTP 500 in field logs; source inspection alone
+   does not establish the cause. Collect correlated client and relay/Origin
+   evidence on the next authorized field run. Change server only when a
+   concrete defect requires it. No production changes during coding.
 3. Prepare the minimal session/transport boundary for APTCP and finish
    milestone #28–43. Keep old protocol compatibility.
 4. Build and verify beta.5.1 against beta.5 origin/relay; if server changes are

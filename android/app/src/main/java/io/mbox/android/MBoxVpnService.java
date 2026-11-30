@@ -239,6 +239,8 @@ public class MBoxVpnService extends VpnService {
                 Log.w(TAG, "Could not persist manual retry state");
             }
             synchronized (recoveryGate) { recoveryGate.notifyAll(); }
+            sleepRecoverySignals.incrementAndGet();
+            synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
             setDesiredRunning(true);
         } else if (!desiredRunning) {
             // Android may recreate an Always-on VPN service with a null intent.
@@ -363,7 +365,11 @@ public class MBoxVpnService extends VpnService {
                                 plannedFailback = true;
                                 break;
                             }
-                            if (process.waitFor(3, TimeUnit.SECONDS)) break;
+                            // A 3s watch can miss a successful 5s probe at t=6s.
+                            // Poll faster only during the short-lived probe.
+                            if (failback.probeInFlight()) {
+                                if (process.waitFor(250, TimeUnit.MILLISECONDS)) break;
+                            } else if (process.waitFor(3, TimeUnit.SECONDS)) break;
                         }
                     }
                     if (!desiredRunning) break;
@@ -482,13 +488,16 @@ public class MBoxVpnService extends VpnService {
                 Log.i(TAG, "RECONNECT base=" + reconnectDelay + "ms actual=" + actualDelay + "ms");
 
                 try {
-                    Thread.sleep(actualDelay);
+                    awaitRetryDelay(actualDelay, attemptNetworkGeneration, attemptSleepSignal);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     break;
                 }
 
-                reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
+                if (underlyingChangeGeneration.get() != attemptNetworkGeneration || recoveryBudget.failures() == 0)
+                    reconnectDelay = RECONNECT_MIN_MS;
+                else
+                    reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
             }
         } catch (Throwable fatal) {
             if (desiredRunning) {
@@ -592,6 +601,21 @@ public class MBoxVpnService extends VpnService {
         return power != null && !power.isInteractive();
     }
 
+    // Wait on the same event gate as sleep recovery. No new timer or thread;
+    // a network change, manual retry, wake or stop can interrupt the backoff.
+    private void awaitRetryDelay(long delay, long generation, long signal) throws InterruptedException {
+        long start = SystemClock.uptimeMillis();
+        synchronized (sleepRecoveryGate) {
+            while (desiredRunning && !stopping.get() && !terminalFailure
+                    && generation == underlyingChangeGeneration.get()
+                    && signal == sleepRecoverySignals.get()) {
+                long left = delay - (SystemClock.uptimeMillis() - start);
+                if (left <= 0) break;
+                sleepRecoveryGate.wait(left);
+            }
+        }
+    }
+
     private void deferLabRetryDuringSleep(long networkGeneration, long attemptSleepSignal) throws InterruptedException {
         MBoxEventLog.event(this, "RECOVERY_DEFERRED_SLEEP");
         updateState(State.RECOVERING, "Устройство спит; VPN ожидает восстановления");
@@ -674,6 +698,7 @@ public class MBoxVpnService extends VpnService {
                 updatePhase("Switching authenticated profile…");
                 markLabUnavailable();
                 underlyingChangeGeneration.incrementAndGet();
+                synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
                 restartCoreForNetworkChange();
             } catch (Exception error) {
                 MBoxEventLog.event(this, "PROFILE_SWITCH_FAILED");

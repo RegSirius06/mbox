@@ -59,18 +59,14 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
     }
 
     synchronized Network currentNetwork() {
-        Network selected = selectPreferredNetwork();
-        current = selected;
-        if (selected != null) {
-            notifyAll();
-        }
-        return selected;
+        // A fresh read must never consume the pending handover. Only reconcile()
+        // publishes the callback baseline, even if a probe observes it first.
+        return closed ? null : selectPreferredNetwork();
     }
 
     synchronized Network awaitUsableNetwork() throws InterruptedException {
         while (!closed) {
             Network selected = selectPreferredNetwork();
-            current = selected;
             if (selected != null) {
                 return selected;
             }
@@ -84,7 +80,6 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
         long deadline = android.os.SystemClock.uptimeMillis() + Math.max(1L, timeoutMs);
         while (!closed) {
             Network selected = selectPreferredNetwork();
-            current = selected;
             if (selected != null) return selected;
             long left = deadline - android.os.SystemClock.uptimeMillis();
             if (left <= 0) return null;
