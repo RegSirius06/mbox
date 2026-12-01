@@ -71,3 +71,34 @@ func TestHealthProbeCancelledOnStop(t *testing.T) {
 		t.Fatal("probe not cancelled")
 	}
 }
+
+func TestHealthDeadlineIncludesFullUploadQueue(t *testing.T) {
+	tun := newQueueTestTunnel()
+	tun.upBytes = maxUpQueueBytes
+	result := make(chan error, 1)
+	go func() { result <- tun.healthProbe(20 * time.Millisecond) }()
+	select {
+	case err := <-result:
+		if err == nil {
+			t.Fatal("full queue accepted health probe")
+		}
+	case <-time.After(time.Second):
+		close(tun.done)
+		<-result
+		t.Fatal("health probe blocked past deadline while UP queue full")
+	}
+	if tun.healthPending() {
+		t.Fatal("health reply left pending")
+	}
+}
+
+func TestQueueRejectsStoppedTunnelWithSpace(t *testing.T) {
+	tun := newQueueTestTunnel()
+	close(tun.done)
+	if err := tun.queue(1, frameData, []byte("x")); err == nil {
+		t.Fatal("accepted data after stop")
+	}
+	if tun.upBytes != 0 {
+		t.Fatal("queued data after stop")
+	}
+}

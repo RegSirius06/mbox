@@ -53,6 +53,7 @@ type tunnel struct {
 	udpFlows  map[uint32]*localUDPFlow
 	nextID    atomic.Uint32
 	streamWG  sync.WaitGroup
+	stats     coreStats
 
 	upMu        sync.Mutex
 	upQueues    map[uint32][][]byte

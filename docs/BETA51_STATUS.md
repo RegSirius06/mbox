@@ -19,9 +19,21 @@ without the maintainer's explicit decision.
 - 02: `778e8f7` — client lifecycle, diagnostics and passive HTTPS. Maintainer
   confirmed 432 pytest tests, Go client/server/common race tests, ARM64 core
   and native QUIC builds, and Android assembleRelease. Field testing pending.
-- 03: proposed network callback, event-driven recovery and probe observation
-  fixes; host regression for missed handover passed. Full checkout and device
-  verification pending. No server or wire changes.
+- 03: `d4cacc8` — network callback, event-driven recovery and probe observation
+  fixes; maintainer confirmed 436 pytest tests. Full archive baseline reproduced:
+  436 pytest and client/server/relay/common race tests. Device verification pending.
+- 04 (working patch): bounded health queue wait, stopped-queue rejection,
+  UDP congestion isolation, fresh DATAGRAM epochs on uncertain attach and an
+  Origin stale-epoch installation guard; diagnostics and profile flags. The
+  only server implementation change is the DATAGRAM guard; relay unchanged.
+  Client and server wire formats are unchanged. Full checkout: 438 pytest
+  passed; client/server/relay/common race and vet passed; source layout and
+  release-doc gates passed. Go core Android ARM64 cross-build passed (Go 1.23.2
+  in the reviewer environment). Mixed binaries from the reconstructed original
+  beta.5 development base and 04 passed in both directions: local signed-origin
+  HTTP frontend, real Noise + heartbeat, two TCP echo streams with 256 KiB
+  round trip per direction. Not a real HTTPS/QUIC/REG.RU or Android field test.
+  Full Android build and device verification for 04 remain pending.
 
 ## Evidence and decisions
 
@@ -36,21 +48,36 @@ new traffic must wake passive health monitoring. Retry HTTP 408/429 using the
 existing bounded DOWN policy. Do not retry expired 404/410 sessions forever.
 No wire format, authentication, queue/replay, server or relay changes in 02.
 
+## Scope of the remaining acceptance
+
+- #28, #41: FastCGI/HTTPS field A/B and correlation with client HTTP failure
+  labels; no causal claim for REG.RU HTTP 500, no relay changes without evidence.
+- #29, #30, #32, #35, #36, #37: physical power/leak/Lockdown/installer/rollback,
+  network, sleep and notification tests remain. No success claim from mocks.
+- #31: update notification edge cases and real prerelease acceptance remain.
+- #33, #34, #42: revised client lifecycle, recovery and diagnostics; real
+  partial failures and failback still need verification. Parallel authenticated
+  race remains open: same-device OPEN supersedes a live beta.5 session.
+- #38: offline flags for ISO-style egress IDs (e.g. dk/kz); custom/unknown
+  IDs show a neutral symbol. This is a label convention, not IP geolocation.
+- #39, #40: controlled site/Yandex comparisons with the same egress remain.
+- #43: migration instructions drafted; final release references/publication
+  remain pending. Existing beta.5 tag and APK must not be changed.
+
 ## Next
 
-1. Apply 03 to the local branch; run full pytest and build checks.
-2. Investigate remaining shutdown causes, FastCGI errors, Android lifecycle,
-   authenticated failback and actual HTTPS/QUIC behavior. Both the old and new
-   FastCGI relays exhibited HTTP 500 in field logs; source inspection alone
-   does not establish the cause. Collect correlated client and relay/Origin
-   evidence on the next authorized field run. Change server only when a
-   concrete defect requires it. No production changes during coding.
-3. Prepare the minimal session/transport boundary for APTCP and finish
-   milestone #28–43. Keep old protocol compatibility.
-4. Build and verify beta.5.1 against beta.5 origin/relay; if server changes are
-   needed, also test beta.5 client against beta.5.1 server. Verify upgrade,
-   rollback, Doze, fail-closed, energy and real network behavior. Do not mark
-   unperformed field tests as passed.
+1. Apply/commit 04, run full CI-equivalent checks, build a candidate APK.
+   Do not use the release tag or overwrite the old signed artifact.
+2. Finish release identity/versionCode and release notes before a public beta.5.1.
+   Confirm existing signing identity and in-place update on a spare device.
+3. Test beta.5.1 client with beta.5 Origin, relay and QUIC gateway. Test beta.5
+   client with beta.5.1 Origin on authorized staging before deploying the
+   optional DATAGRAM fix. No automatic server update.
+4. Exercise #28–43; keep unperformed field acceptance open. Capture event log
+   and correlated Origin/relay logs if the observed failures recur.
+5. Use [the session/transport boundary](BETA51_APTCP_BOUNDARY.md) and
+   [migration instructions](BETA51_MIGRATION.md) for subsequent work. No APTCP
+   dependency or wire change in beta.5.1. No speculative refactor.
 
 Use this file and the actual Git history when continuing in a new chat.
 Update the checkpoint after each accepted block, not after every small edit.

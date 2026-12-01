@@ -57,5 +57,5 @@ def test_fail_closed_log_redaction():
     source = SERVICE.read_text()
     assert 'updateState(State.FAILED, MBoxLogSanitizer.sanitize(message))' in source
     assert '"Fail-closed VPN interface failed: " + MBoxLogSanitizer.sanitize(message)' in source
-    assert 'MBoxLogSanitizer.sanitize(safeMessage(fatal))' in source
+    assert 'MBoxLogSanitizer.sanitize(CoreDiagnostics.safeMessage(fatal))' in source
     assert 'lastError = MBoxLogSanitizer.sanitize(error);' in source

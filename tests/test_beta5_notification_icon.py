@@ -14,8 +14,10 @@ ICON = ROOT / 'android/app/src/main/res/drawable/ic_mbox_tile.xml'
 def test_vpn_notifications_use_mbox_monochrome_icon():
     text = SERVICE.read_text(encoding='utf-8')
     # Every current and future notification must use the monochrome MBox icon.
-    icons = re.findall(r'\.setSmallIcon\(\s*([^)]*)\)', text)
-    assert len(icons) >= 3  # foreground, status update, lab recovery warning
+    builder = SERVICE.with_name('VpnNotification.java').read_text(encoding='utf-8')
+    icons = re.findall(r'\.setSmallIcon\(\s*([^)]*)\)', text + builder)
+    assert len(icons) >= 2  # shared foreground/status builder and recovery warning
+    assert text.count('buildVpnNotification(text)') == 2
     assert all(icon.strip() == 'R.drawable.ic_mbox_tile' for icon in icons)
     assert '"mbox-recovery"' in text
     assert 'stat_sys_download_done' not in text

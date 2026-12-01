@@ -264,7 +264,8 @@ final class SubscriptionStore {
         for (int i = 0; i < labels.length; i++) {
             JSONObject p = ps.getJSONObject(i);
             String name = p.optString("name", "Вход " + (i + 1));
-            labels[i] = (id.equals(activeId(c)) && p.getString("id").equals(selectedEndpoint(c,id)) ? "● " : "") + name;
+            String flag = ProfileFlag.forExit(ProfileStore.parseLink(p.getString("link")).egressId);
+            labels[i] = (id.equals(activeId(c)) && p.getString("id").equals(selectedEndpoint(c,id)) ? "● " : "") + flag + " " + name;
         }
         return labels;
     }

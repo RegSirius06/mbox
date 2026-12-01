@@ -39,6 +39,9 @@ def test_github_link_visible_on_home_and_release_check_vpn_only():
 def test_foreground_service_stop_action_on_both_notifications():
     assert 'private PendingIntent notificationStopIntent()' in SERVICE
     assert 'new Intent(this, MBoxVpnService.class).setAction(ACTION_STOP)' in SERVICE
-    assert SERVICE.count('notificationStopIntent())') == 2
+    assert SERVICE.count('buildVpnNotification(text)') == 2
+    assert 'notificationOpenIntent(), notificationStopIntent()' in SERVICE
+    builder = (ROOT / 'android/app/src/main/java/io/mbox/android/VpnNotification.java').read_text()
+    assert 'UiLanguage.text(context, "Disconnect"), stop)' in builder
     assert 'if (ACTION_STOP.equals(action))' in SERVICE
     assert 'private PendingIntent notificationOpenIntent()' in SERVICE

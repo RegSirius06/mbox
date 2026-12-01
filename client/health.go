@@ -75,11 +75,11 @@ func (t *tunnel) healthProbe(timeout time.Duration) error {
 		}
 		t.healthMu.Unlock()
 	}()
-	if err := t.queue(0, framePing, nonce[:]); err != nil {
-		return err
-	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+	if err := t.queueUntil(0, framePing, nonce[:], timer.C); err != nil {
+		return err
+	}
 	select {
 	case <-ack:
 		return nil
@@ -113,6 +113,7 @@ func (t *tunnel) healthLoop() {
 		// A bounded authenticated check also gives Android positive evidence
 		// after wake-up. No public website probes or local-port shortcuts.
 		log.Print("NET stage=MBOX_HEALTH code=OK")
+		t.logStats()
 		probed = true
 		if os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == "" && t.activeStreams() == 0 {
 			continue

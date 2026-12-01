@@ -698,7 +698,7 @@ public class MainActivity extends Activity {
                 + "\n" + QuicFailback.diagnostics(this)
                 + "\nQUIC DATAGRAM: " + MBoxVpnService.getDatagramState()
                 + "\nEvent journal: " + MBoxEventLog.status()
-                + "\nPackets, bytes, streams: core counters not available yet"
+                + "\n" + MBoxVpnService.getCoreDiagnostics()
                 + "\n\nRead-only statistics since application process start.";
     }
 
@@ -883,7 +883,7 @@ public class MainActivity extends Activity {
                 java.util.List<DirectProfiles.Entry> localEntries = DirectProfiles.list(this);
                 String active = DirectProfiles.active(this);
                 for (DirectProfiles.Entry item : localEntries) {
-                    labels.add((item.id.equals(active) ? "● " : "") + item.name + " · local");
+                    labels.add((item.id.equals(active) ? "● " : "") + item.flag + " " + item.name + " · local");
                     selections.add(() -> selectDirectProfile(item.id));
                 }
                 if (!localOnly) for (String id : SubscriptionStore.ids(this)) {

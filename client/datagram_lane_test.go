@@ -13,10 +13,10 @@ import (
 	"../common/noise"
 )
 
-// A temporary local QUIC gateway outage must not permanently strand the
-// initial authenticated DATAGRAM lane. The third attempt succeeds without
-// restarting the Noise session. Once active, no new attach is attempted.
-func TestDatagramRetriesBeforeAcceptOnly(t *testing.T) {
+// An uncertain attach may already have consumed an epoch at the origin.
+// The third attempt must use a fresh epoch, without restarting Noise.
+// Once active, no new attach is attempted.
+func TestDatagramRetriesUseFreshEpochs(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "http.sock.dgram")
 	ln, err := net.Listen("unix", path)
@@ -52,7 +52,7 @@ func TestDatagramRetriesBeforeAcceptOnly(t *testing.T) {
 				c.Close()
 				continue
 			}
-			if got, ok := dgram.ParseAttachEpoch(up.DatagramSecret(), sid, request[32:]); !ok || got != 1 {
+			if got, ok := dgram.ParseAttachEpoch(up.DatagramSecret(), sid, request[32:]); !ok || got != uint32(n) {
 				c.Close()
 				return
 			}
@@ -60,7 +60,7 @@ func TestDatagramRetriesBeforeAcceptOnly(t *testing.T) {
 				c.Close()
 				continue
 			}
-			p := dgram.AcceptEpoch(down.DatagramSecret(), sid, 1)
+			p := dgram.AcceptEpoch(down.DatagramSecret(), sid, uint32(n))
 			_ = dgram.WriteFull(c, p[:])
 			close(ready)
 			<-tun.done

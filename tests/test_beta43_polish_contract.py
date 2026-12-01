@@ -11,10 +11,12 @@ WIZARD=ROOT/'tools/relay-setup.sh'
 
 
 def test_notification_updates_retain_activity_action():
-    part=SERVICE.split('private void updateNotification(String text) {',1)[1].split('private static void updateState(',1)[0]
-    assert '.setContentIntent(' in part
-    assert '.setOngoing(true)' in part
-    assert '.setOnlyAlertOnce(true)' in part
+    part=SERVICE.split('private void updateNotification(String text) {',1)[1].split('private void updateState(',1)[0]
+    builder=(ROOT/'android/app/src/main/java/io/mbox/android/VpnNotification.java').read_text()
+    assert 'buildVpnNotification(text)' in part
+    assert '.setContentIntent(open)' in builder
+    assert '.setOngoing(true)' in builder
+    assert '.setOnlyAlertOnce(true)' in builder
 
 
 def test_profiles_settings_diagnostics_keep_current_handlers():
@@ -26,7 +28,7 @@ def test_profiles_settings_diagnostics_keep_current_handlers():
     assert 'showSubscriptions()' in ACTIVITY
     assert 'showImportDialog()' in ACTIVITY
     assert 'getConnectionAttempts()' in ACTIVITY
-    assert 'Packets, bytes, streams: core counters not available yet' in ACTIVITY
+    assert 'MBoxVpnService.getCoreDiagnostics()' in ACTIVITY
 
 
 def test_new_diagnostics_are_read_only_and_bounded():

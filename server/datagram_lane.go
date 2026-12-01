@@ -88,7 +88,7 @@ func serveOriginDatagram(c net.Conn) {
 	}
 	lane := dgram.NewLane(c, tx, rx)
 	s.mu.Lock()
-	if s.closed {
+	if s.closed || s.datagramEpoch != epoch {
 		s.mu.Unlock()
 		lane.Close()
 		return

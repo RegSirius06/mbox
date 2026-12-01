@@ -8,7 +8,10 @@ import (
 	"syscall"
 )
 
+var coreBuild = "unknown" // injected by Android build-core.sh
+
 func main() {
+	log.Printf("NET stage=PROCESS code=CORE_BUILD %s", coreBuild)
 	// Register before the first handshake so an early wake signal cannot terminate startup.
 	probeSigCh := make(chan os.Signal, 1)
 	signal.Notify(probeSigCh, syscall.SIGUSR1)
@@ -56,6 +59,7 @@ func main() {
 	// Only an explicit shutdown is a successful process exit. The supervisor
 	// owns transport selection; the core must report a failed logical tunnel.
 	if err := serveCoreListener(ln, t.fatalErr, sigCh, t.closeRemote, t.handleLocal); err != nil {
+		t.logStats()
 		logCoreFailure(err)
 	}
 }

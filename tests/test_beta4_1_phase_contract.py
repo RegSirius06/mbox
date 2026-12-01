@@ -15,7 +15,8 @@ def test_runtime_phases_visible_in_ui_and_notification():
                   'QUIC unavailable; switching to HTTPS', 'Retry after'):
         assert stage in service
     assert 'updateNotification(safe)' in service
-    assert 'NET stage=MBOX_HEALTH code=OK' in service
+    assert 'CoreDiagnostics.healthVerified(line)' in service
+    assert 'NET stage=MBOX_HEALTH code=OK' in (ANDROID/'CoreDiagnostics.java').read_text()
 
 
 def test_background_probes_adaptive_and_no_public_endpoints():

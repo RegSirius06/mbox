@@ -31,13 +31,10 @@ func (t *tunnel) startDatagramLane() {
 		t.datagramMu.Unlock()
 		return
 	}
-	// A lost accept still consumes the epoch; never reuse AEAD key+nonce.
-	t.datagramEpoch++
-	epoch := t.datagramEpoch
 	t.datagramRunning = true
 	t.datagramMu.Unlock()
 	go func() {
-		attached := t.runDatagramLane(path+".dgram", epoch)
+		attached := t.runDatagramLane(path + ".dgram")
 		t.datagramMu.Lock()
 		t.datagramRunning = false
 		// An unsupported or unreachable gateway must not cause repeated
@@ -51,15 +48,23 @@ func (t *tunnel) startDatagramLane() {
 	}()
 }
 
-func (t *tunnel) runDatagramLane(path string, epoch uint32) bool {
-	// A bounded retry burst deals with local startup races. Epochs are unique
-	// across bursts; a genuinely accepted attach is never replayed.
+func (t *tunnel) runDatagramLane(path string) bool {
+	// Each attempt consumes a new epoch: a lost accept may already have
+	// advanced the origin's authenticated epoch. Repeating it cannot recover.
 	for attempt := 0; attempt < 3; attempt++ {
 		select {
 		case <-t.done:
 			return false
 		default:
 		}
+		t.datagramMu.Lock()
+		if t.datagramEpoch >= dgram.MaxEpoch {
+			t.datagramMu.Unlock()
+			break
+		}
+		t.datagramEpoch++
+		epoch := t.datagramEpoch
+		t.datagramMu.Unlock()
 		if t.tryDatagramLane(path, epoch) {
 			log.Print("DATAGRAM code=STREAMS_FALLBACK")
 			return true

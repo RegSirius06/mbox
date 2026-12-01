@@ -13,8 +13,8 @@ import java.util.List;
 /** Encrypted local catalog of direct provisioning links; no plaintext link persisted. */
 final class DirectProfiles {
     static final class Entry {
-        final String id, name;
-        Entry(String id, String name) { this.id = id; this.name = name; }
+        final String id, name, flag;
+        Entry(String id, String name, String flag) { this.id = id; this.name = name; this.flag = flag; }
     }
     private static final String FOLDER = "direct-profiles-v1";
     private static final int MAX_PROFILES = 32;
@@ -81,7 +81,7 @@ final class DirectProfiles {
                     }
                     id = canonical;
                 }
-                result.add(new Entry(id, candidate.name));
+                result.add(new Entry(id, candidate.name, ProfileFlag.forExit(candidate.egressId)));
             }
         }
         result.sort(Comparator.comparing(x -> x.name));

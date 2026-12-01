@@ -73,6 +73,8 @@ public class MBoxVpnService extends VpnService {
     private static volatile String datagramState = "off";
     static String getDatagramState() { return datagramState; }
     private static volatile String connectionPhase = "";
+    private static volatile CoreDiagnostics coreDiagnostics = new CoreDiagnostics();
+    static String getCoreDiagnostics() { return coreDiagnostics.describe(SystemClock.elapsedRealtime()); }
     // MBOX_BETA43_POLISH: process-local, read-only diagnostics; no per-packet polling.
     private static final java.util.concurrent.atomic.AtomicLong connectionAttempts =
             new java.util.concurrent.atomic.AtomicLong();
@@ -484,7 +486,7 @@ public class MBoxVpnService extends VpnService {
 
                 long actualDelay = jitteredReconnectDelay(reconnectDelay);
                 // The grace timer controls warnings only, never retry eligibility.
-                updatePhase("Retry after " + formatDelay(actualDelay) + "…");
+                updatePhase("Retry after " + CoreDiagnostics.formatDelay(actualDelay) + "…");
                 Log.i(TAG, "RECONNECT base=" + reconnectDelay + "ms actual=" + actualDelay + "ms");
 
                 try {
@@ -504,7 +506,7 @@ public class MBoxVpnService extends VpnService {
                 String message = fatal.getMessage() == null ? fatal.toString() : fatal.getMessage();
                 Log.e(TAG, "Fail-closed VPN interface failed: " + MBoxLogSanitizer.sanitize(message));
                 updateState(State.FAILED, MBoxLogSanitizer.sanitize(message));
-                updateNotification("VPN failed closed: " + MBoxLogSanitizer.sanitize(safeMessage(fatal)));
+                updateNotification("VPN failed closed: " + MBoxLogSanitizer.sanitize(CoreDiagnostics.safeMessage(fatal)));
             }
         } finally {
             cleanupCoreTransport();
@@ -726,32 +728,12 @@ public class MBoxVpnService extends VpnService {
         }
     }
 
-    private static String formatDelay(long millis) {
-        if (millis < 1_000) {
-            return millis + " ms";
-        }
-        if (millis % 1_000 == 0) {
-            return (millis / 1_000) + " s";
-        }
-        return String.format(java.util.Locale.ROOT, "%.1f s", millis / 1000.0);
+    private Notification buildVpnNotification(String text) {
+        return VpnNotification.build(this, CHANNEL_ID, text, notificationOpenIntent(), notificationStopIntent());
     }
 
     private void ensureForeground(String text) {
-        Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("MBox · VPN")
-                .setContentText(text)
-                .setContentIntent(notificationOpenIntent())
-                .setCategory(Notification.CATEGORY_SERVICE)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setOnlyAlertOnce(true)
-                .setOngoing(true)
-                .addAction(android.R.drawable.ic_media_pause,
-                        UiLanguage.text(this, "Disconnect"), notificationStopIntent())
-                .setSmallIcon(R.drawable.ic_mbox_tile);
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
-        }
-        Notification notification = builder.build();
+        Notification notification = buildVpnNotification(text);
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
         } else {
@@ -784,21 +766,7 @@ public class MBoxVpnService extends VpnService {
     }
 
     private void updateNotification(String text) {
-        Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("MBox · VPN")
-                .setContentText(text)
-                .setContentIntent(notificationOpenIntent())
-                .setCategory(Notification.CATEGORY_SERVICE)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setOnlyAlertOnce(true)
-                .setOngoing(true)
-                .addAction(android.R.drawable.ic_media_pause,
-                        UiLanguage.text(this, "Disconnect"), notificationStopIntent())
-                .setSmallIcon(R.drawable.ic_mbox_tile);
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
-        }
-        Notification notification = builder.build();
+        Notification notification = buildVpnNotification(text);
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                 .notify(NOTIFICATION_ID, notification);
     }
@@ -895,7 +863,9 @@ public class MBoxVpnService extends VpnService {
                 throw new Exception("MBox core startup exceeded 5-second attempt");
             Process process = processBuilder.start();
             mbox = process;
-            new Thread(() -> readCoreLog(process, coreReady, remoteVerified), "MBox-log").start();
+            CoreDiagnostics diagnostics = new CoreDiagnostics();
+            coreDiagnostics = diagnostics;
+            new Thread(() -> readCoreLog(process, coreReady, remoteVerified, diagnostics), "MBox-log").start();
             waitForCore(process, coreReady, attemptDeadline);
             updateState(State.VERIFYING, "");
             updatePhase("Checking authenticated remote " + path + " response…");
@@ -914,40 +884,22 @@ public class MBoxVpnService extends VpnService {
         return MBoxDnsDiagnostics.resolveEndpointAddresses(network, host);
     }
 
-    private static String safeMessage(Throwable error) {
-        String value = error.getMessage();
-        if (value == null || value.isEmpty()) {
-            value = error.getClass().getSimpleName();
-        }
-        return value.length() > 180 ? value.substring(0, 180) : value;
-    }
-
-    // Go log.Printf prefixes timestamps: the PID marker is not at column zero.
-    static int parseCorePid(String line) {
-        final String marker = "NET stage=PROCESS code=CORE_PID pid=";
-        int at = line.indexOf(marker);
-        if (at < 0) return 0;
-        try {
-            int parsed = Integer.parseInt(line.substring(at + marker.length()).trim());
-            return parsed > 0 ? parsed : 0;
-        } catch (NumberFormatException invalid) {
-            return 0;
-        }
-    }
-
-    private void readCoreLog(Process process, CountDownLatch ready, CountDownLatch verified) {
+    private void readCoreLog(Process process, CountDownLatch ready, CountDownLatch verified, CoreDiagnostics diagnostics) {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 // A fatal marker can arrive after Process.waitFor() returned.
                 // Keep its fixed reason even if cleanup has already detached it.
                 String fatalEvent = CoreExitReason.eventLabel(line);
-                if (fatalEvent != null) MBoxEventLog.event(this, fatalEvent);
-                final String pidPrefix = "NET stage=PROCESS code=CORE_PID pid=";
-                if (line.contains(pidPrefix)) {
-                    int reported = parseCorePid(line);
-                    if (reported > 0 && process == mbox) corePid = reported;
-                    else Log.w(TAG, "Invalid core PID announcement");
+                if (fatalEvent != null) { CoreDiagnostics.lastFatal = fatalEvent; MBoxEventLog.event(this, fatalEvent); }
+                String buildEvent = diagnostics.acceptBuild(line);
+                if (buildEvent != null) { MBoxEventLog.event(this, buildEvent); continue; }
+                if (diagnostics.acceptStats(line, SystemClock.elapsedRealtime())) continue;
+                String httpEvent = CoreDiagnostics.httpFailure(line);
+                if (httpEvent != null) { MBoxEventLog.event(this, httpEvent); continue; }
+                int reported = CoreDiagnostics.parseCorePid(line);
+                if (reported > 0) {
+                    if (process == mbox) corePid = reported;
                     continue;
                 }
                 if (process == mbox && desiredRunning) {
@@ -955,12 +907,13 @@ public class MBoxVpnService extends VpnService {
                         datagramState = "active";
                         MBoxEventLog.event(this, "DATAGRAM_ACTIVE");
                     } else if (line.endsWith("DATAGRAM code=STREAMS_FALLBACK")) {
-                        datagramState = "streams fallback";
-                        MBoxEventLog.event(this, "DATAGRAM_FALLBACK");
+                        boolean strict = TransportSettings.udpMode(this) == TransportSettings.UdpMode.DATAGRAMS;
+                        datagramState = strict ? "unavailable (DATAGRAM-only)" : "streams fallback";
+                        MBoxEventLog.event(this, strict ? "DATAGRAM_UNAVAILABLE_STRICT" : "DATAGRAM_FALLBACK");
                     }
                 }
                 // Keep each authenticated liveness event out of verbose logcat.
-                if (line.contains("NET stage=MBOX_HEALTH code=OK")) {
+                if (CoreDiagnostics.healthVerified(line)) {
                     // The supervisor owns the final verified/connected phase. Later
                     // in-core session renewals must not regress it to startup labels.
                     verified.countDown();
