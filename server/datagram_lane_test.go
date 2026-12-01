@@ -194,3 +194,73 @@ func TestOriginDatagramReattachWithRekey(t *testing.T) {
 		t.Fatalf("epoch=%d", s.datagramEpoch)
 	}
 }
+
+// A delayed proof for epoch 1 must not replace the lane for epoch 2.
+func TestOriginDatagramDelayedProofCannotReplaceNewerLane(t *testing.T) {
+	s, _ := serverUDPFixtures(t)
+	sid := "cb123456789abcde0123456789abcdef"
+	up, err := noise.NewCipherState(bytes.Repeat([]byte{0x73}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.crypto.up = up
+	sessionsMu.Lock()
+	sessions[sid] = s
+	sessionsMu.Unlock()
+	defer func() { sessionsMu.Lock(); delete(sessions, sid); sessionsMu.Unlock() }()
+	start := func(epoch uint32) (net.Conn, <-chan struct{}) {
+		a, b := net.Pipe()
+		t.Cleanup(func() { a.Close(); b.Close() })
+		_ = a.SetDeadline(time.Now().Add(3 * time.Second))
+		done := make(chan struct{})
+		go func() { serveOriginDatagram(b); close(done) }()
+		if err := dgram.WriteFull(a, dgram.AttachEpoch(up.DatagramSecret(), sid, epoch)); err != nil {
+			t.Fatal(err)
+		}
+		return a, done
+	}
+	a, done1 := start(1)
+	deadline := time.Now().Add(time.Second)
+	for {
+		s.mu.Lock()
+		epoch := s.datagramEpoch
+		s.mu.Unlock()
+		if epoch == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("first epoch not reserved")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	b, done2 := start(2)
+	var proof [dgram.ProofSize]byte
+	if _, err := io.ReadFull(b, proof[:]); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(time.Second)
+	for s.datagramLane.Load() == nil && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	current := s.datagramLane.Load()
+	if current == nil {
+		t.Fatal("newer lane not installed")
+	}
+	if _, err := io.ReadFull(a, proof[:]); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done1:
+	case <-time.After(time.Second):
+		t.Fatal("stale lane survived")
+	}
+	if s.datagramLane.Load() != current {
+		t.Fatal("stale epoch replaced current lane")
+	}
+	b.Close()
+	select {
+	case <-done2:
+	case <-time.After(time.Second):
+		t.Fatal("new lane leaked")
+	}
+}

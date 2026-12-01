@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
     private enum Page { HOME, SETTINGS, PROFILES, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
     private Page currentPage = Page.HOME;
     private TextView diagnosticsView;
+    private final UpdatePanel.DialogController updates = new UpdatePanel.DialogController(this);
     private long lastDiagnosticsRedraw;
     private long firstEasterTapAt;
 
@@ -77,9 +78,10 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         buildUi();
         maybeRequestNotificationPermission();
+        ReleaseUpdates.dismiss(this);
         if (getIntent() != null && MBoxTileService.ACTION_CONNECT_FROM_TILE.equals(getIntent().getAction())) {
             requestVpn();
-        } else if (!handleReleaseIntent(getIntent())) {
+        } else {
             handleIntent(getIntent());
         }
     }
@@ -88,12 +90,6 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent != null && (ReleaseUpdates.ACTION_STAY.equals(intent.getAction())
-                || ReleaseUpdates.ACTION_GITHUB.equals(intent.getAction()))) {
-            buildUi();
-            handleReleaseIntent(intent);
-            return;
-        }
         if (intent != null && MBoxTileService.ACTION_CONNECT_FROM_TILE.equals(intent.getAction())) {
             buildUi();
             if (MBoxVpnService.getState() == MBoxVpnService.State.STOPPED) requestVpn();
@@ -105,6 +101,12 @@ public class MainActivity extends Activity {
         }
         handleIntent(intent);
     }
+
+    @Override
+    protected void onStart() { super.onStart(); updates.start(); }
+
+    @Override
+    protected void onStop() { updates.stop(); super.onStop(); }
 
     @Override
     protected void onResume() {
@@ -478,16 +480,6 @@ public class MainActivity extends Activity {
         navigateBack();
     }
 
-    private boolean handleReleaseIntent(Intent intent) {
-        if (intent == null) return false;
-        String action = intent.getAction();
-        if (!ReleaseUpdates.ACTION_STAY.equals(action)
-                && !ReleaseUpdates.ACTION_GITHUB.equals(action)) return false;
-        ReleaseUpdates.dismiss(this);
-        if (ReleaseUpdates.ACTION_GITHUB.equals(action)) openGithubReleases();
-        return true;
-    }
-
     private void openGithubReleases() { openExternalPage(ReleaseUpdates.releasesUrl()); }
 
     private TextView communityLink(String label, String description) {
@@ -698,13 +690,14 @@ public class MainActivity extends Activity {
                 + "\n" + QuicFailback.diagnostics(this)
                 + "\nQUIC DATAGRAM: " + MBoxVpnService.getDatagramState()
                 + "\nEvent journal: " + MBoxEventLog.status()
-                + "\nPackets, bytes, streams: core counters not available yet"
+                + "\n" + MBoxVpnService.getCoreDiagnostics()
                 + "\n\nRead-only statistics since application process start.";
     }
 
     private void showDiagnostics() {
         LinearLayout content = openPage("Diagnostics", "Connection status and advanced settings.",
                 Page.DIAGNOSTICS);
+        UpdatePanel.addBetaToggle(this, content);
         diagnosticsView = new TextView(this);
         diagnosticsView.setTextSize(14);
         diagnosticsView.setTextColor(getColor(R.color.mbox_text));
@@ -883,7 +876,7 @@ public class MainActivity extends Activity {
                 java.util.List<DirectProfiles.Entry> localEntries = DirectProfiles.list(this);
                 String active = DirectProfiles.active(this);
                 for (DirectProfiles.Entry item : localEntries) {
-                    labels.add((item.id.equals(active) ? "● " : "") + item.name + " · local");
+                    labels.add((item.id.equals(active) ? "● " : "") + ProfileFlag.label(item.name) + " · local");
                     selections.add(() -> selectDirectProfile(item.id));
                 }
                 if (!localOnly) for (String id : SubscriptionStore.ids(this)) {
@@ -898,7 +891,7 @@ public class MainActivity extends Activity {
                 selections.add(this::showImportDialog);
                 handler.post(() -> new AlertDialog.Builder(this, R.style.MBoxDialog)
                         .setTitle(ui(localOnly ? "Local profiles" : "Choose profile"))
-                        .setItems(labels.toArray(new String[0]), (d, which) -> selections.get(which).run())
+                        .setItems(ProfilePickerLabels.color(this, labels.toArray(new String[0])), (d, which) -> selections.get(which).run())
                         .setNegativeButton(ui("Cancel"), null).show());
             } catch (Exception error) {
                 handler.post(() -> showImportError(new Exception("Cannot read saved profiles")));
@@ -957,7 +950,7 @@ public class MainActivity extends Activity {
                 String[] items = SubscriptionStore.labels(this, id);
                 handler.post(() -> new AlertDialog.Builder(this, R.style.MBoxDialog)
                         .setTitle(ui("Choose profile"))
-                        .setItems(items, (d, index) -> selectSubscriptionProfile(id, index))
+                        .setItems(ProfilePickerLabels.color(this, items), (d, index) -> selectSubscriptionProfile(id, index))
                         .setNegativeButton(ui("Cancel"), null).show());
             } catch (Exception ex) {
                 handler.post(() -> showImportError(new Exception("Could not load subscription endpoints")));
@@ -1222,6 +1215,7 @@ public class MainActivity extends Activity {
     private void refreshUi() {
         // Only when the verified VPN is connected; ReleaseUpdates binds to VPN.
         ReleaseUpdates.maybeCheck(this);
+        if (currentPage == Page.HOME) updates.refresh();
         if (currentPage == Page.DIAGNOSTICS && diagnosticsView != null) {
             long now = android.os.SystemClock.elapsedRealtime();
             if (now - lastDiagnosticsRedraw >= 2000) {

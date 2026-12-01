@@ -18,20 +18,37 @@ def test_one_shared_five_second_activation_deadline():
     gateway = (JAVA / 'QuicLabTransport.java').read_text()
     assert 'elapsedRealtime() < deadline' in gateway
 
-def test_five_failed_cycles_are_terminal_without_grace_bypass():
+def test_fifteen_failed_cycles_degrade_but_keep_retrying():
     part=S.split('if (immediateHttpsFallback) {',1)[1].split('long actualDelay',1)[0]
     assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in part
     assert 'if (labDeadlineExceeded()) {' not in part
-    assert 'if (recoveryBudget.exhausted()) {' in part
-    assert 'terminalFailure = true;' in part
-    assert 'notifyTerminalRecoveryFailure();' in part
-    assert 'RECOVERY_TERMINAL_5' in S
-    assert 'PREF_TERMINAL_FAILURE' in part
+    degraded = part.split('if (recoveryBudget.exhausted()) {', 1)[1]
+    assert 'reconnectDelay = RECONNECT_MAX_MS;' in degraded
+    assert 'if (!wasDegraded) notifyDegradedRecovery();' in degraded
+    assert 'continue;' not in degraded and 'break;' not in degraded and 'return;' not in degraded
+    assert 'terminalFailure = true;' not in part
+    assert 'PREF_TERMINAL_FAILURE' not in part
+    assert 'RECOVERY_TERMINAL_5' not in S
+    assert 'RECOVERY_DEGRADED' in S
     assert 'if (isScreenAsleep()) {' in part
     assert S.count('recoveryBudget.manualRetry();') >= 1
+    assert 'jitteredReconnectDelay(reconnectDelay)' in S
+    assert 'awaitRetryDelay(actualDelay, attemptNetworkGeneration, attemptSleepSignal)' in S
 
-def test_failback_not_continuous_or_exponential():
-    assert 'FAILBACK_INTERVAL_MS = 30 * 60_000L' in P
+
+def test_restored_retry_budget_is_not_a_terminal_lock():
+    restore = S.split('recoveryBudget.restore(', 1)[1].split('connectivityManager =', 1)[0]
+    assert 'PREF_TERMINAL_FAILURE' in restore
+    assert 'recoveryBudget.exhausted()' not in restore
+    switch = S.split('private void requestSwitch(', 1)[1].split('private static long jitteredReconnectDelay', 1)[0]
+    assert 'terminalFailure = true;' in switch
+    assert '.putBoolean(PREF_TERMINAL_FAILURE, true)' in switch
+    assert 'while (terminalFailure && desiredRunning) recoveryGate.wait();' in S
+
+def test_failback_is_bounded_and_not_continuous():
+    assert 'FAILBACK_MAX_MS = 300_000L' in P
+    assert 'ThreadLocalRandom.current().nextLong(low, high + 1)' in P
+    assert 'Automatic QUIC failback (adaptive interval)' in T
     assert 'PROBE_TIMEOUT_MS = 5_000' in Q
     assert 'exponential-backoff' not in T
     assert 'https-first' not in T

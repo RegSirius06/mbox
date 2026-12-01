@@ -27,12 +27,15 @@ def test_debug_only_via_hidden_easter_egg():
 def test_notification_intent_and_channel_diagnostics():
     assert 'ACTION_OPEN_STATUS' in VPN
     assert '.setAction(ACTION_OPEN_STATUS)' in VPN
-    assert 'setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)' in VPN
-    for name in ('ensureForeground', 'updateNotification'):
+    builder = (ROOT / 'android/app/src/main/java/io/mbox/android/VpnNotification.java').read_text()
+    assert 'setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)' in builder
+    assert 'VpnNotification.build(this, CHANNEL_ID, text, notificationOpenIntent(), notificationStopIntent())' in VPN
+    for name in ('ensureForeground', 'publishNotification'):
         src = VPN.split('private void ' + name + '(String text) {', 1)[1].split('\n    private ', 1)[0]
-        assert '.setContentIntent(notificationOpenIntent())' in src
-        assert '.setOngoing(true)' in src
-        assert '.setOnlyAlertOnce(true)' in src
+        assert 'buildVpnNotification(text)' in src
+    assert '.setContentIntent(open)' in builder
+    assert '.setOngoing(true)' in builder
+    assert '.setOnlyAlertOnce(true)' in builder
     assert 'getNotificationChannelId()' in ACT
     assert 'channel.getImportance()' in ACT
     assert 'manager.getActiveNotifications()' in ACT

@@ -10,7 +10,7 @@ def test_existing_noise_ping_echo_without_wire_revision():
     assert 'case framePing:' in (ROOT/'server/streams.go').read_text()
     assert 'return appendFrame(s, streamID, framePing, payload)' in (ROOT/'server/streams.go').read_text()
     client = (GO/'health.go').read_text()
-    assert 't.queue(0, framePing, nonce[:])' in client
+    assert 't.queueUntil(0, framePing, nonce[:], timer.C)' in client
     assert 'subtle.ConstantTimeCompare' in client
     assert 'remote authenticated ping timed out' in client
     assert 'case framePing:' in (GO/'streams.go').read_text()
@@ -35,5 +35,5 @@ def test_android_only_connected_after_remote_proof():
 def test_version_and_app_id():
     build = (ROOT/'android/app/build.gradle').read_text()
     assert "applicationId 'io.mbox.android'" in build
-    assert "versionCode 12" in build
-    assert "versionName '1.0.0-beta.5'" in build
+    assert "versionCode 13" in build
+    assert "versionName '1.0.0-beta.5.1'" in build

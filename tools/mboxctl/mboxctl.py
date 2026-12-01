@@ -1206,7 +1206,7 @@ def resolve_quic_profile_options(cp, quic_url, quic_ca_file, quic_server_name):
 
 def checked_explicit_egress(egress_id):
     if not isinstance(egress_id, str) or re.fullmatch(r'[a-z][a-z0-9_-]{0,15}', egress_id) is None:
-        die('explicit --egress-id is required for beta.5 profiles')
+        die('explicit --egress-id is required for beta.5.x profiles')
     file = ETC / 'egress.json'
     if file.is_symlink() or not file.is_file() or file.stat().st_size > 8192:
         die('egress.json unavailable')
@@ -2636,7 +2636,7 @@ def make_parser():
     q=bs.add_parser("verify"); q.add_argument("path"); q.set_defaults(func=backup_verify)
     q=bs.add_parser("list"); q.add_argument("--directory",default="/root"); q.set_defaults(func=backup_list)
     q=bs.add_parser("prune"); q.add_argument("--directory",default="/root"); q.add_argument("--keep",type=int,default=3); q.add_argument("--dry-run",action="store_true"); q.set_defaults(func=backup_prune)
-    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-beta.5"))
+    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-beta.5.1"))
     return p
 
 

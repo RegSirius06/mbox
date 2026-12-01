@@ -9,6 +9,12 @@ import (
 )
 
 func (t *tunnel) queue(streamID uint32, typ byte, payload []byte) error {
+	return t.queueUntil(streamID, typ, payload, nil)
+}
+
+// A nil deadline preserves ordinary stream backpressure. Health probes have
+// a total deadline, including time spent waiting for space in the UP queue.
+func (t *tunnel) queueUntil(streamID uint32, typ byte, payload []byte, deadline <-chan time.Time) error {
 	if len(payload) > maxFramePayload {
 		return fmt.Errorf("frame payload too large: %d", len(payload))
 	}
@@ -18,6 +24,15 @@ func (t *tunnel) queue(streamID uint32, typ byte, payload []byte) error {
 	}
 	for {
 		t.upMu.Lock()
+		select {
+		case <-t.done:
+			t.upMu.Unlock()
+			return fmt.Errorf("tunnel stopped")
+		case <-deadline:
+			t.upMu.Unlock()
+			return fmt.Errorf("upload queue deadline exceeded")
+		default:
+		}
 		per := t.upPerStream[streamID]
 		if t.upBytes+len(f) <= maxUpQueueBytes && per+len(f) <= maxUpPerStreamQueueBytes {
 			if len(t.upQueues[streamID]) == 0 {
@@ -26,6 +41,9 @@ func (t *tunnel) queue(streamID uint32, typ byte, payload []byte) error {
 			t.upQueues[streamID] = append(t.upQueues[streamID], f)
 			t.upBytes += len(f)
 			t.upPerStream[streamID] = per + len(f)
+			if typ == frameData {
+				t.stats.upTCP.Add(uint64(len(payload)))
+			}
 			t.upMu.Unlock()
 			select {
 			case t.wake <- struct{}{}:
@@ -41,6 +59,8 @@ func (t *tunnel) queue(streamID uint32, typ byte, payload []byte) error {
 		select {
 		case <-t.done:
 			return fmt.Errorf("tunnel stopped")
+		case <-deadline:
+			return fmt.Errorf("upload queue deadline exceeded")
 		case <-t.upSpace:
 		}
 	}
@@ -174,8 +194,11 @@ func (t *tunnel) uploader() {
 					}
 					break
 				}
+				if failureSince.IsZero() {
+					logHTTPFailure("UP", status, reqErr)
+				}
 				if reqErr == nil && (status == http.StatusNotFound || status == http.StatusGone) {
-					t.fail(fmt.Errorf("session lost: upload HTTP %d", status))
+					t.fail(coreFailure{"UP_SESSION_LOST", fmt.Errorf("session lost: upload HTTP %d", status)})
 					return
 				}
 				if failureSince.IsZero() {
@@ -188,7 +211,7 @@ func (t *tunnel) uploader() {
 					failure = fmt.Errorf("HTTP %d", status)
 				}
 				if time.Since(failureSince) >= time.Duration(camouflage.Recovery.FailureTimeoutMS)*time.Millisecond {
-					t.fail(fmt.Errorf("upload unavailable: %w", failure))
+					t.fail(coreFailure{"UP_UNAVAILABLE", fmt.Errorf("upload unavailable: %w", failure)})
 					return
 				}
 				timer := time.NewTimer(retry)

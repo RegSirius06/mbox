@@ -1,14 +1,13 @@
 # MBox platform support and roadmap
 
-<!-- MBOX-BETA4-RELEASE-STATUS -->
-> **Beta 4 source candidate:** application UDP now runs through authenticated MBox frames over HTTPS/TCP or direct native QUIC/HTTP3 streams. Android QUIC endpoint and its public TLS trust are **per imported profile**, never APK-wide assets. Auto performs reconnect failover, not multipath. Signed release APK/device tests and physical leak verification remain outstanding. Read [current beta 4 status](BETA4_RELEASE_STATUS.md).
+> **1.0.0-beta.5.1:** signed Android ARM64 app includes QUIC and HTTPS. See [current status](STATUS.md).
 
 
 [Русский](ru/PLATFORM_ROADMAP.md)
 
 ## Today
 
-- **Android (arm64):** the integrated `VpnService`/TUN application is implemented and field-tested in the beta 4 development branch. Native QUIC is still packaged only in its debug variant until release-build integration is completed.
+- **Android (arm64):** supported public beta, Android 10+, integrated VpnService/TUN, QUIC/HTTPS and DATAGRAM.
 - **Linux:** MBox origin/relay and Go components exist, but there is **no officially packaged desktop full-device VPN client**.
 - **Windows / macOS / iOS:** no supported end-user full-device MBox VPN package at this time.
 
@@ -24,3 +23,10 @@ Native QUIC over UDP extends MBox beyond access-restricted mobile networks. It i
 6. Restore Auto failover and comprehensive leak protections separately on each platform. Android `VpnService.protect()` and Cronet integration do **not** port unchanged.
 
 This is a roadmap, not a commitment or release schedule. Cross-platform contributions are welcome if they reuse the core and include platform-specific networking tests.
+
+## Release direction
+
+- beta.5.2: isolated MBD3/APTCP experiment, MBD2 remains the production default.
+- beta.6: intended MBD3-only after compatibility, continuity and migration gates.
+- Stable 1.0.0: reliability and security acceptance before claiming stability.
+- After 1.0.0: per-app split tunneling ([#44](https://github.com/RegSirius06/mbox/issues/44)), DIRECT IP/domain rules via subscriptions ([#45](https://github.com/RegSirius06/mbox/issues/45)), UI polish ([#46](https://github.com/RegSirius06/mbox/issues/46)). No target milestone yet.

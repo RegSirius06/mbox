@@ -1,5 +1,5 @@
 <!-- MBOX_BETA43_DOCS10 -->
-> **beta.4.3 context:** Beta.4.3: begin with [first server setup](../../docs/SERVER_QUICKSTART.md) or [the installer wizard](../../docs/BETA4_3_INSTALL_WIZARD.md). REG.RU shared hosting is separate from origin. No production relay is changed by documentation updates.
+> **1.0.0-beta.5.1 context:** see [server guide](../../docs/SERVER_QUICKSTART.md). REG.RU remains separate from Origin; its relay implementation is unchanged and resource/HTTP 500 acceptance remains open. Do not redeploy the remote relay solely because the client was updated.
 
 # REG.RU shared-hosting deployment
 

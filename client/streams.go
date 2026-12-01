@@ -121,9 +121,12 @@ func (t *tunnel) handleFrames(data []byte) error {
 				return err
 			}
 			if !uf.writeQ.TryPush(wire) {
-				t.closeUDPFlow(id, true)
-				return fmt.Errorf("UDP client write queue overflow")
+				// UDP is best effort. Drop on local congestion without blocking
+				// reliable DOWN delivery or terminating unrelated TCP streams.
+				continue
 			}
+			t.stats.downUDP.Add(1)
+			t.stats.downUDPBytes.Add(uint64(len(d.Data)))
 		case frameData:
 			if st == nil || st.closed.Load() {
 				continue
@@ -132,8 +135,17 @@ func (t *tunnel) handleFrames(data []byte) error {
 				return err
 			}
 			if !st.writeQ.TryPush(payload) {
+				// A concurrent close can close the queue after lookup.
+				// An actual credit/queue invariant violation remains fatal.
+				t.streamsMu.Lock()
+				stillCurrent := t.streams[id] == st
+				t.streamsMu.Unlock()
+				if !stillCurrent || st.closed.Load() {
+					continue
+				}
 				return fmt.Errorf("local stream write queue overflow")
 			}
+			t.stats.downTCP.Add(uint64(len(payload)))
 		case frameWindow:
 			if st == nil || st.closed.Load() {
 				continue
@@ -195,8 +207,12 @@ func (t *tunnel) handleLocal(conn net.Conn) {
 	}
 	id := t.nextID.Add(1)
 	st := &localStream{conn: conn, writeQ: flowctl.NewByteQueue(streamWriteQueueMaxBytes), creditWake: make(chan struct{}, 1), writerDone: make(chan struct{})}
+	wasIdle := len(t.streams) == 0 && len(t.udpFlows) == 0
 	t.streams[id] = st
 	t.streamsMu.Unlock()
+	if wasIdle {
+		t.wakeHealthForTraffic()
+	}
 	t.startLocalWriter(id, st)
 	if err := t.queue(id, frameOpen, nil); err != nil {
 		t.closeLocal(id, false)

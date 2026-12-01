@@ -12,10 +12,10 @@ GATE = (ROOT/'tools/check-production-apk.sh').read_text()
 def test_beta5_release_identity_and_shared_feature_source():
     assert "applicationId 'io.mbox.android'" in G
     assert "applicationIdSuffix '.lab'" in G
-    assert (ROOT/'VERSION').read_text().strip() == '1.0.0-beta.5'
-    assert 'versionCode 12' in G and "versionName '1.0.0-beta.5'" in G
+    assert (ROOT/'VERSION').read_text().strip() == '1.0.0-beta.5.1'
+    assert 'versionCode 13' in G and "versionName '1.0.0-beta.5.1'" in G
     assert 'VERSION="$(cat "$ROOT/VERSION")"' in BUILD
-    assert "versionCode='12' versionName='1.0.0-beta.5'" in GATE
+    assert "versionCode='13' versionName='1.0.0-beta.5.1'" in GATE
 
 
 def test_release_has_15_minute_recovery_not_lab_only():

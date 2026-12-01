@@ -1,4 +1,4 @@
-# Server setup — 1.0.0-beta.5
+# Server setup — 1.0.0-beta.5.1
 [Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md)
 
 Use a Linux VPS with root SSH, required Go/system packages, configured TLS and network endpoints. A separate FastCGI shared host is optional. Origin routes to a configured local SOCKS5 exit; the relay is an ingress, not the exit.
@@ -17,7 +17,7 @@ The check is read-only; it is not proof of a successful installation. Fresh inst
 
 ## Existing deployment
 
-Back up configuration, server keys, SQLite users and subscription data before a maintenance window. Old clients are not wire-compatible: coordinate the client/profile refresh with server upgrade. Do not discard users or rotate keys solely for this upgrade.
+Back up configuration, server keys, SQLite users and subscription data before a maintenance window. Clients before beta.5 are not wire-compatible; coordinate their client/profile refresh. beta.5 and beta.5.1 interoperate in short maintainer tests. Do not discard users or rotate keys solely for this upgrade.
 
 ```bash
 bash install.sh --check
@@ -31,4 +31,4 @@ Origin restarts; sessions may reconnect. Preserve printed backup paths. Subscrip
 
 For an optional REG.RU relay, use `mboxctl relay deploy --dry-run` and review the intended remote webroot and private directory before explicit `mboxctl relay deploy`. Preserve `BACKUP_ID`; `mboxctl relay rollback --help` describes the supported rollback parameters. Keep rotation disabled unless deliberately configured and validated. Check `mboxctl relay status`, `mboxctl relay stats` and a small authorized `mboxctl relay bench --requests 12 --concurrency 1 --rps 1 --timeout 5 --confirm`. See [shared hosting](REG_RU_SHARED_HOSTING.md). Do not assume the beta.5 relay is stable merely because deployment succeeds.
 
-After upgrade check service status, user count, real QUIC and HTTPS, and correct exit IP. Restore only appropriate components from verified backups; do not blindly overwrite a live database. Full fresh-install/rollback acceptance remains open (#12).
+After upgrade check service status, user count, real QUIC and HTTPS, and correct exit IP. Restore only appropriate components from verified backups; do not blindly overwrite a live database. Full fresh-install/rollback acceptance remains open (#32).

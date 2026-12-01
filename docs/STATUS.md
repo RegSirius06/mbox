@@ -1,9 +1,3 @@
-# MBox 1.0.0-beta.5 — pre-publication status
+# MBox 1.0.0-beta.5.1 — public prerelease
 
-Implementation baseline: `17ce12c`. The maintainer reported 429 passing Python tests and passing Go checks; this is not a fresh run on the documentation commit. Origin, admin and subscriptions were upgraded on the test deployment. Native QUIC gateway was deliberately unchanged. The newly built relay was rolled back after intermittent errors; the previous relay also returned HTTP 500. Rotation is not enabled on the test deployment. HTTPS worked intermittently under restrictive networks, with high latency and unreliable calls. The root cause is unknown.
-
-Implemented features and outstanding limitations are listed in [release notes](../RELEASE_NOTES.md). The full parallel authenticated transport race is not implemented. Controlled battery, physical leaks/Lockdown, longer sleep, installer acceptance and update notification testing remain open. Flags and individual site/detection investigations are not release blockers. Do not mark unresolved issues completed; publication does not imply milestone closure.
-
-Signed APK, final commit, checksums and release publication must be verified separately. This is an experimental beta, not RC1.
-
-**Release status: NOT published.**
+See [release notes](../RELEASE_NOTES.md), [development and acceptance checkpoint](BETA51_STATUS.md) and [GitHub Releases](https://github.com/RegSirius06/mbox/releases). Maintainer smoke tests on 1 December 2026 confirmed beta.5 ↔ beta.5.1 client/Origin interoperability in both directions, in-place APK installation, real Telegram UDP/DATAGRAM, HTTPS YouTube, panel edits and subscription emoji without duplicate profiles. Patch 08 (`8114852`, 445 Python tests reported passing) recovered after a network change via HTTPS in about 0.90 s and returned to verified QUIC in another 0.36 s; the exported log covers only 48 seconds of that build. These are short maintainer tests, not a comprehensive transport/device matrix. Remaining tests and unresolved HTTPS/FastCGI risks are tracked in Issues. Historical beta.5 report: [BETA5_STATUS.md](BETA5_STATUS.md).

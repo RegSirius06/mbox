@@ -25,7 +25,7 @@ def test_notification_failures_do_not_abort_supervisor():
     section = SERVICE.split("private void maybeNotifyLabRecoveryDelayed()", 1)[1].split(
         "private void requestSwitch(", 1
     )[0]
-    helper = SERVICE.split('private void recoveryNotification(', 1)[1].split('private void notifyTerminalRecoveryFailure()', 1)[0]
+    helper = SERVICE.split('private void recoveryNotification(', 1)[1].split('private void notifyDegradedRecovery()', 1)[0]
     assert 'if (manager == null) return;' in helper
     assert 'recoveryNotification(' in section
     assert helper.index("try {") < helper.index("manager.createNotificationChannel(")

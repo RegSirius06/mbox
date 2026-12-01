@@ -9,24 +9,28 @@ public final class RecoveryBudgetHarness {
         RecoveryBudget b = new RecoveryBudget();
         check(b.failures() == 0, "fresh budget");
         // An offline wait, however long, does not call recordFailedCycle.
-        b.connectedFor(0);
+        // No recovery cycle is recorded while offline.
         check(b.failures() == 0, "offline wait must not consume attempts");
-        for (int i = 1; i <= 5; i++) {
+        check(RecoveryBudget.MAX_FAILURES == 15, "warning after fifteen cycles");
+        for (int i = 1; i <= 15; i++) {
             check(b.recordFailedCycle() == i, "failed cycle " + i);
-            check(b.exhausted() == (i == 5), "terminal boundary");
+            check(b.exhausted() == (i == 15), "slow retry boundary");
         }
-        check(b.recordFailedCycle() == 5, "terminal budget saturates");
-        b.connectedFor(119_999);
-        check(b.exhausted(), "short connections do not erase previous failures");
+        for (int i = 0; i < 100; i++) {
+            check(b.recordFailedCycle() == 15, "slow retry budget saturates");
+        }
+        b.verified();
+        check(b.failures() == 0 && !b.exhausted(), "authenticated session immediately resets counter");
+        b.restore(15);
         b.manualRetry();
         check(b.failures() == 0 && !b.exhausted(), "explicit retry resets budget");
         b.recordFailedCycle();
-        b.connectedFor(120_000);
-        check(b.failures() == 0, "stable connection resets the budget");
+        b.verified();
+        check(b.failures() == 0, "verified connection resets the counter");
         b.restore(-7);
         check(b.failures() == 0, "invalid negative persisted budget");
         b.restore(100);
-        check(b.exhausted() && b.failures() == 5, "restored terminal remains terminal");
+        check(b.exhausted() && b.failures() == 15, "restored budget resumes slow retries");
         System.out.println("RecoveryBudget OK");
     }
 }

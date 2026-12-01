@@ -44,6 +44,9 @@ final class QuicFailback implements AutoCloseable {
         return mode == TransportPolicy.Mode.AUTO && path == TransportPolicy.Path.HTTPS && policy.enabled();
     }
 
+    // Only the bounded in-flight probe needs a finer observation interval.
+    boolean probeInFlight() { return probe != null; }
+
     boolean tick(UnderlyingNetworkMonitor monitor, long connectedAt) throws InterruptedException {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         long now = SystemClock.elapsedRealtime();
@@ -60,7 +63,11 @@ final class QuicFailback implements AutoCloseable {
         // No new network work during Doze, and do not promote from a probe
         // that was interrupted by device idle. Keep the due time unchanged.
         if (power == null || power.isDeviceIdleMode()) {
-            if (probe != null) { closeProbe(); waiting(); }
+            if (probe != null) {
+                closeProbe();
+                MBoxEventLog.event(context, "FAILBACK_PROBE_CANCELLED_IDLE");
+                waiting();
+            }
             return false;
         }
         if (probe != null) {
@@ -75,6 +82,7 @@ final class QuicFailback implements AutoCloseable {
         attempts.incrementAndGet();
         status = "checking";
         nextCheckAt = 0;
+        MBoxEventLog.event(context, "FAILBACK_PROBE_STARTED");
         try {
             deadline = SystemClock.elapsedRealtime() + PROBE_TIMEOUT_MS;
             probe = QuicLabTransport.startProbe(context, network);
@@ -94,6 +102,7 @@ final class QuicFailback implements AutoCloseable {
         if (ok) lastSuccessAt = now;
         else failures.incrementAndGet();
         boolean promote = policy.probeResult(generation, now, ok);
+        MBoxEventLog.event(context, ok ? "FAILBACK_PROBE_H3_OK" : "FAILBACK_PROBE_FAILED");
         Log.i("MBox", "TRANSPORT probe=" + (ok ? "H3_OK" : "FAILED") + " promote=" + promote);
         if (promote) {
             promotions.incrementAndGet();

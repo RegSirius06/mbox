@@ -225,6 +225,10 @@ func (t *tunnel) handoffToUDP(oldID uint32, st *localStream, conn net.Conn) {
 			t.closeUDPFlow(id, true)
 			return
 		}
+		// Count local UDP input, not confirmed remote delivery. DATAGRAM
+		// congestion and strict mode may intentionally drop these packets.
+		t.stats.upUDP.Add(1)
+		t.stats.upUDPBytes.Add(uint64(len(data)))
 		// Debug-only strict mode: never put UDP data in reliable frames.
 		if t.udpMode == "datagrams" {
 			t.offerDatagramOnly(id, wire)

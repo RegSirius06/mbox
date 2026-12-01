@@ -25,10 +25,12 @@ func newTunnel() (*tunnel, error) {
 
 	data, status, err := t.requestOpen("POST", base+camouflage.OpenPath, openBody)
 	if err != nil {
+		logHTTPFailure("OPEN", status, err)
 		return nil, err
 	}
 
 	if status != http.StatusOK {
+		logHTTPFailure("OPEN", status, nil)
 		log.Printf("NET stage=MBOX_OPEN code=ERR_HTTP_STATUS status=%d", status)
 		return nil, fmt.Errorf("open HTTP %d", status)
 	}

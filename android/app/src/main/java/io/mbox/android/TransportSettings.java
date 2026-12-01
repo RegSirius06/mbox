@@ -114,8 +114,8 @@ final class TransportSettings {
             if (prior == options[i]) group.check(ids[i]);
         }
         box.addView(group);
-        Switch failback = toggle(a, box, tr(a, "Automatic QUIC failback every 30 minutes",
-                "Автовозврат на QUIC каждые 30 минут"), p.getBoolean(FAILBACK, true));
+        Switch failback = toggle(a, box, tr(a, "Automatic QUIC failback (adaptive interval)",
+                "Автовозврат на QUIC (адаптивный интервал)"), p.getBoolean(FAILBACK, true));
         TextView message = new TextView(a);
         message.setText(tr(a, "Changes apply at the next connection. QUIC probes do not authenticate an MBox session.",
                 "Настройки действуют со следующего подключения. Проверка QUIC не аутентифицирует сессию MBox."));

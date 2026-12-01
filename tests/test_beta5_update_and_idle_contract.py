@@ -11,11 +11,12 @@ def test_update_checks_on_authenticated_connect_and_activity_open():
     update = (SRC / 'ReleaseUpdates.java').read_text()
     assert 'ReleaseUpdates.maybeCheck(this);' in service
     assert 'ReleaseUpdates.maybeCheck(this);' in main
-    assert 'vpn.openConnection(new URL(API))' in update
+    assert 'vpn.openConnection(new URL(url))' in update
     assert 'caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)' in update
     assert 'RETRY_MS = 60_000L' in update
     assert 'lastSuccessElapsed' in update
-    assert '.setSmallIcon(R.drawable.ic_mbox_tile)' in update
+    assert 'new Notification.Builder' not in update
+    assert 'ReleaseUpdates.available(activity)' in (SRC / 'UpdatePanel.java').read_text()
 
 
 def test_https_idle_is_event_driven_not_polled():
@@ -38,4 +39,10 @@ def test_terminal_is_persisted_and_user_restart_clears_it():
     assert 'recoveryBudget.recordFailedCycle()' in service
     assert 'while (terminalFailure && desiredRunning)' in service
     assert 'recoveryBudget.manualRetry()' in service
-    assert 'clearRecoveryFailuresAfterStable(SystemClock.elapsedRealtime() - connectedAt)' in service
+    verified = service.split('Process process = startCoreTransport(path);', 1)[1].split('updateState(State.CONNECTED', 1)[0]
+    assert 'clearRecoveryFailuresAfterVerified();' in verified
+    reset = service.split('private void clearRecoveryFailuresAfterVerified()', 1)[1].split('private boolean awaitUnderlyingNetworkIfNeeded()', 1)[0]
+    assert 'recoveryBudget.verified();' in reset
+    assert '.putInt(PREF_FAILED_CYCLES, 0).commit()' in reset
+    assert 'reconnectDelay' not in reset
+    assert 'if (connectedFor >= STABLE_CONNECTION_MS)' in service

@@ -86,19 +86,43 @@ final class CronetBridge implements Closeable {
         this.callbackExecutor = Executors.newFixedThreadPool(4, r -> namedThread(r, "MBox-cronet-callback"));
         this.metricsExecutor = Executors.newSingleThreadExecutor(r -> namedThread(r, "MBox-cronet-metrics"));
 
-        CronetEngine.Builder builder = new CronetEngine.Builder(context.getApplicationContext())
-                .enableHttp2(true)
-                .enableQuic(false)
-                .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISABLED, 0);
-        this.engine = builder.build();
-        engine.bindToNetwork(network.getNetworkHandle());
-
-        acceptExecutor.execute(this::acceptLoop);
-        Log.i(TAG, "NET stage=HTTP code=HTTP_STACK stack=cronet version=" + sanitize(engine.getVersionString()));
+        CronetEngine created = null;
+        try {
+            CronetEngine.Builder builder = new CronetEngine.Builder(context.getApplicationContext())
+                    .enableHttp2(true)
+                    .enableQuic(false)
+                    .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISABLED, 0);
+            created = builder.build();
+            this.engine = created;
+            engine.bindToNetwork(network.getNetworkHandle());
+            acceptExecutor.execute(this::acceptLoop);
+            Log.i(TAG, "NET stage=HTTP code=HTTP_STACK stack=cronet version=" + sanitize(engine.getVersionString()));
+        } catch (Exception | Error failure) {
+            // A candidate can fail before its constructor returns; the caller
+            // cannot close an object it never received.
+            try { server.close(); } catch (IOException ignored) { }
+            acceptExecutor.shutdownNow();
+            workerExecutor.close();
+            callbackExecutor.shutdownNow();
+            metricsExecutor.shutdownNow();
+            if (created != null) try { created.shutdown(); } catch (Throwable ignored) { }
+            throw failure;
+        }
     }
 
     static CronetBridge start(Context context, String baseUrl, Network network, boolean debug) throws Exception {
         return new CronetBridge(context, baseUrl, network, debug);
+    }
+
+    // HEAD is intentionally outside MBox session routes: TLS/HTTP reachability,
+    // not proof of Origin authentication. No redirects, no payload or credentials.
+    static boolean probe(Context context, Network network) throws Exception {
+        if (!"cronet".equals(ProfileStore.androidHttpStack(context))) return false;
+        try (CronetBridge bridge = start(context, ProfileStore.transportUrl(context), network, false)) {
+            BridgeResult response = bridge.execute(new BridgeRequest("HEAD", "/", new ArrayList<>(), new byte[0]));
+            return response.errorCode.isEmpty() && ((response.status >= 200 && response.status < 300)
+                    || response.status == 404 || response.status == 405);
+        }
     }
 
     String address() {
@@ -221,7 +245,18 @@ final class CronetBridge implements Closeable {
             }
             return result.result;
         } finally {
-            activeRequests.remove(urlRequest);
+            // Cancellation by a transport race must also cancel the actual request.
+            try {
+                if (!result.completed.get()) {
+                    urlRequest.cancel();
+                    // Give Cronet its terminal callback before shutting down a
+                    // losing candidate. Selection itself never waits here.
+                    boolean interrupted = Thread.interrupted();
+                    try { result.done.await(500, TimeUnit.MILLISECONDS); }
+                    catch (InterruptedException stopped) { interrupted = true; }
+                    finally { if (interrupted) Thread.currentThread().interrupt(); }
+                }
+            } finally { activeRequests.remove(urlRequest); }
         }
     }
 

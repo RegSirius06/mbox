@@ -1,3 +1,5 @@
+> **Historical document:** not the current beta.5.1 instructions. See [current guide](ADMIN.md).
+
 # MBox beta.4.1 — operations preview
 
 **Status:** experimental implementation for a separate nonproduction branch, based on `0191357bf8e2c94b8aca397460aa0f32218aabc7`. Not a published RC1 or a production-ready installer.

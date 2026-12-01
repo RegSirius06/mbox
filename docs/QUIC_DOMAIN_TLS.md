@@ -1,3 +1,5 @@
+> **Historical document:** not the current beta.5.1 instructions. See [current guide](MBOX_SUBSCRIPTIONS.md).
+
 # MBox QUIC with domain-verified TLS — staging notes
 
 **Version context:** This is a proposed change against `v1.0.0-beta.4.1`, not a deployed release. The old IP-pinned profile remains accepted. Do not modify production UDP 7443 until a separate endpoint and Android APK pass physical testing.

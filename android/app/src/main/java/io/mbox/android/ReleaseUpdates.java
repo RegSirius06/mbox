@@ -1,11 +1,7 @@
 package io.mbox.android;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -20,178 +16,176 @@ import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 import javax.net.ssl.HttpsURLConnection;
 
-/** Optional, bounded GitHub release discovery. Never uses the physical network. */
+/** Bounded GitHub release discovery, strictly through the authenticated VPN. */
 final class ReleaseUpdates {
-    private static final String API = "https://api.github.com/repos/RegSirius06/mbox/releases?per_page=5";
+    private static final String API = "https://api.github.com/repos/RegSirius06/mbox/releases";
     private static final String RELEASES = "https://github.com/RegSirius06/mbox/releases";
-    private static final String CHANNEL = "mbox-releases";
-    static final String ACTION_STAY = "io.mbox.android.RELEASE_STAY";
-    static final String ACTION_GITHUB = "io.mbox.android.RELEASE_GITHUB";
-    private static final int NOTIFICATION_ID = 1043;
     private static final String PREFS = "mbox-release-updates";
     private static final long INTERVAL_MS = 6 * 60 * 60 * 1000L;
     private static final long RETRY_MS = 60_000L;
-    private static final int MAX_BYTES = 256 * 1024;
+    private static final int MAX_BYTES = 1024 * 1024;
+    static final long MAX_APK = 128L * 1024 * 1024;
     private static final AtomicBoolean inFlight = new AtomicBoolean();
-    private static long lastAttemptElapsed;
-    private static long lastSuccessElapsed;
-    private static final Pattern VERSION = Pattern.compile(
-            "^v?(\\d+)\\.(\\d+)\\.(\\d+)(?:-(alpha|beta|rc)\\.(\\d+)(?:\\.(\\d+))?)?$",
-            Pattern.CASE_INSENSITIVE);
+    private static long lastAttemptElapsed, lastSuccessElapsed;
+    private static int generation;
+    private static volatile String installedVersion;
 
-    static String releasesUrl() { return RELEASES; }
-
-    static void dismiss(Context context) {
-        NotificationManager manager = (NotificationManager)
-                context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager != null) manager.cancel(NOTIFICATION_ID);
+    static final class Offer {
+        final String tag, digest;
+        final long size;
+        Offer(String tag, long size, String digest) {
+            this.tag = tag; this.size = size; this.digest = digest;
+        }
+        String asset() { return "MBox-" + ReleaseVersion.name(tag) + "-android-arm64.apk"; }
+        String url() { return RELEASES + "/download/" + tag + "/" + asset(); }
+        boolean downloadable() { return size > 0 && size <= MAX_APK; }
     }
 
-    /** Triggered by UI open or successful VPN authentication. Never starts a timer. */
-    static void maybeCheck(Context context) {
-        // Lab is deliberately separate from production GitHub release alerts.
-        if ("io.mbox.android.lab".equals(context.getPackageName())) return;
+    static String releasesUrl() { return RELEASES; }
+    static boolean production(Context c) { return "io.mbox.android".equals(c.getPackageName()); }
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    static boolean beta(Context c) { return prefs(c).getBoolean("include_beta", false); }
+    static synchronized void setBeta(Context c, boolean value) {
+        if (value == beta(c)) return;
+        prefs(c).edit().putBoolean("include_beta", value).apply();
+        generation++;
+        lastAttemptElapsed = lastSuccessElapsed = 0;
+        maybeCheck(c);
+    }
+    private static String key(boolean beta) { return beta ? "beta_" : "stable_"; }
+    static String current(Context c) throws Exception {
+        String version = installedVersion;
+        if (version == null) installedVersion = version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        return version;
+    }
+    static Offer available(Context c) {
+        if (!production(c)) return null;
+        SharedPreferences p = prefs(c);
+        String k = key(beta(c));
+        String tag = p.getString(k + "tag", "");
+        try {
+            if (!ReleaseVersion.newer(tag, current(c))) return null;
+            return new Offer(tag, p.getLong(k + "size", 0), p.getString(k + "digest", ""));
+        } catch (Exception invalid) { return null; }
+    }
+
+    // Cancel legacy system update notification on upgrade, not VPN notifications.
+    static void dismiss(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) manager.cancel(1043);
+    }
+
+    static Network vpnNetwork(Context c) {
+        if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return null;
+        ConnectivityManager manager = c.getSystemService(ConnectivityManager.class);
+        if (manager == null) return null;
+        Network vpn = manager.getActiveNetwork();
+        if (vpn == null) return null;
+        NetworkCapabilities caps = manager.getNetworkCapabilities(vpn);
+        return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ? vpn : null;
+    }
+
+    /** Called on Activity resume and verified connection. No extra timer. */
+    static synchronized void maybeCheck(Context context) {
+        if ("io.mbox.android.lab".equals(context.getPackageName()) || !production(context)) return;
         if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return;
         long now = SystemClock.elapsedRealtime();
-        synchronized (ReleaseUpdates.class) {
-            long interval = lastSuccessElapsed >= lastAttemptElapsed && lastSuccessElapsed != 0
-                    ? INTERVAL_MS : RETRY_MS;
-            if (lastAttemptElapsed != 0 && now - lastAttemptElapsed < interval) return;
-            if (!inFlight.compareAndSet(false, true)) return;
-            lastAttemptElapsed = now;
-        }
+        long interval = lastSuccessElapsed >= lastAttemptElapsed && lastSuccessElapsed != 0
+                ? INTERVAL_MS : RETRY_MS;
+        if (lastAttemptElapsed != 0 && now - lastAttemptElapsed < interval) return;
+        if (!inFlight.compareAndSet(false, true)) return;
+        lastAttemptElapsed = now;
         Context app = context.getApplicationContext();
+        int startedGeneration = generation;
         new Thread(() -> {
             try {
-                if (check(app)) {
-                    synchronized (ReleaseUpdates.class) {
-                        lastSuccessElapsed = SystemClock.elapsedRealtime();
-                    }
-                }
-            } catch (Exception ignored) { /* Never interrupt VPN for an update check. */ }
+                check(app, startedGeneration);
+            } catch (Exception ignored) { /* Network failure retains previous successful discovery. */ }
             finally { inFlight.set(false); }
         }, "MBox-release-check").start();
     }
 
-    private static boolean check(Context c) throws Exception {
-        // Invariant: bind the HTTPS request to a VPN Network. Never fall back
-        // to the app's underlying physical network if VPN is unavailable.
-        if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return false;
-        ConnectivityManager manager = (ConnectivityManager)
-                c.getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (manager == null) return false;
-        Network vpn = manager.getActiveNetwork();
-        if (vpn == null) return false;
-        NetworkCapabilities caps = manager.getNetworkCapabilities(vpn);
-        if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false;
+    private static void check(Context c, int startedGeneration) throws Exception {
+        Network vpn = vpnNetwork(c);
+        if (vpn == null) return;
+        // /latest gives the stable release even when many prereleases precede it.
+        String stableBody = get(vpn, API + "/latest", true);
+        Offer stable = stableBody == null ? null : parse(new JSONObject(stableBody));
+        if (stableBody != null && (stable == null || !ReleaseVersion.stable(stable.tag)))
+            throw new IllegalStateException("Unsupported stable release metadata");
+        Offer newest = stable;
+        JSONArray releases = new JSONArray(get(vpn, API + "?per_page=30", false));
+        for (int i = 0; i < releases.length(); i++) {
+            Offer r = parse(releases.optJSONObject(i));
+            if (r == null) continue;
+            if (ReleaseVersion.stable(r.tag) && (stable == null || ReleaseVersion.newer(r.tag, stable.tag))) stable = r;
+            if (newest == null || ReleaseVersion.newer(r.tag, newest.tag)) newest = r;
+        }
+        String current = current(c);
+        synchronized (ReleaseUpdates.class) {
+            if (startedGeneration != generation || vpnNetwork(c) == null) return;
+            SharedPreferences.Editor e = prefs(c).edit();
+            store(e, false, current, stable, newest);
+            store(e, true, current, stable, newest);
+            e.apply();
+            lastSuccessElapsed = SystemClock.elapsedRealtime();
+        }
+    }
 
-        HttpsURLConnection request = (HttpsURLConnection)
-                vpn.openConnection(new URL(API));
+    private static void store(SharedPreferences.Editor e, boolean beta, String current, Offer stable, Offer newest) {
+        String selected = ReleaseVersion.choose(current, beta, stable == null ? null : stable.tag,
+                newest == null ? null : newest.tag);
+        Offer offer = selected == null ? null : stable != null && selected.equals(stable.tag) ? stable : newest;
+        String k = key(beta);
+        e.putString(k + "tag", offer == null ? "" : offer.tag)
+                .putLong(k + "size", offer == null ? 0 : offer.size)
+                .putString(k + "digest", offer == null ? "" : offer.digest);
+    }
+
+    private static Offer parse(JSONObject release) {
+        if (release == null || release.optBoolean("draft", true)) return null;
+        String tag = release.optString("tag_name", "");
+        if (!ReleaseVersion.valid(tag) || release.optBoolean("prerelease", true) == ReleaseVersion.stable(tag)) return null;
+        Offer result = new Offer(tag, 0, "");
+        JSONArray assets = release.optJSONArray("assets");
+        if (assets == null) return result;
+        for (int j = 0; j < assets.length(); j++) {
+            JSONObject asset = assets.optJSONObject(j);
+            if (asset == null || !result.asset().equals(asset.optString("name")) || !"uploaded".equals(asset.optString("state"))) continue;
+            if (!result.url().equals(asset.optString("browser_download_url"))) continue;
+            long size = asset.optLong("size", 0);
+            String digest = asset.optString("digest", "");
+            if (!digest.matches("sha256:[0-9a-fA-F]{64}")) digest = "";
+            if (size > 0 && size <= MAX_APK) return new Offer(tag, size, digest);
+        }
+        return result;
+    }
+
+    private static String get(Network vpn, String url, boolean missingAllowed) throws Exception {
+        HttpsURLConnection request = (HttpsURLConnection) vpn.openConnection(new URL(url));
         try {
             request.setInstanceFollowRedirects(false);
             request.setConnectTimeout(5000);
             request.setReadTimeout(5000);
             request.setRequestProperty("Accept", "application/vnd.github+json");
             request.setRequestProperty("User-Agent", "MBox-Android-release-check");
-            if (request.getResponseCode() != 200) return false;
+            int status = request.getResponseCode();
+            if (missingAllowed && status == 404) return null;
+            if (status != 200) throw new IllegalStateException("Release API unavailable");
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             try (InputStream in = request.getInputStream()) {
-                byte[] buffer = new byte[4096];
-                int count;
+                byte[] buffer = new byte[4096]; int count;
+                long deadline = SystemClock.elapsedRealtime() + 15_000;
                 while ((count = in.read(buffer)) != -1) {
-                    if (body.size() + count > MAX_BYTES) return false;
+                    if (body.size() + count > MAX_BYTES || SystemClock.elapsedRealtime() > deadline)
+                        throw new IllegalStateException("Release API limit exceeded");
                     body.write(buffer, 0, count);
                 }
             }
-            JSONArray releases = new JSONArray(new String(body.toByteArray(), StandardCharsets.UTF_8));
-            String current = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
-            String best = null;
-            for (int i = 0; i < releases.length(); i++) {
-                JSONObject release = releases.optJSONObject(i);
-                if (release == null || release.optBoolean("draft", true)) continue;
-                String candidate = release.optString("tag_name", "");
-                if (newer(candidate, current) && (best == null || newer(candidate, best)))
-                    best = candidate;
-            }
-            if (best == null || MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED)
-                return true;
-            SharedPreferences prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-            if (best.equals(prefs.getString("last_notified", ""))) return true;
-            if (notifyUpdate(c, best)) prefs.edit().putString("last_notified", best).apply();
-            return true;
-        } finally {
-            request.disconnect();
-        }
+            return new String(body.toByteArray(), StandardCharsets.UTF_8);
+        } finally { request.disconnect(); }
     }
-
-    /** Semver with MBox's beta.N.M prerelease scheme; unsupported tags are ignored. */
-    static boolean newer(String candidate, String current) {
-        int[] a = parts(candidate), b = parts(current);
-        if (a == null || b == null) return false;
-        for (int i = 0; i < a.length; i++) {
-            if (a[i] != b[i]) return a[i] > b[i];
-        }
-        return false;
-    }
-
-    private static int[] parts(String version) {
-        if (version == null) return null;
-        Matcher m = VERSION.matcher(version);
-        if (!m.matches()) return null;
-        try {
-            String phase = m.group(4);
-            int rank = phase == null ? 4 : "rc".equalsIgnoreCase(phase) ? 3
-                    : "beta".equalsIgnoreCase(phase) ? 2 : 1;
-            return new int[] { Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
-                    Integer.parseInt(m.group(3)), rank,
-                    m.group(5) == null ? 0 : Integer.parseInt(m.group(5)),
-                    m.group(6) == null ? 0 : Integer.parseInt(m.group(6)) };
-        } catch (NumberFormatException invalid) { return null; }
-    }
-
-    private static boolean notifyUpdate(Context c, String version) {
-        NotificationManager manager = (NotificationManager)
-                c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null || !manager.areNotificationsEnabled()) return false;
-        manager.createNotificationChannel(new NotificationChannel(
-                CHANNEL, "MBox releases", NotificationManager.IMPORTANCE_DEFAULT));
-        NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
-        if (channel == null || channel.getImportance() == NotificationManager.IMPORTANCE_NONE)
-            return false;
-        Intent app = new Intent(c, MainActivity.class)
-                .setAction(ACTION_STAY)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent stay = PendingIntent.getActivity(c, 103, app,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Intent openGithub = new Intent(c, MainActivity.class)
-                .setAction(ACTION_GITHUB)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent github = PendingIntent.getActivity(c, 104, openGithub,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        boolean ru = UiLanguage.russian(c);
-        String title = ru ? "Доступно обновление MBox" : "MBox update available";
-        String message = ru ? "Версия " + version + " · подробности на GitHub"
-                : "Version " + version + " · see GitHub releases";
-        Notification notification = new Notification.Builder(c, CHANNEL)
-                .setSmallIcon(R.drawable.ic_mbox_tile)
-                .setContentTitle(title)
-                .setContentText(message)
-                .setContentIntent(stay)
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel,
-                        ru ? "Остаться в MBox" : "Stay in MBox", stay)
-                .addAction(android.R.drawable.ic_menu_view,
-                        ru ? "Открыть GitHub" : "Open GitHub", github)
-                .build();
-        manager.notify(NOTIFICATION_ID, notification);
-        return true;
-    }
-
     private ReleaseUpdates() {}
 }

@@ -101,6 +101,9 @@ final class QuicLabTransport implements Closeable {
     }
 
     boolean probeSucceeded() { return !process.isAlive() && process.exitValue() == 0; }
+    boolean awaitProbe(long timeoutMs) throws InterruptedException {
+        return process.waitFor(timeoutMs, TimeUnit.MILLISECONDS) && probeSucceeded();
+    }
 
     private QuicLabTransport(Context context, Network network, boolean probeOnly, long deadline) throws Exception {
         if (!configured(context)) throw new IllegalStateException("QUIC not configured in profile");
