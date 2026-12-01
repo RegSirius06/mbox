@@ -10,7 +10,7 @@ Stability candidate, not RC1 or a stable release. Android 10+, ARM64 (`io.mbox.a
 - Client core: correct fatal exit status, bounded heartbeat/queue waits, passive HTTPS wakeup and downlink progress, temporary HTTP retries, improved handover and event-driven reconnects, TCP/UDP isolation and fresh DATAGRAM epochs.
 - Origin: stale DATAGRAM epoch installation guard; existing beta.5 Origin can serve the new client. Gateway and REG.RU relay implementation are unchanged.
 - Diagnostics: build ID, local bounded reasons and HTTP status classes, byte/packet/flow counters, DATAGRAM status. Names preserve configured emoji; no external geolocation lookup.
-- Updates: persistent in-app banner, stable channel by default (prerelease fallback if no stable exists), optional beta channel in Diagnostics, explicit APK download via the authenticated VPN, progress/cancel, bounded redirects/size and package/version/signer checks before Android confirmation. GitHub and Telegram links remain. No automatic install or background retry.
+- Updates: modal update dialog on each foreground visit, stable channel by default (prerelease fallback if no stable exists), optional stable + beta channel in Diagnostics, explicit APK download via the authenticated VPN, progress/cancel, bounded redirects/size and package/version/signer checks before Android confirmation. GitHub and Telegram links remain. No automatic install or background retry.
 
 ## Upgrading and acceptance
 

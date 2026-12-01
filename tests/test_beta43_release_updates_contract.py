@@ -31,7 +31,7 @@ def test_github_link_visible_on_home_and_release_check_vpn_only():
     assert 'manager.notify(' not in UPDATES
     assert 'ReleaseUpdates.dismiss(this)' in MAIN
     assert 'UpdatePanel.addBetaToggle(this, content)' in MAIN
-    assert 'updatePanel.refresh()' in MAIN
+    assert 'updates.refresh()' in MAIN
     assert 'telegram.setOnClickListener' in MAIN
 
 

@@ -1,4 +1,4 @@
-# Subscriptions — 1.0.0-beta.5
+# Subscriptions — 1.0.0-beta.5.1
 [Русский](ru/MBOX_SUBSCRIPTIONS.md) · [Admin](ADMIN.md)
 
 The service returns subscription JSON version 2. Each issued profile has an explicit `transport.egress_id`; the origin validates the requested exit via authenticated MBD2 OPEN. MBD2 is not the subscription API version. Older v1/wire clients are unsupported. One canonical secret HTTPS subscription may contain several profiles. Existing valid token digests and canonical signing/derivation state should be preserved during migration; refresh the subscription after the coordinated upgrade. Do not infer multiple independent origins from multiple exit locations.

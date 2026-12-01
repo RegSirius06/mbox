@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opt-in beta.5 build with the ORIGINAL production release signer.
+# Compatibility wrapper for the current production build with the ORIGINAL production release signer.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${MBOX_RELEASE_KEYSTORE:?Set MBOX_RELEASE_KEYSTORE to your existing production keystore path}"

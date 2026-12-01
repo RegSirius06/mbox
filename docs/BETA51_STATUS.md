@@ -42,7 +42,8 @@ without the maintainer's explicit decision.
   counter immediately after authenticated verification, retain bounded backoff
   until stable connectivity. Show configured emoji in names, not inferred flags.
 
-- 06: in-app release banner, stable/beta selection, explicit VPN-only APK download and Android installer handoff; versionName 1.0.0-beta.5.1 / versionCode 13. Device acceptance and actual signed update remain open.
+- 06: in-app release panel, stable/beta selection, explicit VPN-only APK download and Android installer handoff; versionName 1.0.0-beta.5.1 / versionCode 13. Maintainer reports the signed candidate installed and working with beta.5 Origin during a short field test. Long-duration and in-app installer acceptance remain open.
+- 07: modal update dialog rather than a persistent home-screen row; stable + beta policy tests; current admin labels and documentation aligned. Actual dialog and installer behavior still require device verification.
 
 ## Evidence and decisions
 
@@ -76,7 +77,7 @@ No wire format, authentication, queue/replay, server or relay changes in 02.
 
 ## Next
 
-1. Apply/commit 06, run full CI-equivalent checks, build a candidate APK.
+1. Apply/commit 07, run full CI-equivalent checks, build a new candidate APK.
    Do not use the release tag or overwrite the old signed artifact.
 2. Verify release identity/versionCode and release notes before a public beta.5.1.
    Confirm existing signing identity and in-place update on a spare device.

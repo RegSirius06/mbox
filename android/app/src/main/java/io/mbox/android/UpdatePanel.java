@@ -1,6 +1,7 @@
 package io.mbox.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -13,7 +14,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.util.Locale;
 
-/** Reuses MainActivity's visible one-second refresh; no new polling thread. */
+/** Modal update content; reuses the visible Activity refresh, without a new timer. */
 final class UpdatePanel extends LinearLayout {
     private final Activity activity;
     private final TextView label, detail;
@@ -76,6 +77,48 @@ final class UpdatePanel extends LinearLayout {
             Toast.makeText(activity, tr("Unable to open installer or browser", "Не удалось открыть установщик или браузер"), Toast.LENGTH_LONG).show();
         }
     }
+    /** One offer per foreground visit, not a persistent notification or a home-screen row. */
+    static final class DialogController {
+        private final Activity activity;
+        private AlertDialog dialog;
+        private UpdatePanel panel;
+        private String shownTag = "";
+        private boolean started;
+
+        DialogController(Activity activity) { this.activity = activity; }
+        void start() { started = true; shownTag = ""; }
+        void stop() { started = false; if (dialog != null) dialog.dismiss(); }
+
+        void refresh() {
+            if (!started || activity.isFinishing() || activity.isDestroyed()) return;
+            ReleaseUpdates.Offer offer = ReleaseUpdates.available(activity);
+            boolean busy = UpdateDownload.busy();
+            String tag = busy ? UpdateDownload.snapshot().tag : offer == null ? "" : offer.tag;
+            if (dialog != null && dialog.isShowing()) {
+                if (tag.isEmpty()) dialog.dismiss();
+                else {
+                    shownTag = tag;
+                    panel.refresh();
+                }
+                return;
+            }
+            // Do not stack this over a profile confirmation, permission prompt or another dialog.
+            if (tag.isEmpty() || tag.equals(shownTag) || !activity.hasWindowFocus()) return;
+            panel = new UpdatePanel(activity);
+            AlertDialog next = new AlertDialog.Builder(activity, R.style.MBoxDialog)
+                    .setTitle(UiLanguage.text(activity, "App update", "Обновление приложения"))
+                    .setView(panel)
+                    .setNegativeButton(UiLanguage.text(activity, "Later", "Позже"), null)
+                    .create();
+            next.setOnDismissListener(ignored -> {
+                if (dialog == next) { dialog = null; panel = null; }
+            });
+            dialog = next;
+            shownTag = tag;
+            next.show();
+        }
+    }
+
     static void addBetaToggle(Activity a, LinearLayout content) {
         if (!ReleaseUpdates.production(a)) return;
         Switch toggle = new Switch(a);

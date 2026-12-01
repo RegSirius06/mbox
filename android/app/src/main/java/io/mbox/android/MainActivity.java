@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
     private enum Page { HOME, SETTINGS, PROFILES, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
     private Page currentPage = Page.HOME;
     private TextView diagnosticsView;
-    private UpdatePanel updatePanel;
+    private final UpdatePanel.DialogController updates = new UpdatePanel.DialogController(this);
     private long lastDiagnosticsRedraw;
     private long firstEasterTapAt;
 
@@ -101,6 +101,12 @@ public class MainActivity extends Activity {
         }
         handleIntent(intent);
     }
+
+    @Override
+    protected void onStart() { super.onStart(); updates.start(); }
+
+    @Override
+    protected void onStop() { updates.stop(); super.onStop(); }
 
     @Override
     protected void onResume() {
@@ -228,8 +234,6 @@ public class MainActivity extends Activity {
             lead.setGravity(Gravity.CENTER);
             lead.setTextColor(Color.rgb(165, 180, 199));
             root.addView(lead);
-            updatePanel = new UpdatePanel(this);
-            root.addView(updatePanel, new LinearLayout.LayoutParams(-1, -2));
 
             LinearLayout panel = new LinearLayout(this);
             panel.setOrientation(LinearLayout.VERTICAL);
@@ -1211,7 +1215,7 @@ public class MainActivity extends Activity {
     private void refreshUi() {
         // Only when the verified VPN is connected; ReleaseUpdates binds to VPN.
         ReleaseUpdates.maybeCheck(this);
-        if (currentPage == Page.HOME && updatePanel != null) updatePanel.refresh();
+        if (currentPage == Page.HOME) updates.refresh();
         if (currentPage == Page.DIAGNOSTICS && diagnosticsView != null) {
             long now = android.os.SystemClock.elapsedRealtime();
             if (now - lastDiagnosticsRedraw >= 2000) {

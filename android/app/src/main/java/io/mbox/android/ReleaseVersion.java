@@ -26,7 +26,10 @@ final class ReleaseVersion {
         return false;
     }
     static String choose(String current, boolean beta, String stable, String latest) {
-        String selected = !beta && stable != null ? stable : latest;
+        // The beta channel includes stable releases as well. Never offer an older
+        // published version simply because it has a newer publication timestamp.
+        String selected = latest;
+        if ((!beta && stable != null) || newer(stable, latest) || !valid(latest)) selected = stable;
         return newer(selected, current) ? selected : null;
     }
     private static int[] parts(String version) {

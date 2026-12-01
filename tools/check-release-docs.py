@@ -22,6 +22,16 @@ ACTIVE = [
     'docs/GETTING_STARTED.md', 'docs/ru/GETTING_STARTED.md',
     'docs/SERVER_QUICKSTART.md', 'docs/ru/SERVER_QUICKSTART.md',
     'android/README.md', 'android/README.ru.md',
+    'docs/ADMIN.md', 'docs/ru/ADMIN.md',
+    'docs/ANDROID_MULTI_SUBSCRIPTIONS.md', 'docs/ru/ANDROID_MULTI_SUBSCRIPTIONS.md',
+    'docs/MBOX_SUBSCRIPTIONS.md', 'docs/ru/MBOX_SUBSCRIPTIONS.md',
+    'docs/TESTING.md', 'docs/ru/TESTING.md',
+    'docs/BETA44_FASTCGI_RECOVERY.md', 'docs/ru/BETA44_FASTCGI_RECOVERY.md',
+    'docs/BETA44_MONITORING.md', 'docs/ru/BETA44_MONITORING.md',
+    'docs/BETA44_OPERATIONS.md', 'docs/ru/BETA44_OPERATIONS.md',
+    'docs/BETA44_RELAY_DEPLOYMENT.md', 'docs/ru/BETA44_RELAY_DEPLOYMENT.md',
+    'docs/REG_RU_SHARED_HOSTING.md', 'docs/ru/REG_RU_SHARED_HOSTING.md',
+    'docs/SECURITY.md', 'docs/ru/SECURITY.md',
 ]
 REQUIRED = [
     ('README.md', 'DATAGRAM'), ('README.ru.md', 'DATAGRAM'),
@@ -50,6 +60,9 @@ def check():
         ('tools/check-production-apk.sh', "versionCode='13' versionName='1.0.0-beta.5.1'"),
     ):
         if marker not in (ROOT/rel).read_text(): ok=fail('release source mismatch: '+rel)
+    admin = (ROOT/'tools/mbox-admin/index.html').read_text()
+    for marker in ('CONTROL CENTER · beta.5.1', 'class="quiet">beta.5.1</span>'):
+        if marker not in admin: ok = fail('outdated admin label: '+marker)
     for rel in ACTIVE:
         p=ROOT/rel
         if not p.is_file(): ok=fail('missing active doc: '+rel); continue

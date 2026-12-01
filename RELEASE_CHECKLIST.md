@@ -9,4 +9,4 @@
 - [ ] Smoke-test QUIC/HTTPS/AUTO, refreshed profiles and explicit exits. Do not claim physical leak, battery or long sleep tests passed without evidence.
 - [ ] Record deployed component versions, backups, known REG.RU HTTP 500 and disabled test-deployment rotation.
 - [ ] After owner review merge the branch, check CI and create a new `v1.0.0-beta.5.1` tag on the final SHA (do not overwrite tags). Prepare EN/RU release body, fill PENDING fields from evidence, attach signed APK and checksum and mark prerelease.
-- [ ] Verify stable/beta selection, persistent banner, VPN-only APK download, signer rejection, and Android installation after publication. Never publish secrets, tokens or debug/lab APKs.
+- [ ] Verify stable/beta selection, modal update dialog on each foreground visit, VPN-only APK download, signer rejection, and Android installation after publication. Never publish secrets, tokens or debug/lab APKs.

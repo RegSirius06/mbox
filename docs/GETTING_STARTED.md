@@ -11,4 +11,4 @@ Tap the title seven times for diagnostics. Record transport, UDP mode, recovery 
 
 If connection fails, check network, profile expiry, device time and try a manual transport to isolate the failure. Do not publish credentials, IPs or full logs. See [release notes](../RELEASE_NOTES.md) and [security](SECURITY.md).
 
-In-app updates: the home screen shows a newer release, downloads the APK through the active VPN and opens the Android installer after verification. Diagnostics can opt into beta releases; the default prefers stable, falling back to prereleases only if no stable release exists.
+In-app updates: a modal dialog on opening the app offers a newer release, downloads the APK through the active VPN and opens the Android installer after verification. Dismissal lasts for the current foreground visit. Diagnostics can opt into both stable and beta releases; the default offers stable releases only once one exists, otherwise prereleases. No downgrade is offered.

@@ -39,7 +39,7 @@ def test_download_bound_to_vpn_and_install_checks():
     assert 'Runtime.getRuntime()' not in source
 
 
-def test_private_apk_provider_and_persistent_banner():
+def test_private_apk_provider_and_modal_update():
     manifest = ET.parse(ROOT/'android/app/src/main/AndroidManifest.xml').getroot()
     ns = '{http://schemas.android.com/apk/res/android}'
     provider = next(p for p in manifest.findall('application/provider') if p.get(ns+'name') == '.UpdateApkProvider')
@@ -66,3 +66,19 @@ def test_private_apk_provider_and_persistent_banner():
     assert 'progress.setProgress(pct)' in panel
     assert 'UpdateDownload.cancel()' in panel
     assert 'new Thread(' not in panel
+
+
+def test_update_dialog_is_transient_and_reopens_on_next_foreground_visit():
+    main = (JAVA/'MainActivity.java').read_text()
+    panel = (JAVA/'UpdatePanel.java').read_text()
+    assert 'root.addView(updatePanel' not in main
+    assert 'new UpdatePanel(this)' not in main
+    assert 'protected void onStart() { super.onStart(); updates.start(); }' in main
+    assert 'protected void onStop() { updates.stop(); super.onStop(); }' in main
+    assert 'if (currentPage == Page.HOME) updates.refresh();' in main
+    assert 'new AlertDialog.Builder(activity, R.style.MBoxDialog)' in panel
+    assert '.setView(panel)' in panel and '.setNegativeButton(' in panel
+    assert 'tag.equals(shownTag)' in panel and '!activity.hasWindowFocus()' in panel
+    assert 'void start() { started = true; shownTag = ""; }' in panel
+    assert 'if (dialog != null) dialog.dismiss();' in panel
+    assert 'next.setOnDismissListener' in panel

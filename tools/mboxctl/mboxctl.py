@@ -1206,7 +1206,7 @@ def resolve_quic_profile_options(cp, quic_url, quic_ca_file, quic_server_name):
 
 def checked_explicit_egress(egress_id):
     if not isinstance(egress_id, str) or re.fullmatch(r'[a-z][a-z0-9_-]{0,15}', egress_id) is None:
-        die('explicit --egress-id is required for beta.5 profiles')
+        die('explicit --egress-id is required for beta.5.x profiles')
     file = ETC / 'egress.json'
     if file.is_symlink() or not file.is_file() or file.stat().st_size > 8192:
         die('egress.json unavailable')

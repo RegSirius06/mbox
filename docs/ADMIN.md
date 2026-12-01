@@ -1,4 +1,4 @@
-# Administration — 1.0.0-beta.5
+# Administration — 1.0.0-beta.5.1
 [Русский](ru/ADMIN.md) · [Server setup](SERVER_QUICKSTART.md)
 
 Keep the web admin private by default. Connect from your workstation using `ssh -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@YOUR_VPS` and open `http://127.0.0.1:8765/`. Public access is optional and requires explicit TLS/access control; see [public admin access](MBOX_ADMIN_PUBLIC_ACCESS.md).
