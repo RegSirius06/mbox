@@ -1,3 +1,3 @@
-# MBox 1.0.0-beta.5.1 — development candidate
+# MBox 1.0.0-beta.5.1 — public prerelease
 
-See [current checkpoint](BETA51_STATUS.md) and [release notes](../RELEASE_NOTES.md). The previous beta.5 report remains in [BETA5_STATUS.md](BETA5_STATUS.md). Release not published; device and deployment acceptance remain open.
+See [release notes](../RELEASE_NOTES.md), [development and acceptance checkpoint](BETA51_STATUS.md) and [GitHub Releases](https://github.com/RegSirius06/mbox/releases). Maintainer smoke tests on 1 December 2026 confirmed beta.5 ↔ beta.5.1 client/Origin interoperability in both directions, in-place APK installation, real Telegram UDP/DATAGRAM, HTTPS YouTube, panel edits and subscription emoji without duplicate profiles. Patch 08 (`8114852`, 445 Python tests reported passing) recovered after a network change via HTTPS in about 0.90 s and returned to verified QUIC in another 0.36 s; the exported log covers only 48 seconds of that build. These are short maintainer tests, not a comprehensive transport/device matrix. Remaining tests and unresolved HTTPS/FastCGI risks are tracked in Issues. Historical beta.5 report: [BETA5_STATUS.md](BETA5_STATUS.md).

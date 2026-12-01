@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.0.0-beta.5.1 (candidate)
+## 1.0.0-beta.5.1 — public prerelease
 
-Stability, recovery, diagnostics, DATAGRAM epoch fixes and in-app signed updates. See [release notes](RELEASE_NOTES.md). Device acceptance pending.
+Stability release: indefinite bounded recovery, adaptive QUIC failback, parallel transport preflight, passive HTTPS and core lifecycle fixes, DATAGRAM epoch guard, diagnostics and signed in-app updates. Coalesced VPN notification and profile emoji/selection marker. Short device/Origin acceptance passed; long-term and physical security tests remain open. See [release notes](RELEASE_NOTES.md).
 
 ## 1.0.0-beta.5 — public beta
 

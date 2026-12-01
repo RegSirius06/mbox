@@ -10,3 +10,5 @@
 - [ ] Record deployed component versions, backups, known REG.RU HTTP 500 and disabled test-deployment rotation.
 - [ ] After owner review merge the branch, check CI and create a new `v1.0.0-beta.5.1` tag on the final SHA (do not overwrite tags). Prepare EN/RU release body, fill PENDING fields from evidence, attach signed APK and checksum and mark prerelease.
 - [ ] Verify stable/beta selection, modal update dialog on each foreground visit, VPN-only APK download, signer rejection, and Android installation after publication. Never publish secrets, tokens or debug/lab APKs.
+
+Keep PENDING placeholders in the tracked release-body templates; generate the final release text outside the Git tree after the final commit is built. In the published notes, substitute the actual tag commit, APK SHA-256 and signature verification result. Never commit a checksum or commit ID that refers to a subsequently rebuilt artifact or to the commit containing itself.

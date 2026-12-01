@@ -1,6 +1,6 @@
 # Migration to beta.5 and beta.5.1 / Миграция на beta.5 и beta.5.1
 
-**Development instructions; beta.5.1 is not released.**
+**Migration guide for the beta.5.1 public prerelease / Руководство по миграции на prerelease beta.5.1.**
 
 ## EN
 
@@ -20,7 +20,7 @@
 - Keep an old signed APK and server backup. Android may refuse a lower
   versionCode in-place; do not uninstall or clear app data as a routine rollback.
   Test profile/Keystore preservation and a supported rollback on a spare device.
-- The relay is unchanged by the beta.5.1 development patches so far; a server
+- The relay implementation is unchanged in beta.5.1; a server
   restart is not needed to test the client. The Origin DATAGRAM race fix is
   optional for initial client testing and needs a separately approved upgrade.
 - Run both directions of the compatibility matrix, HTTPS-only/QUIC-only/AUTO,
@@ -44,7 +44,7 @@
 - Хранить предыдущий подписанный APK и резервную копию сервера. Android может
   отказать в понижении versionCode поверх установленного приложения. Не удалять
   приложение и его данные ради отката без проверки сохранности профилей/Keystore.
-- Relay пока не изменён. Для первого испытания нового клиента перезапуск
+- Реализация relay в beta.5.1 не изменена. Для первого испытания нового клиента перезапуск
   сервера не требуется. Исправление гонки DATAGRAM в Origin устанавливать
   отдельно после согласования и проверки совместимости.
 - Обязательны оба направления проверки совместимости, HTTPS/QUIC/AUTO, UDP,

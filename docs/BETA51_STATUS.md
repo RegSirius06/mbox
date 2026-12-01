@@ -4,7 +4,7 @@
 
 This is a stability release, not a wire-protocol revision. Preserve beta.5
 clients, origins, gateways, relay configurations and subscriptions. Require
-both upgrade directions to be tested before release. APTCP is beta.6 only.
+both upgrade directions to be tested before release. APTCP is experimental in beta.5.2, outside beta.5.1.
 Avoid UI redesign and speculative abstractions. Do not deploy to production
 without the maintainer's explicit decision.
 
@@ -61,8 +61,9 @@ without the maintainer's explicit decision.
   candidate workers and one race per 120s per current network generation.
   Full parallel authenticated MBox OPEN is still unsafe on MBD2. Coalesce
   VPN notification updates, use authoritative CONNECTED text at dispatch,
-  and color the selected-profile marker using the theme accent. APK/device
-  tests for 08 remain pending.
+  and color the selected-profile marker using the theme accent. Maintainer reported all tests, signed build and device smoke acceptance passed.
+
+- Final field evidence: Maintainer smoke tests on 1 December 2026 confirmed beta.5 ↔ beta.5.1 client/Origin interoperability in both directions, in-place APK installation, real Telegram UDP/DATAGRAM, HTTPS YouTube, panel edits and subscription emoji without duplicate profiles. Patch 08 (`8114852`, 445 Python tests reported passing) recovered after a network change via HTTPS in about 0.90 s and returned to verified QUIC in another 0.36 s; the exported log covers only 48 seconds of that build. These are short maintainer tests, not a comprehensive transport/device matrix.
 
 ## Evidence and decisions
 
@@ -96,8 +97,7 @@ No wire format, authentication, queue/replay, server or relay changes in 02.
 
 ## Next
 
-1. Apply/commit 08 on `c366545`, run full CI-equivalent checks, build/sign
-   and test a new candidate APK. Archive the old candidate first.
+1. Finalize bilingual release documentation, verify CI and production APK signature, and publish the prerelease. Keep the prior APK and tag unchanged.
 2. Verify release identity/versionCode and release notes before a public beta.5.1.
    Confirm existing signing identity and in-place update on a spare device.
 3. Short bidirectional field compatibility reported; extend to sustained

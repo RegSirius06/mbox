@@ -1,4 +1,4 @@
-# Session / transport boundary for beta.6
+# Session / transport boundary for beta.5.2 / beta.6
 
 This describes the beta.5.1 implementation, not a new protocol. Preserve the
 beta.5 wire format; do not introduce a second session protocol in this release.
