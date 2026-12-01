@@ -182,6 +182,9 @@ def load_conf(required=True):
         cp["server"]["enable_udp"] = "false"
     if "server" in cp and "enable_udp_lab" not in cp["server"]:
         cp["server"]["enable_udp_lab"] = "false"
+    if "server" in cp:
+        for k, v in {"legacy_mbd2_enabled": "true", "mbd3_enabled": "false", "aptcp_buffer_bytes": "5242880"}.items():
+            cp["server"].setdefault(k, v)
     if "server" in cp and not cp["server"].get("origin_hmac_secret", "").strip():
         cp["server"]["origin_hmac_secret"] = str(ORIGIN_HMAC_KEY)
     if "server" in cp and not cp["server"].get("credential_dir", "").strip():
@@ -473,6 +476,9 @@ def render_runtime(reload_auth=False, restart=False):
             "upstream": cp["server"]["upstream"],
             "enable_udp": cp.getboolean("server", "enable_udp", fallback=False),
             "enable_udp_lab": cp.getboolean("server", "enable_udp_lab", fallback=False),
+            "legacy_mbd2_enabled": cp.getboolean("server", "legacy_mbd2_enabled", fallback=True),
+            "mbd3_enabled": cp.getboolean("server", "mbd3_enabled", fallback=False),
+            "aptcp_buffer_bytes": cp.getint("server", "aptcp_buffer_bytes", fallback=5242880),
             "base_path": cp["server"]["base_path"],
             "origin_hmac_secret_file": cp["server"]["origin_hmac_secret"],
         },
@@ -578,6 +584,16 @@ def validate_config(cp):
         cp.getboolean("server", "enable_udp_lab", fallback=False)
     except ValueError:
         die("server.enable_udp_lab must be true or false")
+    try:
+        legacy = cp.getboolean("server", "legacy_mbd2_enabled", fallback=True)
+        experimental = cp.getboolean("server", "mbd3_enabled", fallback=False)
+        buffer = cp.getint("server", "aptcp_buffer_bytes", fallback=5242880)
+    except ValueError:
+        die("invalid MBD protocol settings")
+    if not (legacy or experimental):
+        die("at least one MBD protocol must be enabled")
+    if not 65536 <= buffer <= 5242880:
+        die("server.aptcp_buffer_bytes out of range (65536..5242880)")
     try:
         if not cp.getboolean("auth", "require_authenticated_control"):
             die("auth.require_authenticated_control must be true")
@@ -752,6 +768,9 @@ def init_cmd(args):
 
     cp = configparser.ConfigParser(interpolation=None)
     cp["server"] = {
+        "legacy_mbd2_enabled": "true",
+        "mbd3_enabled": "false",
+        "aptcp_buffer_bytes": "5242880",
         "listen": args.listen,
         "upstream": args.upstream,
         "base_path": base,
@@ -840,6 +859,9 @@ def migrate_legacy(args):
     if not public or not origin: die("public and origin URLs are required")
     cp = configparser.ConfigParser(interpolation=None)
     cp["server"] = {
+        "legacy_mbd2_enabled": "true",
+        "mbd3_enabled": "false",
+        "aptcp_buffer_bytes": "5242880",
         "listen": obj["transport"]["listen"],
         "upstream": obj["transport"]["upstream"],
         "base_path": base,

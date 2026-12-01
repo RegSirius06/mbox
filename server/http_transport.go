@@ -1,10 +1,10 @@
 package main
 
 import (
-	controlmeta "../common/controlmeta"
-	wire "../common/wire"
 	"crypto/sha256"
 	"fmt"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
+	wire "github.com/RegSirius06/mbox/common/wire"
 	"net/http"
 	"strconv"
 	"time"

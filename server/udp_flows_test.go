@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"../common/udpwire"
+	"github.com/RegSirius06/mbox/common/udpwire"
 )
 
 func newUDPFlowTestSession(t *testing.T) *session {

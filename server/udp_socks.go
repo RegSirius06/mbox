@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"../common/udpwire"
+	"github.com/RegSirius06/mbox/common/udpwire"
 )
 
 const (

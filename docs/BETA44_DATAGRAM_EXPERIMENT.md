@@ -17,4 +17,4 @@ A lane is created **only for real UDP traffic**, not merely when a UDP associati
 
 **Field evidence 2026-11-21:** Android logs show first ACTIVE → idle fallback after ~30s → new ACTIVE on later deliberate UDP with no Noise session restart. Wi-Fi/mobile handover, airplane mode and screen-off recovery were operator-tested. No controlled current/power measurement, 24h soak, independent crypto review or full Lockdown/packet-capture audit is claimed.
 
-Check: `GO111MODULE=off go test -race ./common/dgram ./common/noise ./client ./server ./relay`; `(cd native-quic && go vet ./... && go test -race -count=1 ./...)`; `python3 -m pytest -q tests`; `python3 tools/check-source-layout.py`. Recheck actual signed APK; not just debug.
+Check: `GO111MODULE=on go test -race ./common/dgram ./common/noise ./client ./server ./relay`; `(cd native-quic && go vet ./... && go test -race -count=1 ./...)`; `python3 -m pytest -q tests`; `python3 tools/check-source-layout.py`. Recheck actual signed APK; not just debug.

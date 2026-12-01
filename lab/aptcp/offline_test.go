@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/RegSirius06/mbox/common/aptcpbridge"
 	"io"
 	"net"
 	"sync/atomic"
@@ -23,19 +24,19 @@ func TestAPTCPExplicitOfflineRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
-	local, err := newBridge()
+	local, err := aptcpbridge.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(local.close)
+	t.Cleanup(local.Close)
 	var dials atomic.Int64
 	carrier := func(ctx context.Context) (net.Conn, error) {
 		dials.Add(1)
-		return tcpDial(srv.Addr().String())(ctx)
+		return aptcpbridge.TCPDial(srv.Addr().String())(ctx)
 	}
 	connect := func() (*aptcp.Client, *aptcp.Socket) {
 		t.Helper()
-		client, err := aptcp.NewClient("127.0.0.1", local.port(), timeout, nil)
+		client, err := aptcp.NewClient("127.0.0.1", local.Port(), timeout, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -52,14 +53,14 @@ func TestAPTCPExplicitOfflineRestart(t *testing.T) {
 		t.Cleanup(func() { _ = peer.Close() })
 		return client, peer
 	}
-	local.setCarrier(carrier)
+	local.SetCarrier(carrier)
 	old, oldPeer := connect()
 	oldID := old.SessionID()
 	checkTransfer(t, old, oldPeer, []byte("before loss"))
 
 	// Stop carrier first, then terminate APTCP; no signed CLOSE is assumed
 	// to arrive at the origin while the physical network is unavailable.
-	local.setCarrier(nil)
+	local.SetCarrier(nil)
 	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func TestAPTCPExplicitOfflineRestart(t *testing.T) {
 		t.Fatalf("unexpected external carrier dials: %d -> %d", before, got)
 	}
 	// Simulated Android network-available event.
-	local.setCarrier(carrier)
+	local.SetCarrier(carrier)
 	fresh, freshPeer := connect()
 	if bytes.Equal(oldID, fresh.SessionID()) || !bytes.Equal(fresh.SessionID(), freshPeer.SessionID()) {
 		t.Fatal("expected a fresh logical session on both sides")
@@ -104,14 +105,14 @@ func TestAPTCPBufferLimitCharacterization(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
-	local, err := newBridge()
+	local, err := aptcpbridge.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(local.close)
-	carrier := tcpDial(srv.Addr().String())
-	local.setCarrier(carrier)
-	client, err := aptcp.NewClient("127.0.0.1", local.port(), timeout, nil)
+	t.Cleanup(local.Close)
+	carrier := aptcpbridge.TCPDial(srv.Addr().String())
+	local.SetCarrier(carrier)
+	client, err := aptcp.NewClient("127.0.0.1", local.Port(), timeout, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func TestAPTCPBufferLimitCharacterization(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = peer.Close() })
-	local.setCarrier(nil)
+	local.SetCarrier(nil)
 	await(t, "both sides disconnected", func() bool {
 		return client.State() == aptcp.StateDisconnectedWaiting && peer.State() == aptcp.StateDisconnectedWaiting
 	})
@@ -153,7 +154,7 @@ func TestAPTCPBufferLimitCharacterization(t *testing.T) {
 	case <-time.After(250 * time.Millisecond):
 		t.Logf("second write blocked; queued=%d", client.RetransBufferSize())
 	}
-	local.setCarrier(carrier)
+	local.SetCarrier(carrier)
 	if !finished {
 		select {
 		case err := <-second:

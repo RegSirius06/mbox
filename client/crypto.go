@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	controlmeta "../common/controlmeta"
-	noise "../common/noise"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
+	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
 const (
@@ -108,7 +108,7 @@ func buildOpenRequestForDevice(openDeviceID string) ([]byte, *noise.Handshake, [
 	if err != nil {
 		return nil, nil, nil, errors.New("invalid device ID")
 	}
-	payload := append([]byte("MBD2"), deviceRaw...)
+	payload := append([]byte(clientProtocol), deviceRaw...)
 	payload = append(payload, byte(len(egressID)))
 	payload = append(payload, []byte(egressID)...)
 	msg1, _, _, err := hs.WriteMessage(payload)
@@ -129,6 +129,12 @@ func finishClientHandshake(hs *noise.Handshake, response []byte, psk []byte) (*c
 	}
 	if send == nil || recv == nil {
 		return nil, "", errors.New("Noise handshake did not split")
+	}
+	if clientProtocol == "MBD3" {
+		if len(payload) != 36 || string(payload[:4]) != "MBD3" {
+			return nil, "", errors.New("MBD3 authenticated version reply rejected")
+		}
+		payload = payload[4:]
 	}
 	sid := string(payload)
 	if len(sid) != 32 {

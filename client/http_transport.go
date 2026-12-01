@@ -1,11 +1,11 @@
 package main
 
 import (
-	controlmeta "../common/controlmeta"
-	wire "../common/wire"
 	"bytes"
 	"context"
 	"fmt"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
+	wire "github.com/RegSirius06/mbox/common/wire"
 	"io"
 	"log"
 	"net/http"
@@ -14,6 +14,10 @@ import (
 )
 
 func (t *tunnel) closeRemote() {
+	if t != nil && t.mbd3Close != nil {
+		t.mbd3Close()
+		return
+	}
 	if t == nil || t.sid == "" || camouflage.ClosePath == "" || t.http == nil {
 		return
 	}

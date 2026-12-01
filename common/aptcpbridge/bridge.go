@@ -1,4 +1,4 @@
-package aptcplab
+package aptcpbridge
 
 import (
 	"context"
@@ -7,10 +7,10 @@ import (
 	"sync"
 )
 
-// bridge exposes one local TCP endpoint for one logical APTCP client.
+// Bridge exposes one local TCP endpoint for one logical APTCP client.
 // A carrier dial must return an ordered full-duplex stream and honor ctx
-// during establishment. The bridge does not retry, buffer or replay data.
-type bridge struct {
+// during establishment. The Bridge does not retry, buffer or replay data.
+type Bridge struct {
 	ln     net.Listener
 	mu     sync.Mutex
 	ctx    context.Context
@@ -20,22 +20,22 @@ type bridge struct {
 	done   chan struct{}
 }
 
-func newBridge() (*bridge, error) {
+func New() (*Bridge, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	b := &bridge{ln: ln, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	b := &Bridge{ln: ln, ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	go b.serve()
 	return b, nil
 }
 
-func (b *bridge) port() int { return b.ln.Addr().(*net.TCPAddr).Port }
+func (b *Bridge) Port() int { return b.ln.Addr().(*net.TCPAddr).Port }
 
 // setCarrier invalidates the old physical connection, not the APTCP session.
 // nil means no external carrier may be dialed (offline or recovery pause).
-func (b *bridge) setCarrier(dial func(context.Context) (net.Conn, error)) {
+func (b *Bridge) SetCarrier(dial func(context.Context) (net.Conn, error)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -46,7 +46,7 @@ func (b *bridge) setCarrier(dial func(context.Context) (net.Conn, error)) {
 	b.dial = dial
 }
 
-func (b *bridge) serve() {
+func (b *Bridge) serve() {
 	defer close(b.done)
 	for {
 		local, err := b.ln.Accept()
@@ -92,7 +92,7 @@ func relay(ctx context.Context, a, b net.Conn) {
 	<-done
 }
 
-func (b *bridge) close() {
+func (b *Bridge) Close() {
 	b.mu.Lock()
 	if !b.closed {
 		b.closed = true
@@ -103,8 +103,10 @@ func (b *bridge) close() {
 	<-b.done
 }
 
-func tcpDial(addr string) func(context.Context) (net.Conn, error) {
+func TCPDial(addr string) func(context.Context) (net.Conn, error) {
 	return func(ctx context.Context) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 	}
 }
+
+func (b *Bridge) Addr() net.Addr { return b.ln.Addr() }

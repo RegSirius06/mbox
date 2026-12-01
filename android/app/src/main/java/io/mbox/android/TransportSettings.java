@@ -164,4 +164,19 @@ final class TransportSettings {
 
     private static String tr(Context c, String en, String ru) { return UiLanguage.text(c, en, ru); }
     private TransportSettings() {}
+    static boolean mbd3(Context c) {
+        return c.getSharedPreferences("mbd3_experimental", Context.MODE_PRIVATE).getBoolean("enabled", false);
+    }
+
+    static void showProtocol(Activity a) {
+        if (!stopped(a)) return;
+        new AlertDialog.Builder(a)
+                .setTitle("MBD protocol (experimental)")
+                .setSingleChoiceItems(new String[]{"MBD2 (legacy)", "MBD3 (experimental, TCP only)"}, mbd3(a) ? 1 : 0,
+                        (dialog, which) -> {
+                            if (stopped(a)) a.getSharedPreferences("mbd3_experimental", Context.MODE_PRIVATE).edit().putBoolean("enabled", which == 1).commit();
+                            dialog.dismiss();
+                        })
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
 }

@@ -17,4 +17,4 @@
 
 **Наблюдения 21.11.2026:** Android действительно прошёл ACTIVE → fallback после ~30 секунд простоя → новый ACTIVE после намеренного UDP без перезапуска Noise. Разработчик проверил экран выключен, режим полёта и Wi-Fi/мобильную сеть. Нет контрольных ваттметрических замеров, 24-часового soak, независимого криптоаудита и полного packet-capture/Lockdown.
 
-Проверки: `GO111MODULE=off go test -race ./common/dgram ./common/noise ./client ./server ./relay`; `(cd native-quic && go vet ./... && go test -race -count=1 ./...)`; `python3 -m pytest -q tests`; `python3 tools/check-source-layout.py`. Проверить именно подписанный APK.
+Проверки: `GO111MODULE=on go test -race ./common/dgram ./common/noise ./client ./server ./relay`; `(cd native-quic && go vet ./... && go test -race -count=1 ./...)`; `python3 -m pytest -q tests`; `python3 tools/check-source-layout.py`. Проверить именно подписанный APK.

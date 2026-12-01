@@ -1,10 +1,10 @@
 package main
 
 import (
-	wire "../common/wire"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	wire "github.com/RegSirius06/mbox/common/wire"
 	"os"
 	"strings"
 )

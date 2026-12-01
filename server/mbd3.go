@@ -1,0 +1,143 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"sync"
+	"time"
+
+	aptcp "github.com/Doctorgth/ptcp_go"
+	"github.com/RegSirius06/mbox/common/mbd3"
+)
+
+var legacyMBD2Enabled = true
+var experimentalMBD3Enabled bool
+var serverAPTCPBuffer = mbd3.DefaultBuffer
+
+// One local APTCP endpoint and one logical mux, bound to the authenticated
+// account/device/egress of the enclosing Noise carrier. No global listener
+// or external APTCP port is introduced. Cross-carrier attachment is #51.
+type mbd3Origin struct {
+	srv      *aptcp.Server
+	addr     string
+	logical  *session
+	reserved int
+	ctx      context.Context
+	cancel   context.CancelFunc
+	mu       sync.Mutex
+	peer     *aptcp.Socket
+	stopped  bool
+	once     sync.Once
+}
+
+func newMBD3Origin(s *session) (*mbd3Origin, error) {
+	// The upstream limit is soft; reserve both configured buffers plus room for
+	// bounded frames. This is admission accounting, not an exact RSS guarantee.
+	reserved := 2 * (serverAPTCPBuffer + mbd3.MaxPhysicalFrame)
+	if !reserveGlobalQueued(reserved) {
+		return nil, errors.New("MBD3 admission budget exhausted")
+	}
+	srv := aptcp.NewServer("127.0.0.1", 0, mbd3.SessionTimeout, nil)
+	if err := srv.Start(); err != nil {
+		releaseGlobalQueued(reserved)
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &mbd3Origin{srv: srv, addr: srv.Addr().String(), reserved: reserved, ctx: ctx, cancel: cancel,
+		logical: &session{upstreamAddr: s.upstreamAddr, clientID: s.clientID, accountID: s.accountID, deviceID: s.deviceID, crypto: s.crypto, streams: make(map[uint32]*stream), downReady: make(chan struct{}, 1), done: make(chan struct{})}}, nil
+}
+func (m *mbd3Origin) stop(id string) {
+	m.once.Do(func() {
+		m.cancel()
+		m.mu.Lock()
+		m.stopped = true
+		p := m.peer
+		m.mu.Unlock()
+		closeSessionState(id, m.logical)
+		if p != nil {
+			_ = p.Close()
+		}
+		_ = m.srv.Close()
+		releaseGlobalQueued(m.reserved)
+	})
+}
+func (m *mbd3Origin) run(id string, outer *session) {
+	// Registration precedes this worker; every failure closes only this carrier
+	// and its own logical mux, never an MBD2 session.
+	defer closeSession(id)
+	ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
+	defer cancel()
+	p, err := m.srv.AcceptContext(ctx)
+	if err != nil {
+		return
+	}
+	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+		_ = p.Close()
+		return
+	}
+	m.peer = p
+	m.mu.Unlock()
+	p.SetBufferSizeLimit(serverAPTCPBuffer)
+	stop := context.AfterFunc(ctx, func() { _ = p.Close() })
+	err = mbd3.Bind(p, outer.crypto.controlKey, p.SessionID(), false)
+	if !stop() && err == nil {
+		err = context.DeadlineExceeded
+	}
+	if err != nil {
+		return
+	}
+	cancel()
+	log.Print("MBD3 code=APTCP_BOUND")
+	// The origin accepts exactly one logical APTCP session per Noise carrier.
+	// A later physical RESUME does not produce a new Accept.
+	go func() {
+		for {
+			extra, err := m.srv.AcceptContext(m.ctx)
+			if err != nil {
+				return
+			}
+			_ = extra.Close()
+		}
+	}()
+	go func() {
+		defer p.Close()
+		for {
+			select {
+			case <-m.logical.done:
+				return
+			case <-m.logical.downReady:
+			}
+			for {
+				m.logical.mu.Lock()
+				batch := popDownBatchLocked(m.logical, 64*1024+9)
+				m.logical.mu.Unlock()
+				if len(batch) == 0 {
+					break
+				}
+				if err := mbd3.Write(p, batch); err != nil {
+					return
+				}
+			}
+		}
+	}()
+	for {
+		frame, err := mbd3.ReadMuxFrame(p)
+		if err != nil {
+			return
+		}
+		if err = walkFrames(frame, func(streamID uint32, typ byte, payload []byte) error {
+			if typ == frameUDPOpen || typ == frameUDPData {
+				return errors.New("MBD3 UDP not implemented")
+			}
+			if streamID == 0 && (typ != framePing || len(payload) != 16) {
+				return errors.New("MBD3 invalid control frame")
+			}
+			return handleFrame(m.logical, streamID, typ, payload)
+		}); err != nil {
+			return
+		}
+	}
+}

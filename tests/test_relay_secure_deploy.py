@@ -31,7 +31,7 @@ def _compiled_relay_bytes():
         pytest.skip('Go toolchain is required for executable relay deployment tests')
     with tempfile.TemporaryDirectory(prefix='mbox-relay-fixture-') as directory:
         exe = Path(directory) / 'relay.fcgi'
-        env = dict(os.environ, CGO_ENABLED='0', GO111MODULE='off')
+        env = dict(os.environ, CGO_ENABLED='0', GO111MODULE='on')
         subprocess.run(['go', 'build', '-trimpath', '-o', str(exe), '.'],
                        cwd=ROOT/'relay', env=env, check=True, capture_output=True, timeout=120)
         return exe.read_bytes()

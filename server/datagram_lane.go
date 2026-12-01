@@ -6,8 +6,8 @@ import (
 	"net"
 	"time"
 
-	"../common/dgram"
-	"../common/udpwire"
+	"github.com/RegSirius06/mbox/common/dgram"
+	"github.com/RegSirius06/mbox/common/udpwire"
 )
 
 const maxDatagramLanes = 32 // separate admission budget; never take HTTP slots
@@ -50,7 +50,7 @@ func serveOriginDatagram(c net.Conn) {
 		return
 	}
 	s, ok := lookupSession(sid, false)
-	if !ok || s.crypto == nil {
+	if !ok || s.crypto == nil || s.mbd3 != nil {
 		log.Print("DATAGRAM code=ORIGIN_SESSION_UNAVAILABLE")
 		return
 	}

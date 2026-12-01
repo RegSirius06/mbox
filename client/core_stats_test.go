@@ -1,8 +1,8 @@
 package main
 
 import (
-	flowctl "../common/flowctl"
-	"../common/udpwire"
+	flowctl "github.com/RegSirius06/mbox/common/flowctl"
+	"github.com/RegSirius06/mbox/common/udpwire"
 	"net"
 	"net/netip"
 	"testing"

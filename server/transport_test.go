@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	noise "../common/noise"
+	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
 func newTransportTestSession(t *testing.T) (*session, *noise.CipherState) {

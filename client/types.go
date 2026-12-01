@@ -1,8 +1,8 @@
 package main
 
 import (
-	"../common/dgram"
-	flowctl "../common/flowctl"
+	"github.com/RegSirius06/mbox/common/dgram"
+	flowctl "github.com/RegSirius06/mbox/common/flowctl"
 	"net"
 	"net/http"
 	"sync"
@@ -39,6 +39,8 @@ type localStream struct {
 }
 
 type tunnel struct {
+	mbd3Logical        bool
+	mbd3Close          func()
 	udpMode            string // auto, streams, datagrams; set once at tunnel creation
 	sid                string
 	crypto             *cryptoState

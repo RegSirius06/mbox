@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	controlmeta "../common/controlmeta"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
 )
 
 func TestSignedControlAckCannotBeRaisedByFrontend(t *testing.T) {

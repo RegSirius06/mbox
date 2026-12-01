@@ -1,8 +1,8 @@
 package main
 
 import (
-	flowctl "../common/flowctl"
 	"fmt"
+	flowctl "github.com/RegSirius06/mbox/common/flowctl"
 	"time"
 )
 

@@ -1,9 +1,10 @@
 package main
 
 import (
-	flowctl "../common/flowctl"
 	"encoding/binary"
 	"fmt"
+	flowctl "github.com/RegSirius06/mbox/common/flowctl"
+	"github.com/RegSirius06/mbox/common/mbd3"
 	"io"
 	"log"
 	"net"
@@ -179,6 +180,19 @@ func streamReader(s *session, id uint32, st *stream) {
 }
 
 func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
+	if s.mbd3 != nil {
+		if streamID == 0 || (typ != frameOpen && typ != frameData && typ != frameWindow && typ != frameClose) {
+			return fmt.Errorf("invalid MBD3 carrier frame")
+		}
+		if typ == frameOpen {
+			s.mu.Lock()
+			busy := len(s.streams) > 0 && s.streams[streamID] == nil
+			s.mu.Unlock()
+			if busy {
+				return fmt.Errorf("MBD3 physical stream already active")
+			}
+		}
+	}
 	switch typ {
 	case frameOpen:
 		if len(payload) != 0 {
@@ -205,6 +219,9 @@ func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 			return nil
 		}
 		upstream := s.upstreamAddr
+		if s.mbd3 != nil {
+			upstream = s.mbd3.addr
+		}
 		if upstream == "" {
 			totalStreams.Add(-1)
 			_ = appendFrame(s, streamID, frameError, []byte("egress not configured"))
@@ -215,6 +232,9 @@ func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 			totalStreams.Add(-1)
 			_ = appendFrame(s, streamID, frameError, []byte("connect upstream failed"))
 			return nil
+		}
+		if s.mbd3 != nil {
+			conn = mbd3.Guard(conn)
 		}
 		st := &stream{conn: conn, writeQ: flowctl.NewByteQueue(streamWriteQueueMaxBytes), creditWake: make(chan struct{}, 1)}
 		s.mu.Lock()

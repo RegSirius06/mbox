@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/RegSirius06/mbox/common/mbd3"
 	"log"
 	"net"
 	"net/http"
@@ -20,6 +21,10 @@ func main() {
 	setEgressConfigDirectory(configPath)
 	if err := loadRuntimeConfig(configPath); err != nil {
 		log.Fatalf("CONFIG: %v", err)
+	}
+
+	if experimentalMBD3Enabled {
+		log.SetOutput(mbd3.SafeLogWriter(log.Writer()))
 	}
 
 	preAuthLimiter = newHandshakeLimiter(runtimeLimits.MaxConcurrentHandshakes, runtimeLimits.MaxHandshakeAttemptsPerSec)

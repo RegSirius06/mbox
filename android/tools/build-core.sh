@@ -10,8 +10,8 @@ REVISION=$(git -C "$REPO_ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo unk
 if [[ "$REVISION" != unknown ]] && [[ -n $(git -C "$REPO_ROOT" status --porcelain -- client common android/tools/build-core.sh VERSION) ]]; then
   REVISION="$REVISION-dirty"
 fi
-GO111MODULE=off GOOS=android GOARCH=arm64 CGO_ENABLED=0 \
-  go build -trimpath -ldflags="-s -w -X main.coreBuild=$VERSION-$REVISION" -o "$OUT" *.go
+GO111MODULE=on GOOS=android GOARCH=arm64 CGO_ENABLED=0 \
+  go build -trimpath -ldflags="-s -w -X main.coreBuild=$VERSION-$REVISION" -o "$OUT" .
 file "$OUT"
 sha256sum "$OUT"
 # One native QUIC/HTTP3 executable, shared by debug and release variants.

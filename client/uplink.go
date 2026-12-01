@@ -1,8 +1,8 @@
 package main
 
 import (
-	controlmeta "../common/controlmeta"
 	"fmt"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
 	"net/http"
 	"net/url"
 	"time"

@@ -1,0 +1,347 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	aptcp "github.com/Doctorgth/ptcp_go"
+	"github.com/RegSirius06/mbox/common/mbd3"
+	"github.com/RegSirius06/mbox/common/noise"
+)
+
+func TestMBD3AuthenticatedVersion(t *testing.T) {
+	oldPolicies, oldStatic := clientPolicies, serverStaticPrivate
+	old2, old3 := legacyMBD2Enabled, experimentalMBD3Enabled
+	defer func() {
+		clientPolicies, serverStaticPrivate = oldPolicies, oldStatic
+		legacyMBD2Enabled, experimentalMBD3Enabled = old2, old3
+	}()
+	psk := bytes.Repeat([]byte{0x41}, 32)
+	priv := bytes.Repeat([]byte{0x33}, 32)
+	keys, err := noise.KeypairFromPrivate(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverStaticPrivate = priv
+	clientPolicies = map[string]clientPolicy{"test-phone": {PSK: psk}}
+	const sid = "0123456789abcdef0123456789abcdef"
+	for _, tc := range []struct {
+		version                    string
+		legacy, experimental, want bool
+	}{
+		{"MBD2", true, false, true}, {"MBD3", true, false, false}, {"MBD2", true, true, true}, {"MBD3", true, true, true}, {"MBD2", false, true, false}, {"MBD3", false, true, true}, {"MBD1", true, true, false},
+	} {
+		legacyMBD2Enabled, experimentalMBD3Enabled = tc.legacy, tc.experimental
+		hs, err := noise.NewInitiator(psk, keys.Public, noisePrologue("test-phone"), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload := append([]byte(tc.version), make([]byte, 16)...)
+		payload = append(payload, 2, 'd', 'k')
+		msg, _, _, err := hs.WriteMessage(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := append([]byte{byte(len("test-phone"))}, []byte("test-phone")...)
+		body = append(body, msg...)
+		cs, reply, err := serverHandshake(body, sid)
+		if !tc.want {
+			if err == nil {
+				t.Fatalf("accepted disabled/unknown %s", tc.version)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cs.protocol != tc.version || cs.egressID != "dk" {
+			t.Fatal("wrong authenticated protocol/route")
+		}
+		got, _, _, err := hs.ReadMessage(reply)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := sid
+		if tc.version == "MBD3" {
+			want = "MBD3" + sid
+		}
+		if string(got) != want {
+			t.Fatal("wrong version reply")
+		}
+	}
+}
+
+// Real client binary + actual Noise OPEN/UP/DOWN/CLOSE + actual APTCP
+// on loopback. A test HTTP handler deliberately omits only the frontend-to-
+// Origin HMAC middleware; it is not a public test server or deployment.
+// MBD2 and MBD3 use the same credentials/device/Origin simultaneously.
+func TestMBD3HTTPBothProtocols(t *testing.T) {
+	if os.Getenv("MBOX_MBD3_E2E") != "1" {
+		t.Skip("set MBOX_MBD3_E2E=1 for subprocess integration")
+	}
+	// httptest bypasses main(), including the production APTCP log filter.
+	oldLog := log.Writer()
+	log.SetOutput(mbd3.SafeLogWriter(oldLog))
+	defer log.SetOutput(oldLog)
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "mbox-client")
+	build := exec.Command("go", "build", "-race", "-mod=readonly", "-o", exe, "../client")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("client build: %v\n%s", err, out)
+	}
+	oldPolicies, oldStatic, oldBase, oldCover, oldLimiter, oldEgress := clientPolicies, serverStaticPrivate, basePath, coverCfg, preAuthLimiter, egressConfigFile
+	old2, old3 := legacyMBD2Enabled, experimentalMBD3Enabled
+	defer func() {
+		clientPolicies, serverStaticPrivate, basePath, coverCfg, preAuthLimiter, egressConfigFile = oldPolicies, oldStatic, oldBase, oldCover, oldLimiter, oldEgress
+		legacyMBD2Enabled, experimentalMBD3Enabled = old2, old3
+	}()
+	if len(sessions) != 0 || totalStreams.Load() != 0 || globalQueuedBytes.Load() != 0 {
+		t.Fatal("test must start with clean session accounting")
+	}
+	legacyMBD2Enabled, experimentalMBD3Enabled = true, true
+	psk := bytes.Repeat([]byte{0x51}, 32)
+	priv := bytes.Repeat([]byte{0x32}, 32)
+	keys, err := noise.KeypairFromPrivate(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverStaticPrivate = priv
+	clientPolicies = map[string]clientPolicy{"test-phone": {PSK: psk, AccountID: "test-account"}}
+	basePath = "/mbd3-test"
+	coverCfg.Path = "/cover/"
+	preAuthLimiter = newHandshakeLimiter(32, 64)
+	egress, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer egress.Close()
+	go func() {
+		for {
+			c, err := egress.Accept()
+			if err != nil {
+				return
+			}
+			go serveMBD3TestSOCKS(c)
+		}
+	}()
+	egressConfigFile = filepath.Join(dir, "egress.json")
+	write := func(path string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eb, err := json.Marshal(map[string]any{"exits": []map[string]string{{"id": "dk", "name": "test", "upstream": egress.Addr().String()}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(egressConfigFile, eb)
+	pskPath, pubPath := filepath.Join(dir, "psk"), filepath.Join(dir, "pub")
+	write(pskPath, []byte(hex.EncodeToString(psk)))
+	write(pubPath, []byte(hex.EncodeToString(keys.Public)))
+	mux := http.NewServeMux()
+	registerHTTPHandlers(mux)
+	hs := httptest.NewServer(mux)
+	defer func() {
+		hs.Close()
+		closeAllSessions()
+		if !waitForResourcesReleased(5 * time.Second) {
+			t.Errorf("resources not released: streams=%d queued=%d", totalStreams.Load(), globalQueuedBytes.Load())
+		}
+	}()
+	start := func(version string) (net.Conn, func()) {
+		t.Helper()
+		l, e := net.Listen("tcp", "127.0.0.1:0")
+		if e != nil {
+			t.Fatal(e)
+		}
+		addr := l.Addr().String()
+		l.Close()
+		cfg := filepath.Join(dir, version+".json")
+		obj := map[string]any{"transport": map[string]any{"listen": addr, "url": hs.URL + basePath, "egress_id": "dk", "protocol": version}, "crypto": map[string]any{"client_id": "test-phone", "psk_file": pskPath, "server_public_key_file": pubPath, "device_id": strings.Repeat("1", 32)}}
+		raw, e := json.Marshal(obj)
+		if e != nil {
+			t.Fatal(e)
+		}
+		write(cfg, raw)
+		lf, e := os.Create(filepath.Join(dir, version+".log"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		cmd := exec.Command(exe, "-config", cfg)
+		for _, v := range os.Environ() {
+			if !strings.HasPrefix(v, "MBOX_") {
+				cmd.Env = append(cmd.Env, v)
+			}
+		}
+		cmd.Stdout, cmd.Stderr = lf, lf
+		if e = cmd.Start(); e != nil {
+			lf.Close()
+			t.Fatal(e)
+		}
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		stop := func() {
+			_ = cmd.Process.Signal(os.Interrupt)
+			select {
+			case e := <-done:
+				if e != nil {
+					t.Errorf("%s exit: %v", version, e)
+				}
+			case <-time.After(5 * time.Second):
+				_ = cmd.Process.Kill()
+				<-done
+				t.Errorf("%s shutdown timed out", version)
+			}
+			_ = lf.Close()
+			if t.Failed() {
+				raw, _ := os.ReadFile(lf.Name())
+				t.Logf("%s log:\n%s", version, raw)
+			}
+		}
+		deadline := time.Now().Add(25 * time.Second)
+		for time.Now().Before(deadline) {
+			c, e := net.DialTimeout("tcp", addr, 200*time.Millisecond)
+			if e == nil {
+				return c, stop
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		stop()
+		t.Fatalf("%s listener not ready", version)
+		return nil, nil
+	}
+	c2, stop2 := start("MBD2")
+	defer stop2()
+	defer c2.Close()
+	mbd3TestConnect(t, c2)
+	c3, stop3 := start("MBD3")
+	defer func() {
+		if stop3 != nil {
+			stop3()
+		}
+	}()
+	defer c3.Close()
+	mbd3TestConnect(t, c3)
+	for i := 0; i < 3; i++ {
+		for _, c := range []net.Conn{c2, c3} {
+			_ = c.SetDeadline(time.Now().Add(15 * time.Second))
+			want := bytes.Repeat([]byte(fmt.Sprintf("mbd3-coexist-%d-", i)), 2048)
+			if _, e := c.Write(want); e != nil {
+				t.Fatal(e)
+			}
+			got := make([]byte, len(want))
+			if _, e := io.ReadFull(c, got); e != nil || !bytes.Equal(got, want) {
+				t.Fatalf("echo: %v", e)
+			}
+		}
+	}
+	sessionsMu.Lock()
+	versions := map[string]int{}
+	var origin *mbd3Origin
+	for _, s := range sessions {
+		versions[s.crypto.protocol]++
+		if s.crypto.protocol == "MBD3" {
+			origin = s.mbd3
+		}
+	}
+	sessionsMu.Unlock()
+	if versions["MBD2"] != 1 || versions["MBD3"] != 1 {
+		t.Fatalf("sessions did not coexist: %v", versions)
+	}
+	if origin == nil {
+		t.Fatal("MBD3 origin missing")
+	}
+	origin.mu.Lock()
+	peer := origin.peer
+	origin.mu.Unlock()
+	if peer == nil || peer.State() != aptcp.StateEstablished {
+		t.Fatal("APTCP peer not established")
+	}
+
+	// Closing MBD3 must release its APTCP peer, not the legacy session.
+	_ = c3.Close()
+	stop3()
+	stop3 = nil
+	deadline := time.Now().Add(5 * time.Second)
+	cleaned := false
+	for time.Now().Before(deadline) {
+		sessionsMu.Lock()
+		legacyOnly := len(sessions) == 1
+		for _, s := range sessions {
+			legacyOnly = legacyOnly && s.crypto.protocol == "MBD2"
+		}
+		sessionsMu.Unlock()
+		if legacyOnly && origin.ctx.Err() != nil && peer.State() == aptcp.StateClosed && origin.srv.SessionsCount() == 0 {
+			cleaned = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !cleaned {
+		t.Fatal("MBD3 teardown did not release its APTCP session independently")
+	}
+	if err := c2.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte("legacy TCP survives MBD3 shutdown")
+	if _, err := c2.Write(want); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(want))
+	if _, err := io.ReadFull(c2, got); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("legacy echo after MBD3 shutdown: %v", err)
+	}
+	t.Log("MBD3 APTCP released; existing MBD2 TCP survived")
+}
+func serveMBD3TestSOCKS(c net.Conn) {
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(time.Minute))
+	var hello [3]byte
+	if _, e := io.ReadFull(c, hello[:]); e != nil || hello != [3]byte{5, 1, 0} {
+		return
+	}
+	if _, e := c.Write([]byte{5, 0}); e != nil {
+		return
+	}
+	var req [10]byte
+	if _, e := io.ReadFull(c, req[:]); e != nil || req[0] != 5 || req[1] != 1 || req[3] != 1 {
+		return
+	}
+	if _, e := c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0}); e != nil {
+		return
+	}
+	_, _ = io.Copy(c, c)
+}
+func mbd3TestConnect(t *testing.T, c net.Conn) {
+	t.Helper()
+	_ = c.SetDeadline(time.Now().Add(15 * time.Second))
+	if _, e := c.Write([]byte{5, 1, 0}); e != nil {
+		t.Fatal(e)
+	}
+	var h [2]byte
+	if _, e := io.ReadFull(c, h[:]); e != nil || h != [2]byte{5, 0} {
+		t.Fatalf("greeting: %x %v", h, e)
+	}
+	if _, e := c.Write([]byte{5, 1, 0, 1, 127, 0, 0, 1, 0, 80}); e != nil {
+		t.Fatal(e)
+	}
+	var reply [10]byte
+	if _, e := io.ReadFull(c, reply[:]); e != nil || reply[1] != 0 {
+		t.Fatalf("CONNECT: %x %v", reply, e)
+	}
+}

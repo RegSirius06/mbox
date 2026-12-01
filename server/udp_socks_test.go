@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"../common/udpwire"
+	"github.com/RegSirius06/mbox/common/udpwire"
 )
 
 func testSOCKSUDPProxy(t *testing.T, responseOverride []byte) (string, <-chan []byte) {

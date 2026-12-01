@@ -98,8 +98,8 @@ session revocation still scans the in-memory session table. Full 10/50/100/
 
 ```sh
 cd ~/src/mbox-main
-GO111MODULE=off go test ./common/controlmeta ./server ./client ./relay
-GO111MODULE=off go test -race ./common/controlmeta ./server ./client ./relay
+GO111MODULE=on go test ./common/controlmeta ./server ./client ./relay
+GO111MODULE=on go test -race ./common/controlmeta ./server ./client ./relay
 python3 -m pytest -q tests
 python3 tools/check-source-layout.py
 cd android && ./tools/build-debug.sh

@@ -153,7 +153,7 @@ trap 'rm -rf -- "$TMP"' EXIT
 for entry in 'server:mbox-server' 'tools/mbox-key:mbox-key' 'tools/mbox-link:mbox-link'; do
   dir=${entry%%:*}; output=${entry#*:}
   installer_step "Build $output"
-  installer_task bash -c 'cd "$1" && GO111MODULE=off go build -trimpath -o "$2" .' _ "$ROOT/$dir" "$TMP/$output"
+  installer_task bash -c 'cd "$1" && GO111MODULE=on go build -trimpath -o "$2" .' _ "$ROOT/$dir" "$TMP/$output"
 done
 installer_step "Build and validate FastCGI relay (local artifact only)"
 installer_task bash "$ROOT/tools/build-relay.sh" "$TMP/relay.fcgi"

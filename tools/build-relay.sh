@@ -12,8 +12,8 @@ TMP="$(mktemp -d)"
 trap 'rm -rf -- "$TMP"' EXIT
 (
   cd "$ROOT/relay"
-  GO111MODULE=off go test ./...
-  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GO111MODULE=off \
+  GO111MODULE=on go test ./...
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GO111MODULE=on \
     go build -trimpath -ldflags='-s -w' -o "$TMP/relay.fcgi" .
 )
 # Verify that the compiled binary understands the current runtime_dir schema.

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"../common/dgram"
-	"../common/udpwire"
+	"github.com/RegSirius06/mbox/common/dgram"
+	"github.com/RegSirius06/mbox/common/udpwire"
 )
 
 // On-demand QUIC DATAGRAM: no periodic PINGs. Retire idle QUIC lanes and

@@ -17,7 +17,7 @@ set +e    # Avoid leaving interactive Bash with errexit enabled
 git status --short
 git diff --check
 python3 -m pytest -q tests
-GO111MODULE=off go test -race ./client ./server ./relay
+GO111MODULE=on go test -race ./client ./server ./relay
 (
   cd native-quic
   go vet ./...

@@ -1,9 +1,9 @@
 package main
 
 import (
-	controlmeta "../common/controlmeta"
-	wire "../common/wire"
 	"crypto/sha256"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
+	wire "github.com/RegSirius06/mbox/common/wire"
 	"io"
 	"log"
 	"net/http"
@@ -108,12 +108,27 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		camouflageNotFound(w)
 		return
 	}
+	if cryptoState.protocol == "MBD3" {
+		s.mbd3, err = newMBD3Origin(s)
+		if err != nil {
+			metricsCounters.sessionRejects.Add(1)
+			applyResponseHeaders(w)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+	}
 	if !registerSession(id, s) {
+		if s.mbd3 != nil {
+			s.mbd3.stop(id)
+		}
 		metricsCounters.sessionRejects.Add(1)
 		applyResponseHeaders(w)
 		w.Header().Set("Retry-After", "2")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
+	}
+	if s.mbd3 != nil {
+		go s.mbd3.run(id, s)
 	}
 	coverSessionOpened()
 	w.Header().Set("Content-Type", camouflage.ContentType)

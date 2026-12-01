@@ -714,6 +714,7 @@ public class MainActivity extends Activity {
         diagnosticsParams.bottomMargin = dp(18);
         content.addView(diagnosticsView, diagnosticsParams);
         addPageAction(content, "Transport settings", "Available while VPN is stopped", () -> TransportSettings.show(this));
+        addPageAction(content, "MBD protocol", TransportSettings.mbd3(this) ? "MBD3 (experimental, TCP only)" : "MBD2 (legacy)", () -> TransportSettings.showProtocol(this));
         addPageAction(content, "UDP routing (developer)", "AUTO / STREAMS only / DATAGRAM only", () -> TransportSettings.showUdpMode(this));
         addPageAction(content, "UDP Lab: STUN through VPN", "Check public UDP IP through active MBox VPN", this::runUdpProbe);
         addPageAction(content, "Export event logs", "Save a private, bounded event journal", this::exportEventLogs);

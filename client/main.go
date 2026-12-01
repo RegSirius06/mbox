@@ -20,7 +20,7 @@ func main() {
 		logCoreFailure(coreFailure{"CONFIG", err})
 	}
 
-	t, err := newTunnel()
+	t, err := newConfiguredTunnel()
 	if err != nil {
 		logCoreFailure(coreFailure{"OPEN", err})
 	}

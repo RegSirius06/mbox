@@ -1,8 +1,8 @@
 package main
 
 import (
-	noise "../common/noise"
 	"bytes"
+	noise "github.com/RegSirius06/mbox/common/noise"
 	"os"
 	"path/filepath"
 	"strings"

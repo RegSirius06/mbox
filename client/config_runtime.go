@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/RegSirius06/mbox/common/mbd3"
 	"net"
 	"net/url"
 	"os"
@@ -10,11 +11,13 @@ import (
 )
 
 type runtimeTransportConfig struct {
-	Listen       string `json:"listen"`
-	URL          string `json:"url"`
-	EgressID     string `json:"egress_id,omitempty"`
-	EnableUDP    bool   `json:"enable_udp,omitempty"`
-	EnableUDPLab bool   `json:"enable_udp_lab,omitempty"`
+	Protocol         string `json:"protocol,omitempty"`
+	APTCPBufferBytes int    `json:"aptcp_buffer_bytes,omitempty"`
+	Listen           string `json:"listen"`
+	URL              string `json:"url"`
+	EgressID         string `json:"egress_id,omitempty"`
+	EnableUDP        bool   `json:"enable_udp,omitempty"`
+	EnableUDPLab     bool   `json:"enable_udp_lab,omitempty"`
 }
 
 type runtimeCryptoConfig struct {
@@ -153,6 +156,21 @@ func loadRuntimeConfig(path string) error {
 	if cfg.Transport.EgressID != "" && !validEgressID(cfg.Transport.EgressID) {
 		return fmt.Errorf("invalid transport.egress_id")
 	}
+	mode := strings.ToUpper(strings.TrimSpace(cfg.Transport.Protocol))
+	if override := strings.TrimSpace(os.Getenv("MBOX_PROTOCOL")); override != "" {
+		mode = strings.ToUpper(override)
+	}
+	if mode == "" {
+		mode = "MBD2"
+	}
+	if mode != "MBD2" && mode != "MBD3" {
+		return fmt.Errorf("invalid transport.protocol")
+	}
+	buffer, err := mbd3.BufferLimit(cfg.Transport.APTCPBufferBytes)
+	if err != nil {
+		return err
+	}
+	clientProtocol, clientAPTCPBuffer = mode, buffer
 	egressID = cfg.Transport.EgressID
 	enableUDPClient = cfg.Transport.EnableUDP || cfg.Transport.EnableUDPLab
 	listen = cfg.Transport.Listen

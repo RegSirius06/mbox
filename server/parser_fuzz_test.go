@@ -1,11 +1,11 @@
 package main
 
 import (
-	wire "../common/wire"
 	"bytes"
+	wire "github.com/RegSirius06/mbox/common/wire"
 	"testing"
 
-	noise "../common/noise"
+	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
 func FuzzHTTPEnvelopeParser(f *testing.F) {

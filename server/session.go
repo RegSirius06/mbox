@@ -103,7 +103,7 @@ func registerSession(id string, s *session) bool {
 	replaceIDs := make(map[string]struct{})
 	if s.deviceID != "" {
 		for existingID, existing := range sessions {
-			if existing.accountID == s.accountID && existing.deviceID == s.deviceID {
+			if existing.accountID == s.accountID && existing.deviceID == s.deviceID && (existing.mbd3 == nil) == (s.mbd3 == nil) {
 				replaceIDs[existingID] = struct{}{}
 			}
 		}
@@ -291,6 +291,9 @@ func closeSessionState(id string, s *session) {
 	}
 	for _, id := range udpIDs {
 		closeUDPFlow(s, id, nil, false)
+	}
+	if s.mbd3 != nil {
+		s.mbd3.stop(id)
 	}
 	log.Printf("SESSION CLOSE %s", redactedSessionID(id))
 }

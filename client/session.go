@@ -6,12 +6,15 @@ import (
 	"net/http"
 )
 
-func newTunnel() (*tunnel, error) {
-	t := &tunnel{
+func newTunnelState() *tunnel {
+	return &tunnel{
 		udpMode: udpModeFromEnv(),
 		streams: make(map[uint32]*localStream), udpFlows: make(map[uint32]*localUDPFlow), upQueues: make(map[uint32][][]byte), upPerStream: make(map[uint32]int), upSpace: make(chan struct{}, 1), wake: make(chan struct{}, 1), downWake: make(chan struct{}, 1), downDeliver: make(chan []byte, 64), done: make(chan struct{}), downPending: make(map[uint64][]byte), nextDown: 1, fatalErr: make(chan error, 1),
 	}
+}
 
+func newTunnel() (*tunnel, error) {
+	t := newTunnelState()
 	var err error
 	t.http, err = newHTTPClient(base)
 	if err != nil {
@@ -48,7 +51,9 @@ func newTunnel() (*tunnel, error) {
 	go t.downDeliveryLoop()
 	go t.uploader()
 	go t.downloader()
-	go t.healthLoop()
+	if clientProtocol != "MBD3" {
+		go t.healthLoop()
+	}
 
 	return t, nil
 }

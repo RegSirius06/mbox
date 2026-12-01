@@ -790,7 +790,7 @@ public class MBoxVpnService extends VpnService {
 
     private synchronized Process startCoreTransport(TransportPolicy.Path path) throws Exception {
         cleanupCoreTransport();
-        long attemptDeadline = SystemClock.elapsedRealtime() + 5_000L;
+        long attemptDeadline = SystemClock.elapsedRealtime() + (TransportSettings.mbd3(this) ? 30_000L : 5_000L);
 
         if (!desiredRunning) {
             throw new InterruptedException("VPN stopped");
@@ -858,7 +858,7 @@ public class MBoxVpnService extends VpnService {
             }
             if (quicLabTransport != null) {
                 processBuilder.environment().put("MBOX_QUIC_UNIX", quicLabTransport.unixPath());
-                if (TransportSettings.datagramsEnabled(this)) { processBuilder.environment().put("MBOX_DATAGRAM", "1"); datagramState = "requested"; }
+                if (!TransportSettings.mbd3(this) && TransportSettings.datagramsEnabled(this)) { processBuilder.environment().put("MBOX_DATAGRAM", "1"); datagramState = "requested"; }
             }
             if (cronetBridge != null) {
                 processBuilder.environment().put("MBOX_HTTP_BRIDGE_ADDR", cronetBridge.address());
@@ -869,6 +869,7 @@ public class MBoxVpnService extends VpnService {
             }
             processBuilder.environment().put("MBOX_UDP_MODE", TransportSettings.udpMode(this).name().toLowerCase(java.util.Locale.ROOT));
             processBuilder.environment().put("MBOX_DEVICE_ID", ProfileStore.installationDeviceId(this));
+            processBuilder.environment().put("MBOX_PROTOCOL", TransportSettings.mbd3(this) ? "MBD3" : "MBD2");
             updatePhase("Starting MBox core and remote authentication…");
             if (SystemClock.elapsedRealtime() >= attemptDeadline)
                 throw new Exception("MBox core startup exceeded 5-second attempt");

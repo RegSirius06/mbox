@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync"
 
-	controlmeta "../common/controlmeta"
-	noise "../common/noise"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
+	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
 const (
@@ -30,6 +30,7 @@ var (
 )
 
 type cryptoState struct {
+	protocol   string
 	controlKey [32]byte
 	up         *noise.CipherState // receive: client -> server
 	down       *noise.CipherState // send: server -> client
@@ -127,11 +128,25 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 	if err != nil {
 		return nil, nil, errors.New("open authentication failed")
 	}
+	protocol := "MBD2"
+	if len(payload) >= 4 && bytes.Equal(payload[:4], []byte("MBD3")) {
+		if !experimentalMBD3Enabled {
+			return nil, nil, errors.New("unsupported Noise protocol")
+		}
+		protocol = "MBD3"
+		payload = append([]byte("MBD2"), payload[4:]...)
+	} else if !legacyMBD2Enabled {
+		return nil, nil, errors.New("unsupported Noise protocol")
+	}
 	deviceID, egressID, err := parseNoiseRoutePayload(payload)
 	if err != nil {
 		return nil, nil, errors.New("open authentication failed")
 	}
-	msg2, send, recv, err := hs.WriteMessage([]byte(sid))
+	reply := []byte(sid)
+	if protocol == "MBD3" {
+		reply = append([]byte("MBD3"), reply...)
+	}
+	msg2, send, recv, err := hs.WriteMessage(reply)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -142,7 +157,7 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	return &cryptoState{controlKey: key, up: recv, down: send, clientID: clientID, accountID: policy.AccountID, deviceID: deviceID, egressID: egressID, authPSKHash: sha256.Sum256(policy.PSK)}, msg2, nil
+	return &cryptoState{protocol: protocol, controlKey: key, up: recv, down: send, clientID: clientID, accountID: policy.AccountID, deviceID: deviceID, egressID: egressID, authPSKHash: sha256.Sum256(policy.PSK)}, msg2, nil
 }
 
 func cryptoAAD(sid string, header []byte, chunkIndex uint16, chunkLen uint16) []byte {

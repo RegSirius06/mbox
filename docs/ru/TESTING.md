@@ -9,8 +9,8 @@ python3 tools/check-release-docs.py
 python3 tools/check-source-layout.py
 bash tools/secret-scan.sh
 python3 -m pytest -q tests
-GO111MODULE=off go test -race ./common/dgram ./common/noise ./client ./server ./relay
-GO111MODULE=off go vet ./common/dgram ./common/noise ./client ./server ./relay
+GO111MODULE=on go test -race ./common/dgram ./common/noise ./client ./server ./relay
+GO111MODULE=on go vet ./common/dgram ./common/noise ./client ./server ./relay
 (cd native-quic && go vet ./... && go test -race -count=1 ./...)
 ```
 

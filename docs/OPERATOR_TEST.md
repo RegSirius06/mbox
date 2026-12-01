@@ -41,7 +41,7 @@ Use the same device and keep only one variable changed at a time.
 Example probe:
 
 ```bash
-GO111MODULE=off go build -o /tmp/mbox-netprobe ./tools/mbox-netprobe
+GO111MODULE=on go build -o /tmp/mbox-netprobe ./tools/mbox-netprobe
 /tmp/mbox-netprobe -json https://FUN_HOST/ https://RU_HOST/ | tee probe.jsonl
 ```
 

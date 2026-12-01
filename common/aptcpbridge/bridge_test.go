@@ -1,4 +1,4 @@
-package aptcplab
+package aptcpbridge
 
 import (
 	"context"
@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-func dialLocal(t *testing.T, b *bridge) net.Conn {
+func dialLocal(t *testing.T, b *Bridge) net.Conn {
 	t.Helper()
-	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(b.port())), time.Second)
+	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(b.Port())), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,11 +21,11 @@ func dialLocal(t *testing.T, b *bridge) net.Conn {
 }
 
 func TestBridgeSwitchAndOffline(t *testing.T) {
-	b, err := newBridge()
+	b, err := New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(b.close)
+	t.Cleanup(b.Close)
 	// Offline: local TCP accepts, then closes; no external dial.
 	c := dialLocal(t, b)
 	if _, err := c.Read(make([]byte, 1)); err != io.EOF {
@@ -33,7 +33,7 @@ func TestBridgeSwitchAndOffline(t *testing.T) {
 	}
 	for _, value := range []byte{'A', 'B'} {
 		started := make(chan struct{})
-		b.setCarrier(func(ctx context.Context) (net.Conn, error) {
+		b.SetCarrier(func(ctx context.Context) (net.Conn, error) {
 			a, z := net.Pipe()
 			go func() { defer z.Close(); close(started); _, _ = z.Write([]byte{value}); _, _ = io.Copy(io.Discard, z) }()
 			return a, nil
@@ -44,7 +44,7 @@ func TestBridgeSwitchAndOffline(t *testing.T) {
 		if _, err := io.ReadFull(c, data[:]); err != nil || data[0] != value {
 			t.Fatalf("carrier %c: %q %v", value, data, err)
 		}
-		b.setCarrier(nil)
+		b.SetCarrier(nil)
 		if _, err := c.Read(data[:]); err != io.EOF {
 			t.Fatalf("old carrier remains open: %v", err)
 		}
@@ -52,13 +52,13 @@ func TestBridgeSwitchAndOffline(t *testing.T) {
 }
 
 func TestBridgeCancelsPendingDial(t *testing.T) {
-	b, err := newBridge()
+	b, err := New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(b.close)
+	t.Cleanup(b.Close)
 	started, finished := make(chan struct{}), make(chan struct{})
-	b.setCarrier(func(ctx context.Context) (net.Conn, error) {
+	b.SetCarrier(func(ctx context.Context) (net.Conn, error) {
 		close(started)
 		<-ctx.Done()
 		close(finished)
@@ -70,7 +70,7 @@ func TestBridgeCancelsPendingDial(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("dial did not start")
 	}
-	b.setCarrier(nil)
+	b.SetCarrier(nil)
 	select {
 	case <-finished:
 	case <-time.After(time.Second):

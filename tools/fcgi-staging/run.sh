@@ -97,10 +97,10 @@ mkdir -m 0700 "$work/www" "$work/relay-runtime" "$work/fcgid-ipc"
 # Compile a separate, fail-closed test-only binary with a 2s limit;
 # production builds still use their unchanged 45s limit.
 if [[ "$crash_test" == 3 || "$crash_test" == 4 ]]; then
-  (cd "$root" && CGO_ENABLED=0 GO111MODULE=off go build \
+  (cd "$root" && CGO_ENABLED=0 GO111MODULE=on go build \
      -tags mbox_fcgistage_watchdog -o "$work/www/relay.fcgi" ./relay)
 else
-  (cd "$root" && CGO_ENABLED=0 GO111MODULE=off go build -o "$work/www/relay.fcgi" ./relay)
+  (cd "$root" && CGO_ENABLED=0 GO111MODULE=on go build -o "$work/www/relay.fcgi" ./relay)
 fi
 chmod 0700 "$work/www/relay.fcgi"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \

@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	noise "../common/noise"
+	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
 func TestNoiseTransportRecordMultiChunkRoundTrip(t *testing.T) {

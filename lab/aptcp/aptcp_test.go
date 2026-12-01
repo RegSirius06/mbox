@@ -3,6 +3,7 @@ package aptcplab
 import (
 	"bytes"
 	"context"
+	"github.com/RegSirius06/mbox/common/aptcpbridge"
 	"io"
 	"net"
 	"testing"
@@ -38,26 +39,28 @@ func TestAPTCPLocalCarrierHandover(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 	origin := srv.Addr().String()
-	a, err := newBridge()
+	a, err := aptcpbridge.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(a.close)
-	b, err := newBridge()
+	t.Cleanup(a.Close)
+	b, err := aptcpbridge.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(b.close)
-	a.setCarrier(tcpDial(origin))
-	b.setCarrier(tcpDial(origin))
-	local, err := newBridge()
+	t.Cleanup(b.Close)
+	a.SetCarrier(aptcpbridge.TCPDial(origin))
+	b.SetCarrier(aptcpbridge.TCPDial(origin))
+	local, err := aptcpbridge.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(local.close)
-	route := func(x *bridge) func(context.Context) (net.Conn, error) { return tcpDial(x.ln.Addr().String()) }
-	local.setCarrier(route(a))
-	client, err := aptcp.NewClient("127.0.0.1", local.port(), timeout, nil)
+	t.Cleanup(local.Close)
+	route := func(x *aptcpbridge.Bridge) func(context.Context) (net.Conn, error) {
+		return aptcpbridge.TCPDial(x.Addr().String())
+	}
+	local.SetCarrier(route(a))
+	client, err := aptcp.NewClient("127.0.0.1", local.Port(), timeout, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,8 +81,8 @@ func TestAPTCPLocalCarrierHandover(t *testing.T) {
 	}
 	checkTransfer(t, client, peer, bytes.Repeat([]byte("before-up"), 1024))
 	checkTransfer(t, peer, client, bytes.Repeat([]byte("before-down"), 1024))
-	for _, next := range []*bridge{b, a} {
-		local.setCarrier(nil)
+	for _, next := range []*aptcpbridge.Bridge{b, a} {
+		local.SetCarrier(nil)
 		await(t, "both sockets disconnected", func() bool {
 			return client.State() == aptcp.StateDisconnectedWaiting && peer.State() == aptcp.StateDisconnectedWaiting
 		})
@@ -90,7 +93,7 @@ func TestAPTCPLocalCarrierHandover(t *testing.T) {
 		if n, err := peer.Write(down); err != nil || n != len(down) {
 			t.Fatalf("offline down: %d %v", n, err)
 		}
-		local.setCarrier(route(next))
+		local.SetCarrier(route(next))
 		await(t, "resumed", func() bool { return client.State() == aptcp.StateEstablished && peer.State() == aptcp.StateEstablished })
 		if !bytes.Equal(id, client.SessionID()) || !bytes.Equal(id, peer.SessionID()) || srv.SessionsCount() != 1 {
 			t.Fatal("logical session replaced")
@@ -149,13 +152,13 @@ func TestAPTCPOfflineExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
-	local, err := newBridge()
+	local, err := aptcpbridge.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(local.close)
-	local.setCarrier(tcpDial(srv.Addr().String()))
-	client, err := aptcp.NewClient("127.0.0.1", local.port(), timeout, nil)
+	t.Cleanup(local.Close)
+	local.SetCarrier(aptcpbridge.TCPDial(srv.Addr().String()))
+	client, err := aptcp.NewClient("127.0.0.1", local.Port(), timeout, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +173,7 @@ func TestAPTCPOfflineExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = peer.Close() })
-	local.setCarrier(nil)
+	local.SetCarrier(nil)
 	await(t, "session expired", func() bool {
 		return client.State() == aptcp.StateClosed && peer.State() == aptcp.StateClosed && srv.SessionsCount() == 0
 	})
