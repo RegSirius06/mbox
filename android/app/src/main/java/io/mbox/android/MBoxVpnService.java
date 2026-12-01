@@ -100,6 +100,7 @@ public class MBoxVpnService extends VpnService {
     private volatile boolean terminalFailure;
     private volatile boolean cleaning;
     private Thread supervisor;
+    private ResourceDiagnostics resources;
     private volatile Process mbox;
     private volatile int corePid;
     private volatile Mbd3Carriers mbd3Carriers;
@@ -136,6 +137,10 @@ public class MBoxVpnService extends VpnService {
     @Override
     public void onCreate() {
         super.onCreate();
+        resources = new ResourceDiagnostics(this, () -> desiredRunning
+                ? (TransportSettings.mbd3(this) ? "MBD3" : "MBD2") + "_STATE_" + state.name()
+                    + "_PATH_" + ("QUIC".equals(activeTransport) ? "QUIC" : "HTTPS".equals(activeTransport) ? "HTTPS" : "NONE")
+                : null);
         MBoxEventLog.event(this, "APP_SERVICE_CREATED");
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         manager.createNotificationChannel(new NotificationChannel(
@@ -277,6 +282,7 @@ public class MBoxVpnService extends VpnService {
         desiredRunning = true;
         markLabUnavailable();
         MBoxEventLog.event(this, "VPN_START");
+        resources.start();
         stoppedLogged.set(false);
         synchronized (this) {
             if (supervisor == null || !supervisor.isAlive()) {
@@ -812,7 +818,9 @@ public class MBoxVpnService extends VpnService {
     }
 
     private void updateState(State newState, String error) {
+        State previous = state;
         state = newState;
+        if (previous != newState) MBoxEventLog.event(this, "VPN_STATE_" + newState.name());
         lastError = MBoxLogSanitizer.sanitize(error);
         MBoxTileService.requestRefresh(this);
     }
@@ -912,6 +920,7 @@ public class MBoxVpnService extends VpnService {
                 throw new Exception("MBox core startup exceeded 5-second attempt");
             Process process = processBuilder.start();
             mbox = process;
+            MBoxEventLog.event(this, mbd3Mode ? "CORE_STARTED_MBD3" : "CORE_STARTED_MBD2");
             CoreDiagnostics diagnostics = new CoreDiagnostics();
             coreDiagnostics = diagnostics;
             new Thread(() -> readCoreLog(process, coreReady, remoteVerified, diagnostics), "MBox-log").start();
@@ -936,6 +945,7 @@ public class MBoxVpnService extends VpnService {
     private void readCoreLog(Process process, CountDownLatch ready, CountDownLatch verified, CoreDiagnostics diagnostics) {
         String verifiedMbd3Path = null;
         long verifiedMbd3Generation = 0;
+        Mbd3EventDiagnostics mbd3Events = new Mbd3EventDiagnostics(event -> MBoxEventLog.event(this, event));
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
             String line;
             while ((line = reader.readLine()) != null) {
@@ -945,6 +955,8 @@ public class MBoxVpnService extends VpnService {
                 if (fatalEvent != null) { CoreDiagnostics.lastFatal = fatalEvent; MBoxEventLog.event(this, fatalEvent); }
                 String buildEvent = diagnostics.acceptBuild(line);
                 if (buildEvent != null) { MBoxEventLog.event(this, buildEvent); continue; }
+                String resourceEvent = CoreDiagnostics.resourceEvent(line, "CORE");
+                if (resourceEvent != null) { if (process == mbox) MBoxEventLog.event(this, resourceEvent); continue; }
                 if (diagnostics.acceptStats(line, SystemClock.elapsedRealtime())) continue;
                 String httpEvent = CoreDiagnostics.httpFailure(line);
                 if (httpEvent != null) { MBoxEventLog.event(this, httpEvent); continue; }
@@ -965,6 +977,7 @@ public class MBoxVpnService extends VpnService {
                 }
                 // Keep each authenticated liveness event out of verbose logcat.
                 if (process == mbox && desiredRunning && mbd3Carriers != null) {
+                    mbd3Events.accept(line, SystemClock.elapsedRealtime());
                     if (line.contains("NET stage=MBD3 code=CARRIER_LOST")) {
                         updateState(State.RECOVERING, "");
                         updatePhase("MBD3 recovering authenticated carrier…");
@@ -977,6 +990,7 @@ public class MBoxVpnService extends VpnService {
                             catch (NumberFormatException ignored) { }
                         }
                     } else if (line.contains("NET stage=MBD3 code=RECOVERY_EXHAUSTED")) {
+                        mbd3Events.exhausted(SystemClock.elapsedRealtime());
                         terminalFailure = true;
                         getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit().putBoolean(PREF_TERMINAL_FAILURE, true).commit();
                         MBoxEventLog.event(this, "MBD3_RECOVERY_EXHAUSTED");
@@ -991,6 +1005,7 @@ public class MBoxVpnService extends VpnService {
                         Network current = networkMonitor == null ? connectivityManager.getActiveNetwork() : networkMonitor.currentNetwork();
                         boolean valid = verifiedMbd3Path != null && carriers.verified(verifiedMbd3Path, verifiedMbd3Generation, current);
                         if (!valid) continue;
+                        mbd3Events.verified(verifiedMbd3Path, verifiedMbd3Generation);
                         activeTransport = verifiedMbd3Path;
                         verifiedMbd3Path = null;
                         if (verified.getCount() == 0) {
@@ -1022,6 +1037,9 @@ public class MBoxVpnService extends VpnService {
             if (!cleaning && desiredRunning && process == mbox) {
                 Log.w(TAG, "core log reader stopped: " + MBoxLogSanitizer.sanitize(error.toString()));
             }
+        } finally {
+            mbd3Events.ended(SystemClock.elapsedRealtime());
+            MBoxEventLog.event(this, "CORE_LOG_END");
         }
     }
 
@@ -1103,6 +1121,7 @@ public class MBoxVpnService extends VpnService {
             if (tun == null) {
                 throw new Exception("Android не создал fail-closed VPN TUN");
             }
+            MBoxEventLog.event(this, "VPN_TUN_ESTABLISHED");
         }
 
         File hevConfig = new File(getFilesDir(), "hev.yml");
@@ -1132,6 +1151,7 @@ public class MBoxVpnService extends VpnService {
             Process process = mbox;
             mbox = null;
             if (process != null && process.isAlive()) {
+                MBoxEventLog.event(this, "CORE_STOP_REQUESTED");
                 process.destroy();
                 try {
                     if (!process.waitFor(2, TimeUnit.SECONDS)) {
@@ -1177,8 +1197,10 @@ public class MBoxVpnService extends VpnService {
         try {
             if (tun != null) {
                 tun.close();
+                MBoxEventLog.event(this, "VPN_TUN_CLOSED");
             }
         } catch (Exception ignored) {
+            MBoxEventLog.event(this, "VPN_TUN_CLOSE_ERROR");
         }
         tun = null;
         activeTransport = "";
@@ -1195,6 +1217,7 @@ public class MBoxVpnService extends VpnService {
     public void onDestroy() {
         Log.i(TAG, "VPN LIFECYCLE onDestroy");
         desiredRunning = false;
+        if (resources != null) resources.close();
         Thread thread;
         synchronized (this) {
             thread = supervisor;

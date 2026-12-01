@@ -24,3 +24,25 @@ MBD3 uses an app-private atomic descriptor with protected Cronet and QUIC gatewa
 UDP OPEN/READY/CLOSE stay in the reliable logical mux; packet payload is sent only through the active physical Noise carrier, using the existing authenticated QUIC DATAGRAM lane or stream fallback. No UDP payload is written to APTCP. A carrier change preserves the logical HEV/SOCKS5 association, but in-flight datagrams may be lost or reordered. A new DATAGRAM attachment uses the new physical Noise SID, fresh keys and epoch; strict DATAGRAM mode does not silently use streams. Existing association idle/rate/quota rules still apply. Physical offline terminates the whole logical session.
 
 For the personal APK retain the beta.5.1 versionName and versionCode 13; keep the exact core commit in diagnostics and do not publish or tag the experimental binary. A future beta.5.2 release needs a greater versionCode and the same signer.
+
+### Private device acceptance journal
+
+The existing bounded two-file local event journal now contains fixed-label VPN state,
+TUN lifecycle, core lifecycle, APTCP binding, carrier loss/resume, elapsed recovery
+milliseconds, recovery windows/pauses, and authenticated path/generation changes.
+`CARRIER_RESUMED` means the logical probe succeeded; `PATH_VERIFIED` additionally
+requires the current Android gateway to match. Repeated health checks are not events.
+`CORE_LOG_END` means the log pipe ended, not necessarily a crash.
+
+During VPN service use a local sample is taken immediately and every five minutes:
+Android-process PSS and cumulative CPU milliseconds, protocol/state/path, display
+and Doze state, device battery percent, charge counter (uAh), charging-source flags
+and average battery current (uA, signed). The Android-native MBox and QUIC processes
+sample their own current RSS, peak RSS (KiB) and cumulative CPU milliseconds at the
+same nominal interval independently. Native samples reset on process restart.
+PSS and RSS are different accounting metrics; never sum them as total unique memory.
+`NA` denotes unavailable measurements. Battery values are device-wide, not per-app
+energy attribution. Compare matched MBD2/MBD3 periods on the same handset with the
+same screen/charging/workload conditions. No root, extra permissions, network
+requests, alarms or wake locks are introduced. Deep sleep can delay sample times.
+All records stay local until the user explicitly exports the event journal.

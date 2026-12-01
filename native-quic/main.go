@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/RegSirius06/mbox/common/procdiag"
 	"github.com/quic-go/quic-go/http3"
 )
 
@@ -125,6 +126,7 @@ func run(args []string) error {
 			defer cancel()
 			return probeHTTP3(ctx, c, remoteURL)
 		}
+		defer procdiag.Start("QUIC")()
 		if *datagrams && *unixListen != "" {
 			laneListener, err := startClientDatagrams(*unixListen+".dgram", remoteURL, paths, transport)
 			if err != nil {
