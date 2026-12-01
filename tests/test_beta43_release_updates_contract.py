@@ -19,21 +19,20 @@ def test_github_link_visible_on_home_and_release_check_vpn_only():
     assert 'releases.setOnClickListener(v -> openGithubReleases())' in MAIN
     assert 'ReleaseUpdates.maybeCheck(this)' in MAIN
     assert 'caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)' in UPDATES
-    assert 'vpn.openConnection(new URL(API))' in UPDATES
+    assert 'vpn.openConnection(new URL(url))' in UPDATES
     assert 'getState() != MBoxVpnService.State.CONNECTED' in UPDATES
-    assert 'https://api.github.com/repos/RegSirius06/mbox/releases?per_page=5' in UPDATES
+    assert 'https://api.github.com/repos/RegSirius06/mbox/releases' in UPDATES
     assert 'https://github.com/RegSirius06/mbox/releases' in UPDATES
     assert 'setInstanceFollowRedirects(false)' in UPDATES
-    assert 'MAX_BYTES = 256 * 1024' in UPDATES
+    assert 'MAX_BYTES = 1024 * 1024' in UPDATES
     assert 'INTERVAL_MS = 6 * 60 * 60 * 1000L' in UPDATES
-    assert 'prefs.getString("last_notified", "")' in UPDATES
     assert 'release.optBoolean("draft", true)' in UPDATES
-    assert 'addAction(android.R.drawable.ic_menu_view' in UPDATES
-    assert 'ru ? "Остаться в MBox"' in UPDATES
-    assert 'ru ? "Открыть GitHub"' in UPDATES
+    assert 'last_notified' not in UPDATES
+    assert 'manager.notify(' not in UPDATES
     assert 'ReleaseUpdates.dismiss(this)' in MAIN
-    assert 'ReleaseUpdates.ACTION_STAY' in MAIN
-    assert 'ReleaseUpdates.ACTION_GITHUB' in MAIN
+    assert 'UpdatePanel.addBetaToggle(this, content)' in MAIN
+    assert 'updatePanel.refresh()' in MAIN
+    assert 'telegram.setOnClickListener' in MAIN
 
 
 def test_foreground_service_stop_action_on_both_notifications():

@@ -1,3 +1,9 @@
+# Changelog
+
+## 1.0.0-beta.5.1 (candidate)
+
+Stability, recovery, diagnostics, DATAGRAM epoch fixes and in-app signed updates. See [release notes](RELEASE_NOTES.md). Device acceptance pending.
+
 ## 1.0.0-beta.5 — public beta
 
 - **AUTO and recovery:** QUIC preference, HTTPS fallback after QUIC failure, a five-second transport activation budget, automatic recovery stops after five unsuccessful cycles, and failure diagnostics. A QUIC failback probe is scheduled every 30 minutes when conditions permit, without first disconnecting working HTTPS. Manual modes remain available. A full parallel race between authenticated transport candidates is not implemented.

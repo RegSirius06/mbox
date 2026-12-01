@@ -1,4 +1,4 @@
-# Server setup — 1.0.0-beta.5
+# Server setup — 1.0.0-beta.5.1
 [Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md)
 
 Use a Linux VPS with root SSH, required Go/system packages, configured TLS and network endpoints. A separate FastCGI shared host is optional. Origin routes to a configured local SOCKS5 exit; the relay is an ingress, not the exit.

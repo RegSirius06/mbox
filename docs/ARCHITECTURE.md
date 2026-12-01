@@ -1,4 +1,4 @@
-# Architecture — 1.0.0-beta.5
+# Architecture — 1.0.0-beta.5.1
 [Русский](ru/ARCHITECTURE.md) · [Security](SECURITY.md)
 
 Android VpnService/TUN → HEV → Go core / Noise / record v2 → QUIC/HTTP3 gateway or HTTPS/Cronet (optional FastCGI) → Origin → allowlisted SOCKS5 exit. Gateway and relay are ingress components; different exit countries do not imply independent origins.

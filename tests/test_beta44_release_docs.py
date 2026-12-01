@@ -20,7 +20,7 @@ def test_compatibility_and_risks_in_both_languages():
                 'v1 больше не выдаются' in root)
         assert 'DATAGRAM' in root and 'STREAMS' in root
         assert 'REG.RU' in notes and ('CPU' in notes)
-        assert '1.0.0-beta.5' in notes
+        assert '1.0.0-beta.5.1' in notes
 
 def test_historical_docs_retained():
     for path in ('docs/BETA4_3_STATUS.md','docs/ru/BETA4_3_STATUS.md'):

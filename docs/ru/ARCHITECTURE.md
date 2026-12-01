@@ -1,4 +1,4 @@
-# Архитектура — 1.0.0-beta.5
+# Архитектура — 1.0.0-beta.5.1
 [English](../ARCHITECTURE.md) · [Безопасность](SECURITY.md)
 
 Android VpnService/TUN → HEV → Go core / Noise / record v2 → шлюз QUIC/HTTP3 или HTTPS/Cronet (опциональный FastCGI) → Origin → разрешённый SOCKS5-выход. Шлюз и relay являются входами; разные страны выхода не означают независимые Origin.

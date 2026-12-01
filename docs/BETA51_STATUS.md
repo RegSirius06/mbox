@@ -37,10 +37,12 @@ without the maintainer's explicit decision.
   layout and documentation gates, ARM64 binaries and assembleRelease.
   Signed APK installation and device verification remain pending.
 
-- 05 (working patch): threshold raised to 15 unsuccessful recovery cycles,
+- 05 (maintainer reported tests passed): threshold raised to 15 unsuccessful recovery cycles,
   automatic retries continue indefinitely for transient failures. Reset the
   counter immediately after authenticated verification, retain bounded backoff
   until stable connectivity. Show configured emoji in names, not inferred flags.
+
+- 06: in-app release banner, stable/beta selection, explicit VPN-only APK download and Android installer handoff; versionName 1.0.0-beta.5.1 / versionCode 13. Device acceptance and actual signed update remain open.
 
 ## Evidence and decisions
 
@@ -61,7 +63,7 @@ No wire format, authentication, queue/replay, server or relay changes in 02.
   labels; no causal claim for REG.RU HTTP 500, no relay changes without evidence.
 - #29, #30, #32, #35, #36, #37: physical power/leak/Lockdown/installer/rollback,
   network, sleep and notification tests remain. No success claim from mocks.
-- #31: update notification edge cases and real prerelease acceptance remain.
+- #31: new in-app update UI; real download, certificate mismatch, permission and installation acceptance remain.
 - #33, #34, #42: revised client lifecycle, recovery and diagnostics; real
   partial failures and failback still need verification. Parallel authenticated
   race remains open: same-device OPEN supersedes a live beta.5 session.
@@ -74,9 +76,9 @@ No wire format, authentication, queue/replay, server or relay changes in 02.
 
 ## Next
 
-1. Apply/commit 04, run full CI-equivalent checks, build a candidate APK.
+1. Apply/commit 06, run full CI-equivalent checks, build a candidate APK.
    Do not use the release tag or overwrite the old signed artifact.
-2. Finish release identity/versionCode and release notes before a public beta.5.1.
+2. Verify release identity/versionCode and release notes before a public beta.5.1.
    Confirm existing signing identity and in-place update on a spare device.
 3. Test beta.5.1 client with beta.5 Origin, relay and QUIC gateway. Test beta.5
    client with beta.5.1 Origin on authorized staging before deploying the

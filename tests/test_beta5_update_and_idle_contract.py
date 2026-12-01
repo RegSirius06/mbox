@@ -11,11 +11,12 @@ def test_update_checks_on_authenticated_connect_and_activity_open():
     update = (SRC / 'ReleaseUpdates.java').read_text()
     assert 'ReleaseUpdates.maybeCheck(this);' in service
     assert 'ReleaseUpdates.maybeCheck(this);' in main
-    assert 'vpn.openConnection(new URL(API))' in update
+    assert 'vpn.openConnection(new URL(url))' in update
     assert 'caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)' in update
     assert 'RETRY_MS = 60_000L' in update
     assert 'lastSuccessElapsed' in update
-    assert '.setSmallIcon(R.drawable.ic_mbox_tile)' in update
+    assert 'new Notification.Builder' not in update
+    assert 'ReleaseUpdates.available(activity)' in (SRC / 'UpdatePanel.java').read_text()
 
 
 def test_https_idle_is_event_driven_not_polled():

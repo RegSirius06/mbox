@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only beta.5 working-tree documentation and release identity gate.
+"""Read-only beta.5.1 working-tree documentation and release identity gate.
 
 Dated earlier-beta docs are historical evidence and are intentionally excluded
 from current-version assertions. Fail closed on missing links in active docs.
@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '1.0.0-beta.5'
+VERSION = '1.0.0-beta.5.1'
 ACTIVE = [
     'README.md', 'README.ru.md', 'CHANGELOG.md', 'CHANGELOG.ru.md',
     'RELEASE_NOTES.md', 'RELEASE_NOTES.ru.md',
@@ -40,14 +40,14 @@ def fail(message):
 def check():
     ok = True
     if (ROOT/'VERSION').read_text().strip() != VERSION:
-        ok = fail('VERSION is not beta.5')
+        ok = fail('VERSION is not beta.5.1')
     code=(ROOT/'android/app/build.gradle').read_text()
-    for part in ("versionCode 12", "versionName '1.0.0-beta.5'", "applicationId 'io.mbox.android'"):
+    for part in ("versionCode 13", "versionName '1.0.0-beta.5.1'", "applicationId 'io.mbox.android'"):
         if part not in code: ok = fail('Gradle version or applicationId: '+part)
     for rel, marker in (
-        ('tools/mboxctl/mboxctl.py', 'mboxctl 1.0.0-beta.5'),
+        ('tools/mboxctl/mboxctl.py', 'mboxctl 1.0.0-beta.5.1'),
         ('tools/build-release-apk.sh', VERSION),
-        ('tools/check-production-apk.sh', "versionCode='12' versionName='1.0.0-beta.5'"),
+        ('tools/check-production-apk.sh', "versionCode='13' versionName='1.0.0-beta.5.1'"),
     ):
         if marker not in (ROOT/rel).read_text(): ok=fail('release source mismatch: '+rel)
     for rel in ACTIVE:
@@ -62,7 +62,7 @@ def check():
             if not (p.parent/path).exists(): ok=fail('dead local link: '+rel+' -> '+path)
     for rel, marker in REQUIRED:
         if marker not in (ROOT/rel).read_text(): ok=fail('missing feature/risk marker: '+rel+': '+marker)
-    if ok: print(f'PASS: beta.5 version, signer gate and {len(ACTIVE)} current EN/RU docs checked')
+    if ok: print(f'PASS: beta.5.1 version, signer gate and {len(ACTIVE)} current EN/RU docs checked')
     return 0 if ok else 1
 
 if __name__=='__main__': sys.exit(check())

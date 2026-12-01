@@ -11,8 +11,7 @@
   profile and subscription formats. Update the client first and verify against
   the existing Origin, QUIC gateway and relay. Do not regenerate keys or links.
 - Use the existing signing identity and an in-place Android installation.
-  The final release must have a higher versionCode; the development checkout
-  retains beta.5 release metadata until the final release-identity update.
+  The candidate uses versionCode 13, above beta.5 versionCode 12.
 - Back up the existing server configuration, credentials, subscription DB,
   custom systemd units/ACL and relay state using the existing installer and
   [safe relay deployment guide](SAFE_SSH_RELAY_DEPLOY.md). Do not put secrets
@@ -37,8 +36,7 @@
   beta.5. Сначала проверить новый клиент на действующем Origin/QUIC/relay.
   Не менять ключи, URL и подписки только ради номера версии.
 - Использовать существующую подпись APK и установку поверх старого приложения.
-  Финальный versionCode должен быть увеличен; рабочая ветка пока сохраняет
-  маркировку beta.5 до финального обновления release identity.
+  Кандидат использует versionCode 13 (у beta.5 — 12).
 - Перед согласованным обновлением сервера сохранить конфигурации, ключи,
   БД подписок, пользовательские systemd units, ACL и состояние relay.
   Использовать существующие механизмы install.sh и [безопасный деплой](SAFE_SSH_RELAY_DEPLOY.md).

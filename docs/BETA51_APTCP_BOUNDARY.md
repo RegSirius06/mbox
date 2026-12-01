@@ -39,3 +39,21 @@ QUIC -> HTTPS -> QUIC handover, preserving a logical session and TCP streams,
 with loss/duplication/reordering, simultaneous flows, memory bounds, cancellation,
 network loss, prolonged sleep and separate UDP verification. Compare against
 beta.5.1 measurements and keep production deployment outside the experiment.
+
+## Maintenance and transport race acceptance
+
+Keep a maintained beta.5.x branch using MBD2. Start the experimental beta.6
+branch from a tested beta.5.1 commit without requiring the production server
+to adopt MBD3. Backport confirmed stability fixes in either direction when
+applicable. An initial three-hour device smoke test is a development gate,
+not evidence of long-sleep, power, or physical leak acceptance.
+
+Desired AUTO: start bounded QUIC and HTTPS candidates concurrently after a
+carrier failure; first authenticated usable candidate serves traffic, QUIC
+gets preference if it subsequently becomes ready. A replacement must not
+invalidate the currently serving session before promotion. Old MBD2 cannot
+safely run two same-device OPENs; do not bypass admission with fake identities.
+Implement the full race with explicit session/activation semantics on staging
+rather than falsely claiming it from an H3-only reachability test. Beta.6 may
+use a new wire format (provisionally MBD3), but removal of MBD2 is a separate
+migration decision, not a prerequisite for the isolated experiment.
