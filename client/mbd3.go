@@ -105,6 +105,7 @@ func newMBD3Tunnel(outer *tunnel, factory mbd3CarrierFactory, paths *mbd3PathMan
 	inner := newTunnelState()
 	inner.sid = outer.sid
 	inner.mbd3Logical = true
+	inner.setMBD3UDPCarrier(outer)
 	inner.healthWake = make(chan struct{}, 1)
 	finished := make(chan struct{})
 	inner.mbd3Close = func() { inner.fail(errors.New("MBD3 stopped")); <-finished }

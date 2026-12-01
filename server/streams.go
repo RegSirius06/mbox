@@ -32,6 +32,11 @@ func appendFrameLocked(s *session, streamID uint32, typ byte, payload []byte, ex
 	if s.closed {
 		return fmt.Errorf("session closed")
 	}
+	if s.mbd3 != nil && typ == frameUDPData &&
+		(s.downBytes+required > 64*1024 || s.downBytes+required > runtimeLimits.MaxDownQueueBytes/4 ||
+			globalQueuedBytes.Load()+int64(required) > int64(runtimeLimits.GlobalQueuedBytes)*3/4) {
+		return nil
+	}
 	if s.downBytes+required > runtimeLimits.MaxDownQueueBytes {
 		return fmt.Errorf("down queue overflow")
 	}
@@ -181,6 +186,16 @@ func streamReader(s *session, id uint32, st *stream) {
 
 func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 	if s.mbd3 != nil {
+		if typ == frameUDPData {
+			logical := activeMBD3UDPLogical(s)
+			if logical == nil || !enableUDPLabServer || udpFlowDatagramsOnly(logical, streamID) {
+				return nil
+			}
+			// Datagram congestion, missing association or a stale carrier must
+			// not tear down the APTCP stream. Existing validation still applies.
+			_ = onUDPData(logical, streamID, payload)
+			return nil
+		}
 		if streamID == 0 || (typ != frameOpen && typ != frameData && typ != frameWindow && typ != frameClose) {
 			return fmt.Errorf("invalid MBD3 carrier frame")
 		}

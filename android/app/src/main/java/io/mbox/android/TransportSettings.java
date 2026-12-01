@@ -174,7 +174,7 @@ final class TransportSettings {
         if (!stopped(a)) return;
         new AlertDialog.Builder(a)
                 .setTitle("MBD protocol (experimental)")
-                .setSingleChoiceItems(new String[]{"MBD2 (legacy)", "MBD3 (experimental, TCP only)"}, mbd3(a) ? 1 : 0,
+                .setSingleChoiceItems(new String[]{"MBD2 (legacy)", "MBD3 (experimental)"}, mbd3(a) ? 1 : 0,
                         (dialog, which) -> {
                             if (stopped(a)) a.getSharedPreferences("mbd3_experimental", Context.MODE_PRIVATE).edit().putBoolean("enabled", which == 1).commit();
                             dialog.dismiss();

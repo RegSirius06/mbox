@@ -44,7 +44,7 @@ jobs:
           (cd common/udpwire && go test -race .)
           (cd common/dgram && go test -race .)
           go test -race ./common/mbd3 ./common/aptcpbridge ./lab/aptcp
-          MBOX_MBD3_E2E=1 go test -race -run '^TestMBD3HTTPBothProtocols$' -timeout=3m ./server
+          MBOX_MBD3_E2E=1 MBOX_MBD3_GATEWAYS=1 MBOX_MBD3_UDP=1 go test -race -run '^TestMBD3HTTPBothProtocols$' -timeout=3m ./server
           (cd server && go test -race .)
           (cd client && go test -race .)
           (cd relay && go test -race .)

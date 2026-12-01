@@ -19,3 +19,8 @@ The Go recovery worker recreates a Noise carrier using the currently configured 
 
 ## Android protected carrier candidates
 MBD3 uses an app-private atomic descriptor with protected Cronet and QUIC gateways. Go never falls back to direct networking in this mode. AUTO races independent stateless authenticated Noise preflights (no APTCP RESUME, no server session allocation); the winner alone opens a carrier. On network change Android refreshes gateways without restarting the core, unless all physical networks are lost. Failback probes QUIC while HTTPS is alive; APTCP resumes only after selecting the candidate. A physical-network disappearance intentionally closes the core and uses the existing Android offline wait. This iteration needs real-device QUIC/Cronet, cancellation, offline and battery acceptance; UDP remains disabled in MBD3.
+
+## Logical UDP associations (experimental)
+UDP OPEN/READY/CLOSE stay in the reliable logical mux; packet payload is sent only through the active physical Noise carrier, using the existing authenticated QUIC DATAGRAM lane or stream fallback. No UDP payload is written to APTCP. A carrier change preserves the logical HEV/SOCKS5 association, but in-flight datagrams may be lost or reordered. A new DATAGRAM attachment uses the new physical Noise SID, fresh keys and epoch; strict DATAGRAM mode does not silently use streams. Existing association idle/rate/quota rules still apply. Physical offline terminates the whole logical session.
+
+For the personal APK retain the beta.5.1 versionName and versionCode 13; keep the exact core commit in diagnostics and do not publish or tag the experimental binary. A future beta.5.2 release needs a greater versionCode and the same signer.

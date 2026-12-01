@@ -59,6 +59,7 @@ type cachedDownResponse struct {
 }
 
 type session struct {
+	mbd3UDPOrigin   *mbd3Origin
 	mbd3Logical     bool
 	mbd3CarrierID   string
 	mbd3Generation  uint64

@@ -16,10 +16,18 @@ import (
 // reattach on subsequent real UDP traffic with a fresh authenticated epoch.
 // beta.5 always uses an authenticated, nonzero epoch (no old one-shot attach).
 func (t *tunnel) startDatagramLane() {
-	if t.udpMode == "streams" || !enableUDPClient || os.Getenv("MBOX_DATAGRAM") != "1" || os.Getenv("MBOX_HTTP_BRIDGE_ADDR") != "" {
+	if t.udpMode == "streams" || !enableUDPClient || os.Getenv("MBOX_DATAGRAM") != "1" {
 		return
 	}
 	path := os.Getenv("MBOX_QUIC_UNIX")
+	if t.mbd3Path != "" {
+		if t.mbd3Path != "QUIC" {
+			return
+		}
+		path = t.mbd3Endpoint
+	} else if os.Getenv("MBOX_HTTP_BRIDGE_ADDR") != "" {
+		return
+	}
 	if path == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return
 	}

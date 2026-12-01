@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
@@ -114,6 +115,12 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		t.Fatal("test must start with clean session accounting")
 	}
 	legacyMBD2Enabled, experimentalMBD3Enabled = true, true
+	udpTest := os.Getenv("MBOX_MBD3_UDP") == "1"
+	oldUDP := enableUDPLabServer
+	if udpTest {
+		enableUDPLabServer = true
+	}
+	defer func() { enableUDPLabServer = oldUDP }()
 	psk := bytes.Repeat([]byte{0x51}, 32)
 	priv := bytes.Repeat([]byte{0x32}, 32)
 	keys, err := noise.KeypairFromPrivate(priv)
@@ -169,7 +176,15 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		gateways = newMBD3TestGateways(t, mux)
 		defer gateways.close()
 		gateways.selectPath(t, "QUIC")
+		if udpTest {
+			ln, err := startOriginDatagrams(gateways.quic + ".dgram")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ln.Close()
+		}
 	}
+	var mbd3Listen string
 	start := func(version string) (net.Conn, func()) {
 		t.Helper()
 		l, e := net.Listen("tcp", "127.0.0.1:0")
@@ -180,6 +195,12 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		l.Close()
 		cfg := filepath.Join(dir, version+".json")
 		obj := map[string]any{"transport": map[string]any{"listen": addr, "url": hs.URL + basePath, "egress_id": "dk", "protocol": version}, "crypto": map[string]any{"client_id": "test-phone", "psk_file": pskPath, "server_public_key_file": pubPath, "device_id": strings.Repeat("1", 32)}}
+		if version == "MBD3" {
+			mbd3Listen = addr
+			if udpTest {
+				obj["transport"].(map[string]any)["enable_udp"] = true
+			}
+		}
 		if version == "MBD3" && gateways != nil {
 			obj["transport"].(map[string]any)["url"] = "https://mbd3.test.invalid" + basePath
 		}
@@ -206,6 +227,9 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		}
 		if version == "MBD3" && gateways != nil {
 			cmd.Env = append(cmd.Env, "MBOX_MBD3_CARRIERS="+gateways.descriptor)
+			if udpTest {
+				cmd.Env = append(cmd.Env, "MBOX_DATAGRAM=1")
+			}
 		}
 		cmd.Stdout, cmd.Stderr = lf, lf
 		if e = cmd.Start(); e != nil {
@@ -345,6 +369,32 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		t.Fatal("authenticated probe changed active sessions")
 	}
 	t.Log("MBD3 authenticated preflight did not allocate or replace sessions")
+	var udpConn net.Conn
+	var udpReader *bufio.Reader
+	var udpID uint32
+	var originalUDP *udpFlow
+	if udpTest {
+		var e error
+		udpConn, e = net.DialTimeout("tcp", mbd3Listen, 2*time.Second)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer udpConn.Close()
+		udpReader = mbd3OpenTestUDP(t, udpConn)
+		mbd3UDPExchange(t, udpConn, udpReader, "before-switch")
+		origin.logical.mu.Lock()
+		for id, f := range origin.logical.udpFlows {
+			udpID, originalUDP = id, f
+		}
+		origin.logical.mu.Unlock()
+		if originalUDP == nil {
+			t.Fatal("logical UDP association missing")
+		}
+		if gateways != nil {
+			mbd3WaitDatagram(t, origin)
+			mbd3UDPExchange(t, udpConn, udpReader, "initial-datagram")
+		}
+	}
 	// Android removes the materialized files after initial authentication.
 	// Prove the existing application TCP stream survives two new Noise carriers.
 	if err := os.Remove(pskPath); err != nil {
@@ -392,6 +442,20 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 			t.Logf("MBD3 gateway path round %d switched through protected adapter doubles", round+1)
 		}
 		t.Logf("MBD3 carrier %d replaced, same application TCP and APTCP", round+1)
+		if udpTest {
+			mbd3UDPExchange(t, udpConn, udpReader, fmt.Sprintf("udp-after-%d", round))
+			origin.logical.mu.Lock()
+			same := origin.logical.udpFlows[udpID] == originalUDP
+			origin.logical.mu.Unlock()
+			if !same || originalUDP.closed.Load() {
+				t.Fatal("UDP association replaced")
+			}
+			if gateways != nil && round == 1 {
+				mbd3WaitDatagram(t, origin)
+				mbd3UDPExchange(t, udpConn, udpReader, "resumed-datagram")
+			}
+			t.Logf("MBD3 UDP association preserved across carrier %d", round+1)
+		}
 	}
 	// Closing MBD3 must release its APTCP peer, not the legacy session.
 	_ = c3.Close()
@@ -439,7 +503,14 @@ func serveMBD3TestSOCKS(c net.Conn) {
 		return
 	}
 	var req [10]byte
-	if _, e := io.ReadFull(c, req[:]); e != nil || req[0] != 5 || req[1] != 1 || req[3] != 1 {
+	if _, e := io.ReadFull(c, req[:]); e != nil || req[0] != 5 || req[3] != 1 {
+		return
+	}
+	if req[1] == 3 {
+		mbd3ServeTestUDP(c)
+		return
+	}
+	if req[1] != 1 {
 		return
 	}
 	if _, e := c.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, 0, 0}); e != nil {

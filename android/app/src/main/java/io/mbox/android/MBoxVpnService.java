@@ -903,7 +903,10 @@ public class MBoxVpnService extends VpnService {
             processBuilder.environment().put("MBOX_UDP_MODE", TransportSettings.udpMode(this).name().toLowerCase(java.util.Locale.ROOT));
             processBuilder.environment().put("MBOX_DEVICE_ID", ProfileStore.installationDeviceId(this));
             processBuilder.environment().put("MBOX_PROTOCOL", TransportSettings.mbd3(this) ? "MBD3" : "MBD2");
-            if (mbd3Mode) processBuilder.environment().put("MBOX_MBD3_CARRIERS", mbd3Carriers.path());
+            if (mbd3Mode) {
+                processBuilder.environment().put("MBOX_MBD3_CARRIERS", mbd3Carriers.path());
+                if (TransportSettings.datagramsEnabled(this)) processBuilder.environment().put("MBOX_DATAGRAM", "1");
+            }
             updatePhase("Starting MBox core and remote authentication…");
             if (SystemClock.elapsedRealtime() >= attemptDeadline)
                 throw new Exception("MBox core startup exceeded 5-second attempt");

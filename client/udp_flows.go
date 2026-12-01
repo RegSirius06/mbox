@@ -229,6 +229,10 @@ func (t *tunnel) handoffToUDP(oldID uint32, st *localStream, conn net.Conn) {
 		// congestion and strict mode may intentionally drop these packets.
 		t.stats.upUDP.Add(1)
 		t.stats.upUDPBytes.Add(uint64(len(data)))
+		if t.mbd3Logical {
+			t.sendMBD3UDP(id, wire)
+			continue
+		}
 		// Debug-only strict mode: never put UDP data in reliable frames.
 		if t.udpMode == "datagrams" {
 			t.offerDatagramOnly(id, wire)

@@ -40,6 +40,8 @@ type localStream struct {
 }
 
 type tunnel struct {
+	mbd3UDPCarrier     atomic.Pointer[tunnel]
+	mbd3UDPLogical     atomic.Pointer[tunnel]
 	mbd3Path           string
 	mbd3Generation     uint64
 	mbd3Endpoint       string

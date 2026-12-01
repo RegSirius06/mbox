@@ -93,6 +93,16 @@ func (t *tunnel) handleFrames(data []byte) error {
 		}
 		payload := data[:n]
 		data = data[n:]
+		// The physical carrier only transports UDP payload. Association control
+		// and application TCP belong to the independent logical mux.
+		if typ == frameUDPData {
+			if logical := t.mbd3UDPLogical.Load(); logical != nil {
+				if logical.mbd3UDPCarrier.Load() == t {
+					_ = logical.handleFrames(frame(id, typ, payload))
+				}
+				continue
+			}
+		}
 		t.streamsMu.Lock()
 		st := t.streams[id]
 		uf := t.udpFlows[id]
@@ -114,6 +124,9 @@ func (t *tunnel) handleFrames(data []byte) error {
 				continue
 			}
 			if !uf.readyOK.Load() {
+				if t.mbd3Logical {
+					continue
+				} // independent lanes may reorder
 				return fmt.Errorf("UDP response before ready")
 			}
 			wire, err := udpwire.MarshalHEV(d.Peer, d.Data)
@@ -245,7 +258,7 @@ func (t *tunnel) handleLocalStream(conn net.Conn, raw bool) {
 	if !raw {
 		if err := guardSOCKSConnectWithUDP(conn, func(p []byte) error {
 			return t.forwardLocalData(id, st, p)
-		}, enableUDPClient && !t.mbd3Logical); err != nil {
+		}, enableUDPClient); err != nil {
 			if errors.Is(err, errHEVForwardUDPRequested) {
 				t.handoffToUDP(id, st, conn)
 				return

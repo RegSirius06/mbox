@@ -37,7 +37,10 @@ def test_datagram_keeps_stream_control_and_socks_guards():
     assert 's.datagramUsed = true' in origin
     assert 'dgram.ParseAttachEpoch' in origin
     assert 'epoch <= s.datagramEpoch' in origin
-    assert 'onUDPData(s, d.FlowID, raw)' in origin
+    assert 'target := s' in origin
+    assert 'target = activeMBD3UDPLogical(s)' in origin
+    assert 'if target != nil {' in origin
+    assert 'onUDPData(target, d.FlowID, raw)' in origin
     gateway = (ROOT/'native-quic/datagram_lane.go').read_text()
     assert 'settings.EnableDatagrams' in gateway
     assert 'settings.EnableExtendedConnect' in gateway

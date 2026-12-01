@@ -53,8 +53,10 @@ func newMBD3Origin(id string, s *session) (*mbd3Origin, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &mbd3Origin{rootID: id, srv: srv, addr: srv.Addr().String(), reserved: reserved, ctx: ctx, cancel: cancel,
-		logical: &session{mbd3Logical: true, upstreamAddr: s.upstreamAddr, clientID: s.clientID, accountID: s.accountID, deviceID: s.deviceID, crypto: s.crypto, streams: make(map[uint32]*stream), downReady: make(chan struct{}, 1), done: make(chan struct{})}}, nil
+	m := &mbd3Origin{rootID: id, srv: srv, addr: srv.Addr().String(), reserved: reserved, ctx: ctx, cancel: cancel,
+		logical: &session{mbd3Logical: true, upstreamAddr: s.upstreamAddr, clientID: s.clientID, accountID: s.accountID, deviceID: s.deviceID, crypto: s.crypto, streams: make(map[uint32]*stream), downReady: make(chan struct{}, 1), done: make(chan struct{})}}
+	m.logical.mbd3UDPOrigin = m
+	return m, nil
 }
 func (m *mbd3Origin) stop(id string) {
 	m.once.Do(func() {
@@ -157,8 +159,8 @@ func (m *mbd3Origin) run(id string, outer *session) {
 			return
 		}
 		if err = walkFrames(frame, func(streamID uint32, typ byte, payload []byte) error {
-			if typ == frameUDPOpen || typ == frameUDPData {
-				return errors.New("MBD3 UDP not implemented")
+			if typ == frameUDPData {
+				return errors.New("MBD3 UDP payload must use physical carrier")
 			}
 			if streamID == 0 && (typ != framePing || len(payload) != 16) {
 				return errors.New("MBD3 invalid control frame")

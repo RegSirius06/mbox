@@ -33,6 +33,12 @@ func (t *tunnel) queueUntil(streamID uint32, typ byte, payload []byte, deadline 
 			return fmt.Errorf("upload queue deadline exceeded")
 		default:
 		}
+		// Keep UDP from filling the physical queue used by TCP/control.
+		if typ == frameUDPData && t.mbd3UDPLogical.Load() != nil &&
+			(t.upBytes+len(f) > 64*1024 || t.upBytes+len(f) > maxUpQueueBytes/4) {
+			t.upMu.Unlock()
+			return nil
+		}
 		per := t.upPerStream[streamID]
 		if t.upBytes+len(f) <= maxUpQueueBytes && per+len(f) <= maxUpPerStreamQueueBytes {
 			if len(t.upQueues[streamID]) == 0 {
@@ -56,6 +62,11 @@ func (t *tunnel) queueUntil(streamID uint32, typ byte, payload []byte, deadline 
 			return nil
 		}
 		t.upMu.Unlock()
+		// A UDP payload must never wait for TCP queue space in MBD3.
+		// No retry on another carrier; congestion is ordinary UDP loss.
+		if typ == frameUDPData && t.mbd3UDPLogical.Load() != nil {
+			return nil
+		}
 		select {
 		case <-t.done:
 			return fmt.Errorf("tunnel stopped")

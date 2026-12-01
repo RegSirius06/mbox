@@ -105,6 +105,7 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 						}
 						if budget > 0 && inner.healthProbeCarrier(budget, next.done) == nil && attempt.Err() == nil {
 							cancel()
+							inner.setMBD3UDPCarrier(next)
 							log.Print("NET stage=MBD3 code=CARRIER_RESUMED")
 							return next
 						}
@@ -149,6 +150,7 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 	}()
 	current := first
 	defer func() {
+		inner.setMBD3UDPCarrier(nil)
 		_ = c.Close()
 		b.Close()
 		if current != nil {
@@ -221,6 +223,7 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 			continue
 		}
 		log.Print("NET stage=MBD3 code=CARRIER_LOST")
+		inner.setMBD3UDPCarrier(nil)
 		b.SetCarrier(nil)
 		retireMBD3Carrier(current)
 		current = nil
