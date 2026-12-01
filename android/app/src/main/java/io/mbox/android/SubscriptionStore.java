@@ -252,8 +252,8 @@ final class SubscriptionStore {
             ProfileStore.Candidate candidate = ProfileStore.parseLink(ps.getJSONObject(0).getString("link"));
             String prefix = id.equals(activeId(c)) ? "● " : "";
             String name = doc.optString("name", candidate.name);
-            if (name.length() > 50) name = name.substring(0, 50);
-            labels[i] = prefix + name + UiLanguage.text(c,
+            if (name.codePointCount(0, name.length()) > 50) name = name.substring(0, name.offsetByCodePoints(0, 50));
+            labels[i] = prefix + ProfileFlag.label(name) + UiLanguage.text(c,
                     " · " + ps.length() + " connections", " · " + ps.length() + " подключений");
         }
         return labels;
@@ -264,8 +264,7 @@ final class SubscriptionStore {
         for (int i = 0; i < labels.length; i++) {
             JSONObject p = ps.getJSONObject(i);
             String name = p.optString("name", "Вход " + (i + 1));
-            String flag = ProfileFlag.forExit(ProfileStore.parseLink(p.getString("link")).egressId);
-            labels[i] = (id.equals(activeId(c)) && p.getString("id").equals(selectedEndpoint(c,id)) ? "● " : "") + flag + " " + name;
+            labels[i] = (id.equals(activeId(c)) && p.getString("id").equals(selectedEndpoint(c,id)) ? "● " : "") + ProfileFlag.label(name);
         }
         return labels;
     }

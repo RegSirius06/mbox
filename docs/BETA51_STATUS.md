@@ -22,7 +22,7 @@ without the maintainer's explicit decision.
 - 03: `d4cacc8` — network callback, event-driven recovery and probe observation
   fixes; maintainer confirmed 436 pytest tests. Full archive baseline reproduced:
   436 pytest and client/server/relay/common race tests. Device verification pending.
-- 04 (working patch): bounded health queue wait, stopped-queue rejection,
+- 04: bounded health queue wait, stopped-queue rejection,
   UDP congestion isolation, fresh DATAGRAM epochs on uncertain attach and an
   Origin stale-epoch installation guard; diagnostics and profile flags. The
   only server implementation change is the DATAGRAM guard; relay unchanged.
@@ -33,7 +33,14 @@ without the maintainer's explicit decision.
   beta.5 development base and 04 passed in both directions: local signed-origin
   HTTP frontend, real Noise + heartbeat, two TCP echo streams with 256 KiB
   round trip per direction. Not a real HTTPS/QUIC/REG.RU or Android field test.
-  Full Android build and device verification for 04 remain pending.
+  Maintainer confirmed 438 pytest, Go race (including native-quic), source
+  layout and documentation gates, ARM64 binaries and assembleRelease.
+  Signed APK installation and device verification remain pending.
+
+- 05 (working patch): threshold raised to 15 unsuccessful recovery cycles,
+  automatic retries continue indefinitely for transient failures. Reset the
+  counter immediately after authenticated verification, retain bounded backoff
+  until stable connectivity. Show configured emoji in names, not inferred flags.
 
 ## Evidence and decisions
 
@@ -58,8 +65,9 @@ No wire format, authentication, queue/replay, server or relay changes in 02.
 - #33, #34, #42: revised client lifecycle, recovery and diagnostics; real
   partial failures and failback still need verification. Parallel authenticated
   race remains open: same-device OPEN supersedes a live beta.5 session.
-- #38: offline flags for ISO-style egress IDs (e.g. dk/kz); custom/unknown
-  IDs show a neutral symbol. This is a label convention, not IP geolocation.
+- #38: profile and subscription names display the owner-supplied emoji,
+  including flags; undecorated names get a neutral symbol. No inference
+  from egress IDs and no extra network requests.
 - #39, #40: controlled site/Yandex comparisons with the same egress remain.
 - #43: migration instructions drafted; final release references/publication
   remain pending. Existing beta.5 tag and APK must not be changed.

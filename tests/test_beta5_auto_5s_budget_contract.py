@@ -18,7 +18,7 @@ def test_one_shared_five_second_activation_deadline():
     gateway = (JAVA / 'QuicLabTransport.java').read_text()
     assert 'elapsedRealtime() < deadline' in gateway
 
-def test_five_failed_cycles_degrade_but_keep_retrying():
+def test_fifteen_failed_cycles_degrade_but_keep_retrying():
     part=S.split('if (immediateHttpsFallback) {',1)[1].split('long actualDelay',1)[0]
     assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in part
     assert 'if (labDeadlineExceeded()) {' not in part

@@ -38,4 +38,10 @@ def test_terminal_is_persisted_and_user_restart_clears_it():
     assert 'recoveryBudget.recordFailedCycle()' in service
     assert 'while (terminalFailure && desiredRunning)' in service
     assert 'recoveryBudget.manualRetry()' in service
-    assert 'clearRecoveryFailuresAfterStable(SystemClock.elapsedRealtime() - connectedAt)' in service
+    verified = service.split('Process process = startCoreTransport(path);', 1)[1].split('updateState(State.CONNECTED', 1)[0]
+    assert 'clearRecoveryFailuresAfterVerified();' in verified
+    reset = service.split('private void clearRecoveryFailuresAfterVerified()', 1)[1].split('private boolean awaitUnderlyingNetworkIfNeeded()', 1)[0]
+    assert 'recoveryBudget.verified();' in reset
+    assert '.putInt(PREF_FAILED_CYCLES, 0).commit()' in reset
+    assert 'reconnectDelay' not in reset
+    assert 'if (connectedFor >= STABLE_CONNECTION_MS)' in service

@@ -1,9 +1,8 @@
 package io.mbox.android;
 
-/** One supervisor-owned failure budget. Waiting for physical network never charges it. */
+/** Counts consecutive unsuccessful recovery cycles, not offline waits. */
 final class RecoveryBudget {
-    static final int MAX_FAILURES = 5;
-    static final long STABLE_MS = 120_000L;
+    static final int MAX_FAILURES = 15;
     private int failures;
 
     synchronized int recordFailedCycle() {
@@ -11,9 +10,7 @@ final class RecoveryBudget {
         return failures;
     }
 
-    synchronized void connectedFor(long elapsedMs) {
-        if (elapsedMs >= STABLE_MS) failures = 0;
-    }
+    synchronized void verified() { failures = 0; }
 
     synchronized void restore(int persistedFailures) {
         failures = Math.max(0, Math.min(MAX_FAILURES, persistedFailures));
@@ -21,6 +18,6 @@ final class RecoveryBudget {
 
     synchronized void manualRetry() { failures = 0; }
     synchronized int failures() { return failures; }
-    // Only the quick-retry budget is exhausted. This never requires a manual retry.
+    // Warning threshold only; recovery continues with bounded backoff.
     synchronized boolean exhausted() { return failures >= MAX_FAILURES; }
 }

@@ -58,7 +58,7 @@ public class MBoxVpnService extends VpnService {
 
     private static final long RECONNECT_MIN_MS = 1_000;
     private static final long RECONNECT_MAX_MS = 30_000;
-    private static final long STABLE_CONNECTION_MS = RecoveryBudget.STABLE_MS;
+    private static final long STABLE_CONNECTION_MS = 120_000L;
     // The same bounded recovery grace applies to release and Lab.
     // Warning and retry-budget consumption begin only after this grace.
     private static final String LAB_RECOVERY_PREFS = "mbox-recovery";
@@ -330,6 +330,7 @@ public class MBoxVpnService extends VpnService {
                     hasConnected = true;
                     long connectedAt = SystemClock.elapsedRealtime();
                     transportPolicy.connected(requestedMode, path, attemptNetworkGeneration, connectedAt);
+                    clearRecoveryFailuresAfterVerified();
 
                     labFailureSince = 0;
                     labWarningSent = false;
@@ -361,8 +362,6 @@ public class MBoxVpnService extends VpnService {
                             if (!TProxyService.TProxyIsRunning()) {
                                 throw new Exception("HEV tun2socks terminated");
                             }
-                            // Persist a reset when authenticated connectivity is stable.
-                            clearRecoveryFailuresAfterStable(SystemClock.elapsedRealtime() - connectedAt);
                             if (failback.tick(networkMonitor, connectedAt)) {
                                 plannedFailback = true;
                                 break;
@@ -376,20 +375,19 @@ public class MBoxVpnService extends VpnService {
                     }
                     if (!desiredRunning) break;
                     if (plannedFailback && process == mbox && underlyingChangeGeneration.get() == attemptNetworkGeneration) {
-                        clearRecoveryFailuresAfterStable(SystemClock.elapsedRealtime() - connectedAt);
                         updateState(State.RECOVERING, "");
                         updatePhase("QUIC reachable; verifying new encrypted session…");
                         Log.i(TAG, "TRANSPORT mode=AUTO code=FAILBACK_REQUESTED");
                         MBoxEventLog.event(this, "FAILBACK_REQUESTED");
                         cleanupCoreTransport(); // Deliberately retain TUN + HEV.
-                        reconnectDelay = RECONNECT_MIN_MS;
+                        if (SystemClock.elapsedRealtime() - connectedAt >= STABLE_CONNECTION_MS)
+                            reconnectDelay = RECONNECT_MIN_MS;
                         continue;
                     }
                     int code = process.isAlive() ? -1 : process.exitValue();
                     long connectedFor = SystemClock.elapsedRealtime() - connectedAt;
                     if (connectedFor >= STABLE_CONNECTION_MS) {
                         reconnectDelay = RECONNECT_MIN_MS;
-                        clearRecoveryFailuresAfterStable(connectedFor);
                     }
                     if (!desiredRunning || process != mbox) {
                         break;
@@ -459,7 +457,7 @@ public class MBoxVpnService extends VpnService {
                     continue;
                 }
 
-                // Screen-off network restrictions are not five proof-of-failure
+                // Screen-off network restrictions are not proof-of-failure
                 // attempts. Make one bounded attempt, then wait for wake/network
                 // change, Doze-exit or coarse timed retry; never wake the CPU.
                 if (isScreenAsleep()) {
@@ -478,7 +476,7 @@ public class MBoxVpnService extends VpnService {
                     Log.w(TAG, "Could not persist recovery budget");
                 }
                 if (recoveryBudget.exhausted()) {
-                    // Five failures exhaust fast retries, not auto recovery.
+                    // The warning threshold never stops automatic recovery.
                     // Keep TUN/HEV installed and use the capped jittered backoff.
                     reconnectDelay = RECONNECT_MAX_MS;
                     if (!wasDegraded) notifyDegradedRecovery();
@@ -525,12 +523,12 @@ public class MBoxVpnService extends VpnService {
             }
         }
     }
-    private void clearRecoveryFailuresAfterStable(long connectedFor) {
-        if (connectedFor < STABLE_CONNECTION_MS || recoveryBudget.failures() == 0) return;
-        recoveryBudget.connectedFor(connectedFor);
+    private void clearRecoveryFailuresAfterVerified() {
+        if (recoveryBudget.failures() == 0) return;
+        recoveryBudget.verified();
         if (!getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
                 .putInt(PREF_FAILED_CYCLES, 0).commit()) {
-            Log.w(TAG, "Could not persist stable recovery budget reset");
+            Log.w(TAG, "Could not persist verified recovery counter reset");
         }
     }
 
@@ -654,8 +652,8 @@ public class MBoxVpnService extends VpnService {
     private void notifyDegradedRecovery() {
         MBoxEventLog.event(this, "RECOVERY_DEGRADED");
         recoveryNotification("MBox VPN", UiLanguage.text(this,
-                "Five recovery cycles failed. Automatic recovery continues.",
-                "Пять циклов восстановления не удались. Автовосстановление продолжается."));
+                RecoveryBudget.MAX_FAILURES + " recovery cycles failed. Automatic recovery continues.",
+                "Неудачных циклов восстановления: " + RecoveryBudget.MAX_FAILURES + ". Автовосстановление продолжается."));
     }
 
     private void maybeNotifyLabRecoveryDelayed() {

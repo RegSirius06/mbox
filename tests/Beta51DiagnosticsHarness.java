@@ -22,11 +22,16 @@ public final class Beta51DiagnosticsHarness {
         check(!d.acceptStats(stats + " secret", 4000));
         check(!d.acceptStats(stats.replace("tcp_up=12", "tcp_up=18446744073709551616"), 4000));
         check(d.describe(4000).contains("Core sample age: 3 s"));
-        check(ProfileFlag.forExit("dk").equals("🇩🇰"));
-        check(ProfileFlag.forExit("KZ").equals("🇰🇿"));
-        check(ProfileFlag.forExit("ru-dk").equals("○"));
-        check(ProfileFlag.forExit("ZZ").equals("○"));
-        check(ProfileFlag.forExit(null).equals("○"));
+        for (int i = 1; i <= 4; i++) {
+            String name = "🇰🇿 Казахстан " + i;
+            check(ProfileFlag.label(name).equals(name));
+        }
+        check(ProfileFlag.label("Дания 🇩🇰").equals("Дания 🇩🇰"));
+        check(ProfileFlag.label("🚀 Custom").equals("🚀 Custom"));
+        check(ProfileFlag.label("☀️ Custom").equals("☀️ Custom"));
+        check(ProfileFlag.label("Kazakhstan 1").equals("○ Kazakhstan 1"));
+        check(ProfileFlag.label("dk").equals("○ dk"));
+        check(ProfileFlag.label(null).equals("○"));
         System.out.println("Beta51Diagnostics OK");
     }
 }

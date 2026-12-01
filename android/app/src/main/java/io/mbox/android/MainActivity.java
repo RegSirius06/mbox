@@ -883,7 +883,7 @@ public class MainActivity extends Activity {
                 java.util.List<DirectProfiles.Entry> localEntries = DirectProfiles.list(this);
                 String active = DirectProfiles.active(this);
                 for (DirectProfiles.Entry item : localEntries) {
-                    labels.add((item.id.equals(active) ? "● " : "") + item.flag + " " + item.name + " · local");
+                    labels.add((item.id.equals(active) ? "● " : "") + ProfileFlag.label(item.name) + " · local");
                     selections.add(() -> selectDirectProfile(item.id));
                 }
                 if (!localOnly) for (String id : SubscriptionStore.ids(this)) {

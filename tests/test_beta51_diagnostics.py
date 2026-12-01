@@ -19,7 +19,8 @@ def test_local_stats_and_exit_flags_wiring():
     assert 'diagnostics.acceptStats(line, SystemClock.elapsedRealtime())' in service
     assert 'CoreDiagnostics diagnostics = new CoreDiagnostics()' in service
     assert 'CoreDiagnostics.lastFatal = fatalEvent' in service
-    assert 'ProfileFlag.forExit(candidate.egressId)' in (JAVA/'DirectProfiles.java').read_text()
-    assert 'ProfileFlag.forExit(ProfileStore.parseLink(p.getString("link")).egressId)' in (JAVA/'SubscriptionStore.java').read_text()
-    assert 'item.flag' in (JAVA/'MainActivity.java').read_text()
+    subs = (JAVA/'SubscriptionStore.java').read_text()
+    assert subs.count('ProfileFlag.label(name)') == 2
+    assert 'ProfileFlag.label(item.name)' in (JAVA/'MainActivity.java').read_text()
+    assert 'ProfileFlag.forExit' not in subs
     assert '-X main.coreBuild=$VERSION-$REVISION' in (ROOT/'android/tools/build-core.sh').read_text()

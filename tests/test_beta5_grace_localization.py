@@ -16,7 +16,7 @@ def test_default_15_min_and_bounded_lab_selector():
     assert 'final int[] values = {1, 5, 15, 30}' in U
 
 
-def test_warning_grace_does_not_stop_recovery_after_five_cycles():
+def test_warning_grace_does_not_stop_recovery_after_fifteen_cycles():
     assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in S
     retry = S.split('if (immediateHttpsFallback) {', 1)[1].split('long actualDelay', 1)[0]
     assert retry.index('if (isScreenAsleep())') < retry.index('int failedCycles = recoveryBudget.recordFailedCycle();')
