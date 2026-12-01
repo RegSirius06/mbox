@@ -60,6 +60,9 @@ func main() {
 	// owns transport selection; the core must report a failed logical tunnel.
 	if err := serveCoreListener(ln, t.fatalErr, sigCh, t.closeRemote, t.handleLocal); err != nil {
 		t.logStats()
+		if t.mbd3Close != nil {
+			t.mbd3Close()
+		}
 		logCoreFailure(err)
 	}
 }

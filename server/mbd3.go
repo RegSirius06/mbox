@@ -19,19 +19,28 @@ var serverAPTCPBuffer = mbd3.DefaultBuffer
 // account/device/egress of the enclosing Noise carrier. No global listener
 // or external APTCP port is introduced. Cross-carrier attachment is #51.
 type mbd3Origin struct {
-	srv      *aptcp.Server
-	addr     string
-	logical  *session
-	reserved int
-	ctx      context.Context
-	cancel   context.CancelFunc
-	mu       sync.Mutex
-	peer     *aptcp.Socket
-	stopped  bool
-	once     sync.Once
+	rootID     string
+	activateMu sync.Mutex
+	// fields below until detachedAt are protected by sessionsMu
+	activeID         string
+	activeGeneration uint64
+	nextGeneration   uint64
+	bound            bool
+	closed           bool
+	detachedAt       time.Time
+	srv              *aptcp.Server
+	addr             string
+	logical          *session
+	reserved         int
+	ctx              context.Context
+	cancel           context.CancelFunc
+	mu               sync.Mutex
+	peer             *aptcp.Socket
+	stopped          bool
+	once             sync.Once
 }
 
-func newMBD3Origin(s *session) (*mbd3Origin, error) {
+func newMBD3Origin(id string, s *session) (*mbd3Origin, error) {
 	// The upstream limit is soft; reserve both configured buffers plus room for
 	// bounded frames. This is admission accounting, not an exact RSS guarantee.
 	reserved := 2 * (serverAPTCPBuffer + mbd3.MaxPhysicalFrame)
@@ -44,12 +53,28 @@ func newMBD3Origin(s *session) (*mbd3Origin, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &mbd3Origin{srv: srv, addr: srv.Addr().String(), reserved: reserved, ctx: ctx, cancel: cancel,
-		logical: &session{upstreamAddr: s.upstreamAddr, clientID: s.clientID, accountID: s.accountID, deviceID: s.deviceID, crypto: s.crypto, streams: make(map[uint32]*stream), downReady: make(chan struct{}, 1), done: make(chan struct{})}}, nil
+	return &mbd3Origin{rootID: id, srv: srv, addr: srv.Addr().String(), reserved: reserved, ctx: ctx, cancel: cancel,
+		logical: &session{mbd3Logical: true, upstreamAddr: s.upstreamAddr, clientID: s.clientID, accountID: s.accountID, deviceID: s.deviceID, crypto: s.crypto, streams: make(map[uint32]*stream), downReady: make(chan struct{}, 1), done: make(chan struct{})}}, nil
 }
 func (m *mbd3Origin) stop(id string) {
 	m.once.Do(func() {
+		sessionsMu.Lock()
+		m.closed = true
+		if mbd3Origins[m.rootID] == m {
+			delete(mbd3Origins, m.rootID)
+		}
+		carriers := map[string]*session{}
+		for id, s := range sessions {
+			if s.mbd3 == m {
+				carriers[id] = s
+				delete(sessions, id)
+			}
+		}
+		sessionsMu.Unlock()
 		m.cancel()
+		for id, s := range carriers {
+			closeSessionState(id, s)
+		}
 		m.mu.Lock()
 		m.stopped = true
 		p := m.peer
@@ -65,7 +90,7 @@ func (m *mbd3Origin) stop(id string) {
 func (m *mbd3Origin) run(id string, outer *session) {
 	// Registration precedes this worker; every failure closes only this carrier
 	// and its own logical mux, never an MBD2 session.
-	defer closeSession(id)
+	defer m.stop(id)
 	ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
 	defer cancel()
 	p, err := m.srv.AcceptContext(ctx)
@@ -90,6 +115,9 @@ func (m *mbd3Origin) run(id string, outer *session) {
 		return
 	}
 	cancel()
+	if !markMBD3Bound(m) {
+		return
+	}
 	log.Print("MBD3 code=APTCP_BOUND")
 	// The origin accepts exactly one logical APTCP session per Noise carrier.
 	// A later physical RESUME does not produce a new Accept.

@@ -86,19 +86,28 @@ func buildOpenRequest() ([]byte, *noise.Handshake, []byte, error) {
 }
 
 func buildOpenRequestForDevice(openDeviceID string) ([]byte, *noise.Handshake, []byte, error) {
+	return buildOpenRequestWithKeys(openDeviceID, nil, nil, nil)
+}
+
+func buildOpenRequestWithKeys(openDeviceID string, psk, serverPub, resume []byte) ([]byte, *noise.Handshake, []byte, error) {
 	if !validClientID(clientID) {
 		return nil, nil, nil, fmt.Errorf("Noise-only MBox requires valid client_id")
 	}
 	if !validDeviceID(openDeviceID) || !validEgressID(egressID) {
 		return nil, nil, nil, errors.New("explicit device ID and egress ID are required")
 	}
-	psk, err := readHex32(pskFile)
-	if err != nil {
-		return nil, nil, nil, err
+	var err error
+	if psk == nil {
+		psk, err = readHex32(pskFile)
+		if err != nil {
+			return nil, nil, nil, err
+		}
 	}
-	serverPub, err := readHex32(serverPubFile)
-	if err != nil {
-		return nil, nil, nil, err
+	if serverPub == nil {
+		serverPub, err = readHex32(serverPubFile)
+		if err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	hs, err := noise.NewInitiator(psk, serverPub, noisePrologue(clientID), rand.Reader)
 	if err != nil {
@@ -111,6 +120,12 @@ func buildOpenRequestForDevice(openDeviceID string) ([]byte, *noise.Handshake, [
 	payload := append([]byte(clientProtocol), deviceRaw...)
 	payload = append(payload, byte(len(egressID)))
 	payload = append(payload, []byte(egressID)...)
+	if len(resume) != 0 {
+		if clientProtocol != "MBD3" || len(resume) != 64 {
+			return nil, nil, nil, errors.New("invalid carrier resume")
+		}
+		payload = append(payload, resume...)
+	}
 	msg1, _, _, err := hs.WriteMessage(payload)
 	if err != nil {
 		return nil, nil, nil, err

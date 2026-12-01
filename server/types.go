@@ -59,6 +59,9 @@ type cachedDownResponse struct {
 }
 
 type session struct {
+	mbd3Logical     bool
+	mbd3CarrierID   string
+	mbd3Generation  uint64
 	mbd3            *mbd3Origin
 	mu              sync.Mutex
 	upProcessMu     sync.Mutex

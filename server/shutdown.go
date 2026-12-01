@@ -13,13 +13,14 @@ func closeAllSessions() {
 	for _, id := range ids {
 		closeSession(id)
 	}
+	closeAllMBD3Origins()
 }
 
 func waitForResourcesReleased(timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		sessionsMu.Lock()
-		n := len(sessions)
+		n := len(sessions) + len(mbd3Origins)
 		sessionsMu.Unlock()
 		if n == 0 && totalStreams.Load() == 0 && globalQueuedBytes.Load() == 0 {
 			return true

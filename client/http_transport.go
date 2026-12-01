@@ -18,6 +18,10 @@ func (t *tunnel) closeRemote() {
 		t.mbd3Close()
 		return
 	}
+	t.closeCarrier(false)
+}
+
+func (t *tunnel) closeCarrier(detach bool) {
 	if t == nil || t.sid == "" || camouflage.ClosePath == "" || t.http == nil {
 		return
 	}
@@ -30,7 +34,11 @@ func (t *tunnel) closeRemote() {
 		return
 	}
 	q := closeURL.Query()
-	q.Set("cmac", controlmeta.Tag(t.crypto.controlKey, http.MethodPost, "CLOSE", 0, 0, ""))
+	purpose := "CLOSE"
+	if detach {
+		purpose = "DETACH"
+	}
+	q.Set("cmac", controlmeta.Tag(t.crypto.controlKey, http.MethodPost, purpose, 0, 0, ""))
 	closeURL.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(
 		ctx,
@@ -69,13 +77,20 @@ func (t *tunnel) closeRemote() {
 }
 
 func (t *tunnel) requestRaw(method, rawURL string, body []byte, traceOpen bool) ([]byte, int, error) {
+	ctx := t.httpCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return t.requestRawContext(ctx, method, rawURL, body, traceOpen)
+}
+func (t *tunnel) requestRawContext(ctx context.Context, method, rawURL string, body []byte, traceOpen bool) ([]byte, int, error) {
 	var r io.Reader
 
 	if body != nil {
 		r = bytes.NewReader(body)
 	}
 
-	req, err := http.NewRequest(method, rawURL, r)
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, r)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -161,6 +176,9 @@ func (t *tunnel) request(method, url string, body []byte) ([]byte, int, error) {
 }
 
 func (t *tunnel) requestOpen(method, url string, body []byte) ([]byte, int, error) {
+	return t.requestOpenContext(context.Background(), method, url, body)
+}
+func (t *tunnel) requestOpenContext(ctx context.Context, method, url string, body []byte) ([]byte, int, error) {
 	wireBody := body
 	if body != nil {
 		var err error
@@ -169,7 +187,7 @@ func (t *tunnel) requestOpen(method, url string, body []byte) ([]byte, int, erro
 			return nil, 0, err
 		}
 	}
-	data, status, err := t.requestRaw(method, url, wireBody, true)
+	data, status, err := t.requestRawContext(ctx, method, url, wireBody, true)
 	if err != nil {
 		return nil, status, err
 	}

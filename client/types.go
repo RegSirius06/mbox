@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"github.com/RegSirius06/mbox/common/dgram"
 	flowctl "github.com/RegSirius06/mbox/common/flowctl"
 	"net"
@@ -75,7 +76,9 @@ type tunnel struct {
 	downAck          atomic.Uint64
 	downReqSeq       atomic.Uint64
 
-	http *http.Client
+	http       *http.Client
+	httpCtx    context.Context
+	httpCancel context.CancelFunc
 
 	// A terminal transport/protocol failure must terminate the process. Leaving
 	// the local SOCKS listener alive would make Android keep a dead VPN route.

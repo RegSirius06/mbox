@@ -4,9 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/RegSirius06/mbox/common/noise"
 	"log"
-	"net"
-	"sync"
 	"time"
 
 	aptcp "github.com/Doctorgth/ptcp_go"
@@ -17,22 +16,38 @@ import (
 var clientProtocol = "MBD2"
 var clientAPTCPBuffer = mbd3.DefaultBuffer
 
-// MBD3 uses one APTCP logical byte stream carrying the existing logical MBox
-// mux. The existing Noise HTTP mux transports one raw physical APTCP stream.
-// This integration stage intentionally keeps the outer Noise carrier fixed;
-// replacing it without losing logical TCP is the subsequent #51 work.
+// Cache only the credentials required for future Noise OPENs in this process.
+// Android deletes its runtime plaintext files after startup; reconnect must
+// not read those files or persist keys elsewhere.
 func newConfiguredTunnel() (*tunnel, error) {
-	if clientProtocol == "MBD3" {
-		log.SetOutput(mbd3.SafeLogWriter(log.Writer()))
+	if clientProtocol != "MBD3" {
+		return newTunnel()
 	}
-	outer, err := newTunnel()
+	log.SetOutput(mbd3.SafeLogWriter(log.Writer()))
+	psk, err := readHex32(pskFile)
 	if err != nil {
 		return nil, err
 	}
-	if clientProtocol != "MBD3" {
-		return outer, nil
+	pub, err := readHex32(serverPubFile)
+	if err != nil {
+		return nil, err
 	}
-	inner, err := newMBD3Tunnel(outer)
+	factory := func(ctx context.Context, root string, key [32]byte) (*tunnel, error) {
+		var resume []byte
+		if root != "" {
+			resume = append([]byte(root), mbd3.Proof(key, []byte(root), "carrier-resume")...)
+		}
+		return openTunnel(ctx, func() ([]byte, *noise.Handshake, []byte, error) {
+			return buildOpenRequestWithKeys(deviceID, psk, pub, resume)
+		})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	outer, err := factory(ctx, "", [32]byte{})
+	cancel()
+	if err != nil {
+		return nil, err
+	}
+	inner, err := newMBD3Tunnel(outer, factory)
 	if err != nil {
 		outer.closeRemote()
 		outer.fail(err)
@@ -40,26 +55,14 @@ func newConfiguredTunnel() (*tunnel, error) {
 	}
 	return inner, nil
 }
-func newMBD3Tunnel(outer *tunnel) (*tunnel, error) {
+
+func newMBD3Tunnel(outer *tunnel, factory mbd3CarrierFactory) (*tunnel, error) {
 	b, err := aptcpbridge.New()
 	if err != nil {
 		return nil, err
 	}
-	b.SetCarrier(func(ctx context.Context) (net.Conn, error) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		select {
-		case <-outer.done:
-			return nil, errors.New("Noise carrier closed")
-		default:
-		}
-		a, z := net.Pipe()
-		// Only the bridge can request a raw MBD3 stream; the application-facing
-		// listener always goes through the SOCKS guard on the logical mux.
-		go outer.handleLocalStream(mbd3.Guard(z), true)
-		return a, nil
-	})
+	installMBD3Carrier(b, outer)
+
 	c, err := aptcp.NewClient("127.0.0.1", b.Port(), mbd3.SessionTimeout, nil)
 	if err != nil {
 		b.Close()
@@ -84,28 +87,10 @@ func newMBD3Tunnel(outer *tunnel) (*tunnel, error) {
 	inner.sid = outer.sid
 	inner.mbd3Logical = true
 	inner.healthWake = make(chan struct{}, 1)
-	var once sync.Once
-	cleanup := func() {
-		once.Do(func() { _ = c.Close(); b.Close(); outer.closeRemote(); outer.fail(errors.New("MBD3 stopped")) })
-	}
-	inner.mbd3Close = cleanup
-	go func() {
-		select {
-		case err := <-outer.fatalErr:
-			inner.fail(err)
-		case <-inner.done:
-		}
-		cleanup()
-		inner.streamsMu.Lock()
-		ids := make([]uint32, 0, len(inner.streams))
-		for id := range inner.streams {
-			ids = append(ids, id)
-		}
-		inner.streamsMu.Unlock()
-		for _, id := range ids {
-			inner.closeLocal(id, false)
-		}
-	}()
+	finished := make(chan struct{})
+	inner.mbd3Close = func() { inner.fail(errors.New("MBD3 stopped")); <-finished }
+	go superviseMBD3(inner, outer, b, c, factory, finished)
+
 	go func() {
 		for {
 			select {
@@ -138,6 +123,5 @@ func newMBD3Tunnel(outer *tunnel) (*tunnel, error) {
 		}
 	}()
 	log.Print("NET stage=MBD3 code=APTCP_BOUND")
-	go inner.healthLoop()
 	return inner, nil
 }

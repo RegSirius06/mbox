@@ -273,6 +273,44 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		t.Fatal("APTCP peer not established")
 	}
 
+	// Android removes the materialized files after initial authentication.
+	// Prove the existing application TCP stream survives two new Noise carriers.
+	if err := os.Remove(pskPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(pubPath); err != nil {
+		t.Fatal(err)
+	}
+	originalID := append([]byte(nil), peer.SessionID()...)
+	for round := 0; round < 2; round++ {
+		sessionsMu.Lock()
+		oldID := origin.activeID
+		sessionsMu.Unlock()
+		if oldID == "" {
+			t.Fatal("active carrier missing")
+		}
+		closeSession(oldID)
+		// Force pending traffic, but do not reconnect the application's SOCKS TCP.
+		if err := c3.SetDeadline(time.Now().Add(45 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		want := bytes.Repeat([]byte(fmt.Sprintf("carrier-loss-%d-", round)), 4096)
+		if _, err := c3.Write(want); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, len(want))
+		if _, err := io.ReadFull(c3, got); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("TCP lost across carrier replacement: %v", err)
+		}
+		sessionsMu.Lock()
+		newID := origin.activeID
+		registered := mbd3Origins[origin.rootID] == origin
+		sessionsMu.Unlock()
+		if !registered || newID == "" || newID == oldID || !bytes.Equal(peer.SessionID(), originalID) || origin.srv.SessionsCount() != 1 {
+			t.Fatal("logical APTCP identity changed")
+		}
+		t.Logf("MBD3 carrier %d replaced, same application TCP and APTCP", round+1)
+	}
 	// Closing MBD3 must release its APTCP peer, not the legacy session.
 	_ = c3.Close()
 	stop3()
@@ -310,7 +348,7 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 }
 func serveMBD3TestSOCKS(c net.Conn) {
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(time.Minute))
+	_ = c.SetDeadline(time.Now().Add(3 * time.Minute))
 	var hello [3]byte
 	if _, e := io.ReadFull(c, hello[:]); e != nil || hello != [3]byte{5, 1, 0} {
 		return

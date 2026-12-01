@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"github.com/RegSirius06/mbox/common/noise"
 	"log"
 	"net/http"
 )
@@ -14,19 +16,32 @@ func newTunnelState() *tunnel {
 }
 
 func newTunnel() (*tunnel, error) {
+	return openTunnel(context.Background(), buildOpenRequest)
+}
+func openTunnel(ctx context.Context, build func() ([]byte, *noise.Handshake, []byte, error)) (*tunnel, error) {
 	t := newTunnelState()
+	t.httpCtx, t.httpCancel = context.WithCancel(context.Background())
+	opened := false
+	defer func() {
+		if !opened {
+			t.httpCancel()
+			if t.http != nil {
+				t.http.CloseIdleConnections()
+			}
+		}
+	}()
 	var err error
 	t.http, err = newHTTPClient(base)
 	if err != nil {
 		return nil, fmt.Errorf("HTTP transport: %w", err)
 	}
 
-	openBody, noiseHS, openPSK, err := buildOpenRequest()
+	openBody, noiseHS, openPSK, err := build()
 	if err != nil {
 		return nil, err
 	}
 
-	data, status, err := t.requestOpen("POST", base+camouflage.OpenPath, openBody)
+	data, status, err := t.requestOpenContext(ctx, "POST", base+camouflage.OpenPath, openBody)
 	if err != nil {
 		logHTTPFailure("OPEN", status, err)
 		return nil, err
@@ -55,6 +70,7 @@ func newTunnel() (*tunnel, error) {
 		go t.healthLoop()
 	}
 
+	opened = true
 	return t, nil
 }
 
@@ -65,6 +81,9 @@ func (t *tunnel) fail(err error) {
 	t.failOnce.Do(func() {
 		t.fatalErr <- err
 		close(t.done)
+		if t.httpCancel != nil {
+			t.httpCancel()
+		}
 		t.stopUDPFlows()
 	})
 }

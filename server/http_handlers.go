@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"errors"
 	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
 	wire "github.com/RegSirius06/mbox/common/wire"
 	"io"
@@ -108,8 +109,16 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		camouflageNotFound(w)
 		return
 	}
-	if cryptoState.protocol == "MBD3" {
-		s.mbd3, err = newMBD3Origin(s)
+	freshMBD3 := cryptoState.protocol == "MBD3" && cryptoState.resumeRoot == ""
+	if cryptoState.protocol == "MBD3" && !freshMBD3 {
+		s.mbd3 = findMBD3Resume(s)
+		if s.mbd3 == nil {
+			camouflageNotFound(w)
+			return
+		}
+	}
+	if freshMBD3 {
+		s.mbd3, err = newMBD3Origin(id, s)
 		if err != nil {
 			metricsCounters.sessionRejects.Add(1)
 			applyResponseHeaders(w)
@@ -118,7 +127,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !registerSession(id, s) {
-		if s.mbd3 != nil {
+		if freshMBD3 {
 			s.mbd3.stop(id)
 		}
 		metricsCounters.sessionRejects.Add(1)
@@ -127,7 +136,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
-	if s.mbd3 != nil {
+	if freshMBD3 {
 		go s.mbd3.run(id, s)
 	}
 	coverSessionOpened()
@@ -213,7 +222,9 @@ func handleUp(w http.ResponseWriter, r *http.Request) {
 	waitForDownData(s, 120*time.Millisecond)
 	resp, err := prepareDownResponse(s, id, seq, ack, randomBatchLimit(camouflage.DownMaxBytes))
 	if err != nil {
-		log.Print("SESSION_FATAL reason=up_down_prepare")
+		if !errors.Is(err, errSessionClosed) {
+			log.Print("SESSION_FATAL reason=up_down_prepare")
+		}
 		closeSession(id)
 		w.WriteHeader(http.StatusGone)
 		return
@@ -254,7 +265,9 @@ func handleDown(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := prepareDownResponse(s, id, seq, ack, limit)
 	if err != nil {
-		log.Print("SESSION_FATAL reason=down_prepare")
+		if !errors.Is(err, errSessionClosed) {
+			log.Print("SESSION_FATAL reason=down_prepare")
+		}
 		closeSession(id)
 		w.WriteHeader(http.StatusGone)
 		return
@@ -274,10 +287,16 @@ func handleClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmac := r.URL.Query().Get("cmac")
-	if cmac == "" || !controlmeta.Verify(s.crypto.controlKey, r.Method, "CLOSE", 0, 0, "", cmac) {
+	final := cmac != "" && controlmeta.Verify(s.crypto.controlKey, r.Method, "CLOSE", 0, 0, "", cmac)
+	detach := s.mbd3 != nil && cmac != "" && controlmeta.Verify(s.crypto.controlKey, r.Method, "DETACH", 0, 0, "", cmac)
+	if !final && !detach {
 		camouflageNotFound(w)
 		return
 	}
-	closeSession(id)
+	if final && s.mbd3 != nil {
+		closeMBD3Explicit(id, s)
+	} else {
+		closeSession(id)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

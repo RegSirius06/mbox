@@ -185,6 +185,11 @@ func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 			return fmt.Errorf("invalid MBD3 carrier frame")
 		}
 		if typ == frameOpen {
+			s.mbd3.activateMu.Lock()
+			defer s.mbd3.activateMu.Unlock()
+			if len(payload) != 0 || !activateMBD3Carrier(s) {
+				return fmt.Errorf("invalid MBD3 carrier generation")
+			}
 			s.mu.Lock()
 			busy := len(s.streams) > 0 && s.streams[streamID] == nil
 			s.mu.Unlock()
