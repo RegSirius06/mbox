@@ -26,7 +26,7 @@ The remaining full parallel authenticated race is not implemented. Revisit
 with an explicitly agreed compatible capability or the beta.6 architecture;
 do not call HTTP/3 reachability an authenticated MBox probe.
 
-## Minimal integration experiment (beta.6 only)
+## Minimal integration experiment (after beta.5.1)
 
 Review `https://github.com/Doctorgth/ptcp_go` at a pinned revision. Test its
 Go library, session expiry, reconnect behavior, buffer bounds and cancellation
@@ -42,14 +42,21 @@ beta.5.1 measurements and keep production deployment outside the experiment.
 
 ## Maintenance and transport race acceptance
 
-Keep a maintained beta.5.x branch using MBD2. Start the experimental beta.6
-branch from a tested beta.5.1 commit without requiring the production server
-to adopt MBD3. Backport confirmed stability fixes in either direction when
-applicable. An initial three-hour device smoke test is a development gate,
+Keep a maintained beta.5.x branch using MBD2. After publishing beta.5.1,
+start a beta.5.2 development branch from its tested commit with an independent
+MBD3/APTCP Lab experiment, retaining MBD2 as the production default. Do not
+require production to adopt MBD3 until acceptance. Beta.6 is the intended
+MBD3-only release after an explicit migration decision. Backport confirmed
+stability fixes in either direction when applicable. An initial three-hour device smoke test is a development gate,
 not evidence of long-sleep, power, or physical leak acceptance.
 
-Desired AUTO: start bounded QUIC and HTTPS candidates concurrently after a
-carrier failure; first authenticated usable candidate serves traffic, QUIC
+08 implements concurrent protected H3 and HTTPS HEAD reachability checks
+on awake AUTO recovery, not concurrent authenticated sessions. The first
+reachable carrier is selected for the single Noise OPEN; a late QUIC result
+can request the existing failback after HTTPS verification. The checks are
+bounded, canceled on network changes, and throttled on repeated losses.
+
+Desired full AUTO: first authenticated usable candidate serves traffic, QUIC
 gets preference if it subsequently becomes ready. A replacement must not
 invalidate the currently serving session before promotion. Old MBD2 cannot
 safely run two same-device OPENs; do not bypass admission with fake identities.

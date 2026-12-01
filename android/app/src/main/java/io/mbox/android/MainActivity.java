@@ -891,7 +891,7 @@ public class MainActivity extends Activity {
                 selections.add(this::showImportDialog);
                 handler.post(() -> new AlertDialog.Builder(this, R.style.MBoxDialog)
                         .setTitle(ui(localOnly ? "Local profiles" : "Choose profile"))
-                        .setItems(labels.toArray(new String[0]), (d, which) -> selections.get(which).run())
+                        .setItems(ProfilePickerLabels.color(this, labels.toArray(new String[0])), (d, which) -> selections.get(which).run())
                         .setNegativeButton(ui("Cancel"), null).show());
             } catch (Exception error) {
                 handler.post(() -> showImportError(new Exception("Cannot read saved profiles")));
@@ -950,7 +950,7 @@ public class MainActivity extends Activity {
                 String[] items = SubscriptionStore.labels(this, id);
                 handler.post(() -> new AlertDialog.Builder(this, R.style.MBoxDialog)
                         .setTitle(ui("Choose profile"))
-                        .setItems(items, (d, index) -> selectSubscriptionProfile(id, index))
+                        .setItems(ProfilePickerLabels.color(this, items), (d, index) -> selectSubscriptionProfile(id, index))
                         .setNegativeButton(ui("Cancel"), null).show());
             } catch (Exception ex) {
                 handler.post(() -> showImportError(new Exception("Could not load subscription endpoints")));

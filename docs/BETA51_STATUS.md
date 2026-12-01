@@ -45,6 +45,25 @@ without the maintainer's explicit decision.
 - 06: in-app release panel, stable/beta selection, explicit VPN-only APK download and Android installer handoff; versionName 1.0.0-beta.5.1 / versionCode 13. Maintainer reports the signed candidate installed and working with beta.5 Origin during a short field test. Long-duration and in-app installer acceptance remain open.
 - 07: modal update dialog rather than a persistent home-screen row; stable + beta policy tests; current admin labels and documentation aligned. Actual dialog and installer behavior still require device verification.
 
+- Field report 1 Dec 2026: signed `c366545` installed; new client worked with
+  beta.5 Origin before upgrade, and maintainer reports beta.5 client worked
+  with beta.5.1 Origin after upgrade. New diagnostics show two UDP flows and
+  real Telegram call traffic; DATAGRAM subsequently retired on idle. Six
+  DOWN HTTP 500 events occurred in a short HTTPS test without a core fatal
+  event; YouTube worked. A network-loss/change sequence recovered QUIC in
+  approximately 1.7s and 0.6s. These are short device tests, not full acceptance.
+  Origin/admin/subscriptions updated; QUIC gateway and remote REG.RU relay
+  retained. User database verified with two enabled accounts.
+- 08: concurrent protected H3/HTTPS HEAD preflight on awake AUTO recovery,
+  first reachable candidate gets the sole authenticated OPEN. Late QUIC
+  reachability in the same 2.5s window can request normal failback once HTTPS
+  verifies. A failed preflight falls back to existing selection; at most two
+  candidate workers and one race per 120s per current network generation.
+  Full parallel authenticated MBox OPEN is still unsafe on MBD2. Coalesce
+  VPN notification updates, use authoritative CONNECTED text at dispatch,
+  and color the selected-profile marker using the theme accent. APK/device
+  tests for 08 remain pending.
+
 ## Evidence and decisions
 
 The event logs from 29–30 Nov contain two terminal recovery stops, both
@@ -77,18 +96,20 @@ No wire format, authentication, queue/replay, server or relay changes in 02.
 
 ## Next
 
-1. Apply/commit 07, run full CI-equivalent checks, build a new candidate APK.
-   Do not use the release tag or overwrite the old signed artifact.
+1. Apply/commit 08 on `c366545`, run full CI-equivalent checks, build/sign
+   and test a new candidate APK. Archive the old candidate first.
 2. Verify release identity/versionCode and release notes before a public beta.5.1.
    Confirm existing signing identity and in-place update on a spare device.
-3. Test beta.5.1 client with beta.5 Origin, relay and QUIC gateway. Test beta.5
-   client with beta.5.1 Origin on authorized staging before deploying the
-   optional DATAGRAM fix. No automatic server update.
+3. Short bidirectional field compatibility reported; extend to sustained
+   traffic and all relevant transports. No further server update for 08.
 4. Exercise #28–43; keep unperformed field acceptance open. Capture event log
    and correlated Origin/relay logs if the observed failures recur.
-5. Use [the session/transport boundary](BETA51_APTCP_BOUNDARY.md) and
-   [migration instructions](BETA51_MIGRATION.md) for subsequent work. No APTCP
-   dependency or wire change in beta.5.1. No speculative refactor.
+5. Publish beta.5.1 as an MBD2 prerelease once the candidate passes the
+   maintainer's release gate. Keep a maintained 5.x branch. Develop the
+   independent MBD3/APTCP experiment in beta.5.2 (initially Lab only, MBD2
+   remains the production default); beta.6 removes MBD2 only after a proven
+   migration. See [the boundary](BETA51_APTCP_BOUNDARY.md) and
+   [migration instructions](BETA51_MIGRATION.md). No APTCP or wire change in 5.1.
 
 Use this file and the actual Git history when continuing in a new chat.
 Update the checkpoint after each accepted block, not after every small edit.

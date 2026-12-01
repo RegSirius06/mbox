@@ -77,6 +77,13 @@ final class TransportPolicy {
         return successful;
     }
 
+    boolean preferPreparedQuic(long generation) {
+        if (!failback || generation != networkGeneration) return false;
+        nextQuicCheck = 0;
+        scheduledDelay = 0;
+        return true; // Still require a fresh authenticated OPEN and heartbeat.
+    }
+
     void stableQuic(long generation) {
         if (networkGeneration == generation) resetSchedule();
     }

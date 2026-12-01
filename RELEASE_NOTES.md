@@ -6,10 +6,10 @@ Stability candidate, not RC1 or a stable release. Android 10+, ARM64 (`io.mbox.a
 
 ## Changes
 
-- AUTO retries QUIC after failed HTTPS, continues transient recovery indefinitely with bounded jittered backoff and warns after 15 failed cycles. Verified sessions reset the consecutive-failure counter; short sessions do not automatically reset backoff. QUIC failback uses adaptive reachability probes. Full parallel authenticated racing is not implemented.
+- AUTO retries QUIC after failed HTTPS, continues transient recovery indefinitely with bounded jittered backoff and warns after 15 failed cycles. Verified sessions reset the consecutive-failure counter; short sessions do not automatically reset backoff. QUIC failback uses adaptive reachability probes. Awake AUTO recovery can race bounded H3/HTTPS HEAD reachability checks before a single Noise OPEN; a late QUIC result can request failback. Full parallel authenticated racing is not implemented.
 - Client core: correct fatal exit status, bounded heartbeat/queue waits, passive HTTPS wakeup and downlink progress, temporary HTTP retries, improved handover and event-driven reconnects, TCP/UDP isolation and fresh DATAGRAM epochs.
 - Origin: stale DATAGRAM epoch installation guard; existing beta.5 Origin can serve the new client. Gateway and REG.RU relay implementation are unchanged.
-- Diagnostics: build ID, local bounded reasons and HTTP status classes, byte/packet/flow counters, DATAGRAM status. Names preserve configured emoji; no external geolocation lookup.
+- Diagnostics: build ID, local bounded reasons and HTTP status classes, byte/packet/flow counters, DATAGRAM status. Names preserve configured emoji; no external geolocation lookup. Theme-colored selected-profile marker and coalesced VPN notification updates.
 - Updates: modal update dialog on each foreground visit, stable channel by default (prerelease fallback if no stable exists), optional stable + beta channel in Diagnostics, explicit APK download via the authenticated VPN, progress/cancel, bounded redirects/size and package/version/signer checks before Android confirmation. GitHub and Telegram links remain. No automatic install or background retry.
 
 ## Upgrading and acceptance

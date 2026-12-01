@@ -30,7 +30,7 @@ def test_notification_intent_and_channel_diagnostics():
     builder = (ROOT / 'android/app/src/main/java/io/mbox/android/VpnNotification.java').read_text()
     assert 'setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)' in builder
     assert 'VpnNotification.build(this, CHANNEL_ID, text, notificationOpenIntent(), notificationStopIntent())' in VPN
-    for name in ('ensureForeground', 'updateNotification'):
+    for name in ('ensureForeground', 'publishNotification'):
         src = VPN.split('private void ' + name + '(String text) {', 1)[1].split('\n    private ', 1)[0]
         assert 'buildVpnNotification(text)' in src
     assert '.setContentIntent(open)' in builder
