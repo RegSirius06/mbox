@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/RegSirius06/mbox/common/noise"
 	"log"
+	"os"
 	"time"
 
 	aptcp "github.com/Doctorgth/ptcp_go"
@@ -32,14 +33,32 @@ func newConfiguredTunnel() (*tunnel, error) {
 	if err != nil {
 		return nil, err
 	}
+	var paths *mbd3PathManager
+	if file := os.Getenv("MBOX_MBD3_CARRIERS"); file != "" {
+		paths = &mbd3PathManager{file: file, psk: psk, pub: pub}
+	}
 	factory := func(ctx context.Context, root string, key [32]byte) (*tunnel, error) {
 		var resume []byte
 		if root != "" {
 			resume = append([]byte(root), mbd3.Proof(key, []byte(root), "carrier-resume")...)
 		}
-		return openTunnel(ctx, func() ([]byte, *noise.Handshake, []byte, error) {
+		build := func() ([]byte, *noise.Handshake, []byte, error) {
 			return buildOpenRequestWithKeys(deviceID, psk, pub, resume)
-		})
+		}
+		if paths == nil {
+			return openTunnel(ctx, build)
+		}
+		candidate, err := paths.choose(ctx)
+		if err != nil {
+			return nil, err
+		}
+		t, err := openTunnelHTTP(ctx, build, candidate.http)
+		if err != nil {
+			candidate.http.CloseIdleConnections()
+			return nil, err
+		}
+		t.mbd3Path, t.mbd3Generation, t.mbd3Endpoint = candidate.path, candidate.generation, candidate.endpoint
+		return t, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	outer, err := factory(ctx, "", [32]byte{})
@@ -47,7 +66,7 @@ func newConfiguredTunnel() (*tunnel, error) {
 	if err != nil {
 		return nil, err
 	}
-	inner, err := newMBD3Tunnel(outer, factory)
+	inner, err := newMBD3Tunnel(outer, factory, paths)
 	if err != nil {
 		outer.closeRemote()
 		outer.fail(err)
@@ -56,7 +75,7 @@ func newConfiguredTunnel() (*tunnel, error) {
 	return inner, nil
 }
 
-func newMBD3Tunnel(outer *tunnel, factory mbd3CarrierFactory) (*tunnel, error) {
+func newMBD3Tunnel(outer *tunnel, factory mbd3CarrierFactory, paths *mbd3PathManager) (*tunnel, error) {
 	b, err := aptcpbridge.New()
 	if err != nil {
 		return nil, err
@@ -89,7 +108,7 @@ func newMBD3Tunnel(outer *tunnel, factory mbd3CarrierFactory) (*tunnel, error) {
 	inner.healthWake = make(chan struct{}, 1)
 	finished := make(chan struct{})
 	inner.mbd3Close = func() { inner.fail(errors.New("MBD3 stopped")); <-finished }
-	go superviseMBD3(inner, outer, b, c, factory, finished)
+	go superviseMBD3(inner, outer, b, c, factory, finished, paths)
 
 	go func() {
 		for {

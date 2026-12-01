@@ -30,6 +30,7 @@ var (
 )
 
 type cryptoState struct {
+	probeOnly   bool
 	protocol    string
 	resumeRoot  string
 	resumeProof [32]byte
@@ -131,6 +132,7 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 		return nil, nil, errors.New("open authentication failed")
 	}
 	protocol := "MBD2"
+	var probeOnly bool
 	var resumeRoot string
 	var resumeProof [32]byte
 	if len(payload) >= 4 && bytes.Equal(payload[:4], []byte("MBD3")) {
@@ -140,7 +142,10 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 		protocol = "MBD3"
 		if len(payload) >= 21 {
 			routeEnd := 21 + int(payload[20])
-			if len(payload) == routeEnd+64 {
+			if len(payload) == routeEnd+1 && payload[routeEnd] == 'P' {
+				probeOnly = true
+				payload = payload[:routeEnd]
+			} else if len(payload) == routeEnd+64 {
 				resumeRoot = string(payload[routeEnd : routeEnd+32])
 				if _, err := hex.DecodeString(resumeRoot); err != nil {
 					return nil, nil, errors.New("invalid resume identity")
@@ -172,7 +177,7 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	return &cryptoState{protocol: protocol, resumeRoot: resumeRoot, resumeProof: resumeProof, controlKey: key, up: recv, down: send, clientID: clientID, accountID: policy.AccountID, deviceID: deviceID, egressID: egressID, authPSKHash: sha256.Sum256(policy.PSK)}, msg2, nil
+	return &cryptoState{probeOnly: probeOnly, protocol: protocol, resumeRoot: resumeRoot, resumeProof: resumeProof, controlKey: key, up: recv, down: send, clientID: clientID, accountID: policy.AccountID, deviceID: deviceID, egressID: egressID, authPSKHash: sha256.Sum256(policy.PSK)}, msg2, nil
 }
 
 func cryptoAAD(sid string, header []byte, chunkIndex uint16, chunkLen uint16) []byte {

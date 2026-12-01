@@ -19,6 +19,10 @@ func newTunnel() (*tunnel, error) {
 	return openTunnel(context.Background(), buildOpenRequest)
 }
 func openTunnel(ctx context.Context, build func() ([]byte, *noise.Handshake, []byte, error)) (*tunnel, error) {
+	return openTunnelHTTP(ctx, build, nil)
+}
+
+func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake, []byte, error), httpClient *http.Client) (*tunnel, error) {
 	t := newTunnelState()
 	t.httpCtx, t.httpCancel = context.WithCancel(context.Background())
 	opened := false
@@ -31,7 +35,10 @@ func openTunnel(ctx context.Context, build func() ([]byte, *noise.Handshake, []b
 		}
 	}()
 	var err error
-	t.http, err = newHTTPClient(base)
+	t.http = httpClient
+	if t.http == nil {
+		t.http, err = newHTTPClient(base)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("HTTP transport: %w", err)
 	}

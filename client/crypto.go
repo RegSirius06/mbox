@@ -121,7 +121,7 @@ func buildOpenRequestWithKeys(openDeviceID string, psk, serverPub, resume []byte
 	payload = append(payload, byte(len(egressID)))
 	payload = append(payload, []byte(egressID)...)
 	if len(resume) != 0 {
-		if clientProtocol != "MBD3" || len(resume) != 64 {
+		if clientProtocol != "MBD3" || (len(resume) != 64 && string(resume) != "P") {
 			return nil, nil, nil, errors.New("invalid carrier resume")
 		}
 		payload = append(payload, resume...)

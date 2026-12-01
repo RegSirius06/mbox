@@ -109,6 +109,10 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		camouflageNotFound(w)
 		return
 	}
+	if cryptoState.probeOnly {
+		writeNoiseProbe(w, openReply)
+		return
+	}
 	freshMBD3 := cryptoState.protocol == "MBD3" && cryptoState.resumeRoot == ""
 	if cryptoState.protocol == "MBD3" && !freshMBD3 {
 		s.mbd3 = findMBD3Resume(s)
@@ -299,4 +303,12 @@ func handleClose(w http.ResponseWriter, r *http.Request) {
 		closeSession(id)
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// The candidate response is authenticated by Noise; no session is registered.
+func writeNoiseProbe(w http.ResponseWriter, reply []byte) {
+	applyResponseHeaders(w)
+	w.Header().Set("Content-Type", camouflage.ContentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(reply)))
+	_, _ = w.Write(reply)
 }

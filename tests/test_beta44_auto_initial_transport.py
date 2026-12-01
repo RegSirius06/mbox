@@ -20,6 +20,9 @@ def test_verified_status_not_overwritten_by_core_log_reader():
     service = (JAVA / "MBoxVpnService.java").read_text()
     reader = service.split('private void readCoreLog(', 1)[1].split('private void waitForCore(', 1)[0]
     assert reader.count('verified.getCount() != 0 && process == mbox && desiredRunning') == 2
-    health = reader.split('if (CoreDiagnostics.healthVerified(line))', 1)[1].split('continue;', 1)[0]
+    health = reader.split('if (CoreDiagnostics.healthVerified(line))', 1)[1].split('if (verified.getCount() != 0 && process == mbox && desiredRunning)', 1)[0]
     assert 'verified.countDown()' in health and 'updatePhase(' not in health
     assert 'updatePhase("Encrypted remote session verified via " + path);' in service
+
+    assert 'if (!valid) continue;' in health
+    assert health.index('if (!valid) continue;') < health.index('verified.countDown()')

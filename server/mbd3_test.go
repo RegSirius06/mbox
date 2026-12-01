@@ -21,6 +21,7 @@ import (
 	aptcp "github.com/Doctorgth/ptcp_go"
 	"github.com/RegSirius06/mbox/common/mbd3"
 	"github.com/RegSirius06/mbox/common/noise"
+	"github.com/RegSirius06/mbox/common/wire"
 )
 
 func TestMBD3AuthenticatedVersion(t *testing.T) {
@@ -163,6 +164,12 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 			t.Errorf("resources not released: streams=%d queued=%d", totalStreams.Load(), globalQueuedBytes.Load())
 		}
 	}()
+	var gateways *mbd3TestGateways
+	if os.Getenv("MBOX_MBD3_GATEWAYS") == "1" {
+		gateways = newMBD3TestGateways(t, mux)
+		defer gateways.close()
+		gateways.selectPath(t, "QUIC")
+	}
 	start := func(version string) (net.Conn, func()) {
 		t.Helper()
 		l, e := net.Listen("tcp", "127.0.0.1:0")
@@ -173,6 +180,9 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		l.Close()
 		cfg := filepath.Join(dir, version+".json")
 		obj := map[string]any{"transport": map[string]any{"listen": addr, "url": hs.URL + basePath, "egress_id": "dk", "protocol": version}, "crypto": map[string]any{"client_id": "test-phone", "psk_file": pskPath, "server_public_key_file": pubPath, "device_id": strings.Repeat("1", 32)}}
+		if version == "MBD3" && gateways != nil {
+			obj["transport"].(map[string]any)["url"] = "https://mbd3.test.invalid" + basePath
+		}
 		raw, e := json.Marshal(obj)
 		if e != nil {
 			t.Fatal(e)
@@ -182,11 +192,20 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		cmd := exec.Command(exe, "-config", cfg)
+		binary := exe
+		if version == "MBD2" {
+			if old := os.Getenv("MBOX_LEGACY_CLIENT_BIN"); old != "" {
+				binary = old
+			}
+		}
+		cmd := exec.Command(binary, "-config", cfg)
 		for _, v := range os.Environ() {
 			if !strings.HasPrefix(v, "MBOX_") {
 				cmd.Env = append(cmd.Env, v)
 			}
+		}
+		if version == "MBD3" && gateways != nil {
+			cmd.Env = append(cmd.Env, "MBOX_MBD3_CARRIERS="+gateways.descriptor)
 		}
 		cmd.Stdout, cmd.Stderr = lf, lf
 		if e = cmd.Start(); e != nil {
@@ -273,6 +292,59 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		t.Fatal("APTCP peer not established")
 	}
 
+	// A real authenticated preflight must not allocate a carrier or evict the
+	// active logical session. Do this while both legacy and MBD3 TCPs are alive.
+	sessionsMu.Lock()
+	beforeActive := origin.activeID
+	beforeCount := len(sessions)
+	beforeOrigins := len(mbd3Origins)
+	sessionsMu.Unlock()
+	for i := 0; i < 2; i++ {
+		initiator, e := noise.NewInitiator(psk, keys.Public, noisePrologue("test-phone"), rand.Reader)
+		if e != nil {
+			t.Fatal(e)
+		}
+		device, e := hex.DecodeString(strings.Repeat("1", 32))
+		if e != nil {
+			t.Fatal(e)
+		}
+		payload := append([]byte("MBD3"), device...)
+		payload = append(payload, 2, 'd', 'k', 'P')
+		msg, _, _, e := initiator.WriteMessage(payload)
+		if e != nil {
+			t.Fatal(e)
+		}
+		body := append([]byte{byte(len("test-phone"))}, []byte("test-phone")...)
+		body = append(body, msg...)
+		envelope, e := wire.EncodeHTTPEnvelope(body)
+		if e != nil {
+			t.Fatal(e)
+		}
+		resp, e := http.Post(hs.URL+basePath+camouflage.OpenPath, camouflage.ContentType, bytes.NewReader(envelope))
+		if e != nil {
+			t.Fatal(e)
+		}
+		raw, e := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if e != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("probe HTTP %d: %v", resp.StatusCode, e)
+		}
+		reply, e := wire.DecodeHTTPEnvelope(raw)
+		if e != nil {
+			t.Fatal(e)
+		}
+		authenticated, _, _, e := initiator.ReadMessage(reply)
+		if e != nil || len(authenticated) != 36 || string(authenticated[:4]) != "MBD3" {
+			t.Fatal("probe Noise authentication failed")
+		}
+	}
+	sessionsMu.Lock()
+	unchanged := origin.activeID == beforeActive && len(sessions) == beforeCount && len(mbd3Origins) == beforeOrigins
+	sessionsMu.Unlock()
+	if !unchanged {
+		t.Fatal("authenticated probe changed active sessions")
+	}
+	t.Log("MBD3 authenticated preflight did not allocate or replace sessions")
 	// Android removes the materialized files after initial authentication.
 	// Prove the existing application TCP stream survives two new Noise carriers.
 	if err := os.Remove(pskPath); err != nil {
@@ -288,6 +360,13 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		sessionsMu.Unlock()
 		if oldID == "" {
 			t.Fatal("active carrier missing")
+		}
+		if gateways != nil {
+			path := "HTTPS"
+			if round == 1 {
+				path = "QUIC"
+			}
+			gateways.selectPath(t, path)
 		}
 		closeSession(oldID)
 		// Force pending traffic, but do not reconnect the application's SOCKS TCP.
@@ -308,6 +387,9 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		sessionsMu.Unlock()
 		if !registered || newID == "" || newID == oldID || !bytes.Equal(peer.SessionID(), originalID) || origin.srv.SessionsCount() != 1 {
 			t.Fatal("logical APTCP identity changed")
+		}
+		if gateways != nil {
+			t.Logf("MBD3 gateway path round %d switched through protected adapter doubles", round+1)
 		}
 		t.Logf("MBD3 carrier %d replaced, same application TCP and APTCP", round+1)
 	}

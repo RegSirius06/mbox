@@ -164,6 +164,8 @@ final class TransportSettings {
 
     private static String tr(Context c, String en, String ru) { return UiLanguage.text(c, en, ru); }
     private TransportSettings() {}
+    static boolean mbd3Failback(Context c) { return prefs(c).getBoolean(FAILBACK, true); }
+
     static boolean mbd3(Context c) {
         return c.getSharedPreferences("mbd3_experimental", Context.MODE_PRIVATE).getBoolean("enabled", false);
     }

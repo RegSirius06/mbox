@@ -40,6 +40,9 @@ type localStream struct {
 }
 
 type tunnel struct {
+	mbd3Path           string
+	mbd3Generation     uint64
+	mbd3Endpoint       string
 	mbd3Logical        bool
 	mbd3Close          func()
 	udpMode            string // auto, streams, datagrams; set once at tunnel creation

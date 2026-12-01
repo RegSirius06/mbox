@@ -58,7 +58,8 @@ func (t *tunnel) acceptHealthPong(id uint32, payload []byte) {
 	}
 }
 
-func (t *tunnel) healthProbe(timeout time.Duration) error {
+func (t *tunnel) healthProbe(timeout time.Duration) error { return t.healthProbeCarrier(timeout, nil) }
+func (t *tunnel) healthProbeCarrier(timeout time.Duration, carrierDone <-chan struct{}) error {
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return fmt.Errorf("health nonce: %w", err)
@@ -83,6 +84,8 @@ func (t *tunnel) healthProbe(timeout time.Duration) error {
 	select {
 	case <-ack:
 		return nil
+	case <-carrierDone:
+		return errors.New("carrier stopped")
 	case <-t.done:
 		return errors.New("session terminated")
 	case <-timer.C:

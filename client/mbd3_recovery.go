@@ -62,7 +62,12 @@ func waitMBD3(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client, factory mbd3CarrierFactory, root string, key [32]byte) *tunnel {
+func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client, factory mbd3CarrierFactory, root string, key [32]byte, prepared *tunnel) *tunnel {
+	defer func() {
+		if prepared != nil {
+			retireMBD3Carrier(prepared)
+		}
+	}()
 	for window := 0; window < 5; window++ {
 		log.Printf("NET stage=MBD3 code=RECOVERY_WINDOW index=%d", window+1)
 		until := time.Now().Add(5 * time.Minute)
@@ -72,7 +77,12 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 				deadline = until
 			}
 			attempt, cancel := context.WithDeadline(ctx, deadline)
-			next, err := factory(attempt, root, key)
+			next := prepared
+			prepared = nil
+			var err error
+			if next == nil {
+				next, err = factory(attempt, root, key)
+			}
 			if err == nil {
 				installMBD3Carrier(b, next)
 				// Established alone is insufficient: upstream can still be replaying.
@@ -93,7 +103,7 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 						if budget > healthTimeout {
 							budget = healthTimeout
 						}
-						if budget > 0 && inner.healthProbe(budget) == nil && attempt.Err() == nil {
+						if budget > 0 && inner.healthProbeCarrier(budget, next.done) == nil && attempt.Err() == nil {
 							cancel()
 							log.Print("NET stage=MBD3 code=CARRIER_RESUMED")
 							return next
@@ -127,7 +137,7 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 
 // Only this worker owns the current carrier. The logical mux and APTCP
 // socket are not restarted when an authenticated Noise session is lost.
-func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client, factory mbd3CarrierFactory, finished chan struct{}) {
+func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client, factory mbd3CarrierFactory, finished chan struct{}, paths *mbd3PathManager) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -161,8 +171,11 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 	// Keep the existing authenticated health probe, but a failed carrier no
 	// longer terminates the application-facing listener immediately.
 	for ctx.Err() == nil {
-		failed := inner.healthProbe(healthTimeout) != nil
+		failed := inner.healthProbeCarrier(healthTimeout, current.done) != nil
 		if !failed {
+			if current.mbd3Path != "" {
+				log.Printf("NET stage=MBD3 code=PATH_VERIFIED path=%s generation=%d", current.mbd3Path, current.mbd3Generation)
+			}
 			log.Print("NET stage=MBOX_HEALTH code=OK")
 			inner.logStats()
 			interval := healthIdleInterval
@@ -192,6 +205,18 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 			failed = true
 		default:
 		}
+		var prepared *tunnel
+		if !failed && paths != nil && paths.shouldReplace(ctx, current) {
+			attempt, cancel := context.WithTimeout(ctx, 10*time.Second)
+			next, err := factory(attempt, root, key)
+			cancel()
+			if err == nil && ctx.Err() == nil && (next.mbd3Path != current.mbd3Path || next.mbd3Endpoint != current.mbd3Endpoint || next.mbd3Generation != current.mbd3Generation) {
+				prepared = next
+				failed = true
+			} else if next != nil {
+				retireMBD3Carrier(next)
+			}
+		}
 		if !failed {
 			continue
 		}
@@ -199,7 +224,7 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 		b.SetCarrier(nil)
 		retireMBD3Carrier(current)
 		current = nil
-		current = recoverMBD3(ctx, inner, b, c, factory, root, key)
+		current = recoverMBD3(ctx, inner, b, c, factory, root, key, prepared)
 		if current == nil {
 			if ctx.Err() == nil {
 				log.Print("NET stage=MBD3 code=RECOVERY_EXHAUSTED")
