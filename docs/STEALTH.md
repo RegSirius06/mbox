@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+No universal DPI or network availability claim. Repeat any previous observation on the current release and distinguish physical transport, logical session and egress.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Traffic camouflage — MBox beta.4.1
 
 [Русский](ru/STEALTH.md) · [Full limitations](TRAFFIC_CAMOUFLAGE_LIMITS.md) · [Fingerprint baseline](FINGERPRINT_BASELINE.md)

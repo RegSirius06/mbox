@@ -1,32 +1,19 @@
-> **1.0.0-beta.5.1 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA51_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+# MBox security boundaries — beta.5.2
 
-> **beta.4.4 security status:** an independently authenticated QUIC DATAGRAM UDP lane and MBD2 country routing are now implemented; the additional AEAD epoch/replay scheme has **not** had independent cryptographic review. Neither successful Android reconnects nor passing Go tests prove physical-interface no-leak, Lockdown, TLS rotation or shared-host resource safety. See [current architecture](ARCHITECTURE.md) and [release checklist](../RELEASE_CHECKLIST.md). The older beta.4.1 section below is historical.
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
 
-> Candidate beta.4.1: [security verification pending](BETA4_1_STATUS.md) and [QUIC TLS operator runbook](QUIC_TLS_ROTATION.md). Physical leak capture is required before any P0 claim.
+[Русский](ru/SECURITY.md) · [Architecture](ARCHITECTURE.md) · [Physical test plan](ANDROID_FAIL_CLOSED_TEST_PLAN.md)
 
-<!-- MBOX-BETA4.1-ACTIVE-CONTEXT -->
-> **Current beta.4.1 context:** The client checks authenticated Noise session health and can recover QUIC without restarting the VPN; see [current status](BETA4_1_STATUS.md), [transport/camouflage limits](TRAFFIC_CAMOUFLAGE_LIMITS.md), and [test evidence](TESTING.md). Older beta.2/3/4 observations in this document are historical, not proof of current P0 leak safety.
+**Experimental software, not independently audited.** A passing unit suite, signed APK and CONNECTED do not prove physical no-leak or uninterrupted service.
 
-# MBox security boundaries — beta.4.1
+- Both MBD2 and MBD3 use authenticated Noise with server identity and per-profile secrets. Outer TLS does not replace Noise. MBD3 adds APTCP inside the authenticated carrier. Its logical identity/proof, device/account/egress binding and carrier generation protect lifecycle boundaries; these additions require independent review (#55).
+- AUTO fallback MBD2 is a local compatibility policy, not a signed server downgrade instruction. A network adversary who can block MBD3 may trigger the locally permitted fallback. Force MBD3 to prohibit it. Both modes require Noise authentication and unchanged explicit egress. Never disable TLS/authentication to recover.
+- 404/410 are not authenticated proof of logical-state loss. The bounded rejection heuristic may abandon a still-existing session; it does not permit unauthenticated traffic.
+- VpnService/TUN, HEV and protected/bound carrier sockets are intended to fail closed. Verify Always-on/Lockdown and actual physical IPv4/IPv6/DNS/UDP captures under process failure, boot, handover, offline, sleep and fallback. #30 remains open. Any observed leak blocks publication.
+- DATAGRAM uses authenticated epochs and replay protection. UDP is best effort. Queue limits and admission estimates do not establish hard memory bounds in every situation; test overload, peer failures and long churn.
+- The ISP observes outer endpoints, timing and sizes; the HTTPS frontend sees request metadata. Origin handles decrypted application traffic. No claim of invisibility, censorship immunity, or anonymous exit routing.
+- Publisher certificate and QUIC TLS trust anchors are different. Keep the publisher key outside Git; pin its trusted certificate for release verification. QUIC endpoints/trust come from profiles. Verify certificate expiry/rotation against the live deployment; do not use stale dates in old reports as current evidence.
+- Credentials, profile URLs, PSKs, private keys, tokens and raw diagnostics are secrets. Export only sanitized event evidence. No automatic log upload. External egress routing and DNS policy require separate operator review.
 
-[Русский](ru/SECURITY.md) · [Android guide](ANDROID_BETA4_1.md) · [Test plan](ANDROID_FAIL_CLOSED_TEST_PLAN.md)
-
-**Experimental software; not independently security-audited.** Successful APK signing, a passing test suite, and a working VPN status do not prove absence of traffic leaks.
-
-### Protections in the implementation
-
-- MBox application traffic uses Noise authenticated encryption with server identity and per-profile secrets. The outer HTTPS/QUIC layer does not replace Noise.
-- DOWN replay/ACK and bounded queues, session and stream limits guard important loss and resource failure modes; not every long soak or churn scenario is proven.
-- Android uses `VpnService`/TUN. The intended design routes application traffic only through the MBox core. Only protected/bound outer transport sockets should use the physical network.
-- The release APK is signed with a persistent certificate. Expected certificate SHA-256: `17fd9f930b8356beca8251dd215220771a3d020e56fb6a703b526c35cccd7586`. This is the **publisher** certificate, not a QUIC trust anchor.
-- Release APK does not bundle the operator's QUIC endpoint; trusted QUIC TLS certificate is imported per profile.
-
-### Remaining risks
-
-- Physical-interface captures and kill/crash/handover validation for DNS, TCP, UDP, IPv4 and IPv6 across devices/carriers are still outstanding. Enable Android **Always-on VPN** and **Block connections without VPN** and test them. Do not claim certified fail-closed behavior based on UI state alone.
-- `mbox://` links carry reusable secret credentials. Do not share them, raw logs, private keys, provisioning exports, or real backend config in public issues.
-- The ISP observes the outer destination/protocol, timing and packet sizes. HTTPS frontend can observe request metadata; the origin handles authenticated decrypted traffic. Cronet reduces a particular implementation fingerprint but is not perfect browser impersonation or DPI immunity.
-- Session identity, long-lived provisioning/PSK, frontend DoS boundaries, supply-chain reproducibility and independent audit are ongoing work.
-- The test QUIC server certificate expires **2026-12-07**. Renew it and distribute an authenticated trust update, never an insecure TLS fallback.
-
-Security reports should minimize sensitive network data and use private disclosure channels when needed.
+See [acceptance](BETA52_STATUS.md), [release checklist](../RELEASE_CHECKLIST.md), [TLS rotation](QUIC_TLS_ROTATION.md) and [camouflage limitations](TRAFFIC_CAMOUFLAGE_LIMITS.md). Report vulnerabilities privately without publishing secrets or user data.

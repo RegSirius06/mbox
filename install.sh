@@ -96,8 +96,8 @@ need() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '\n==> %s\n' "$*"; }
 # Never install a mixed client/server release by mistake.
 source_version=$(cat "$ROOT/VERSION")
-[[ "$source_version" == "1.0.0-beta.5.1" ]] || {
-  echo "Expected MBox 1.0.0-beta.5.1; found: $source_version" >&2; exit 1;
+[[ "$source_version" == "1.0.0-beta.5.2" ]] || {
+  echo "Expected MBox 1.0.0-beta.5.2; found: $source_version" >&2; exit 1;
 }
 grep -Fq "mboxctl $source_version" "$ROOT/tools/mboxctl/mboxctl.py" || {
   echo "CLI version differs from VERSION; refusing mixed release" >&2; exit 1;
@@ -296,7 +296,7 @@ installer_ok
 installer_step "Build Go server, client and key tools"
 for entry in 'server:mbox-server' 'client:mbox-client' 'tools/mbox-key:mbox-key' 'tools/mbox-link:mbox-link'; do
   dir=${entry%%:*}; name=${entry#*:}
-  installer_run bash -c 'cd "$1" && GO111MODULE=off go build -trimpath -ldflags="-s -w" -o "$2" .' _ "$ROOT/$dir" "$BUILD_DIR/$name"
+  installer_run bash -c 'cd "$1" && GO111MODULE=on go build -trimpath -ldflags="-s -w" -o "$2" .' _ "$ROOT/$dir" "$BUILD_DIR/$name"
 done
 installer_ok
 installer_step "Build and validate FastCGI relay"
@@ -436,4 +436,7 @@ if (( FRESH_INSTALL )); then
 else
   installer_ok
 fi
+# Ship APTCP license with installed MBox resources.
+install -d -m 755 /usr/local/share/mbox/licenses
+install -m 644 "$ROOT/THIRD_PARTY_LICENSES/ptcp_go-Apache-2.0.txt" /usr/local/share/mbox/licenses/
 installer_done

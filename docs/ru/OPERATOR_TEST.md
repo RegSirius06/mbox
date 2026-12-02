@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](BETA52_STATUS.md).
+
+Повторить на текущем подписанном кандидате, записать сборку, транспорт/протокол и выход, полезный трафик и физический захват. Старые измерения не являются новой приёмкой.
+
+> Прежние примеры и наблюдения ниже относятся к описанной версии; сверяйте с текущей архитектурой и фактическим развёртыванием.
+
 # Полевой тест операторов: `.fun` vs `.ru`
 
 [English](../OPERATOR_TEST.md)
@@ -17,7 +24,7 @@
 Два hostname должны вести на максимально одинаковый shared-host backend.
 
 ```bash
-GO111MODULE=off go build -o /tmp/mbox-netprobe ./tools/mbox-netprobe
+GO111MODULE=on go build -o /tmp/mbox-netprobe ./tools/mbox-netprobe
 /tmp/mbox-netprobe -json https://FUN_HOST/ https://RU_HOST/ | tee probe.jsonl
 ```
 

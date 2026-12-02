@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+Keep management access separate from ingress and exit. Verify permissions, authentication and backups before applying any panel changes.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # MBox Admin: SSH access and optional HTTPS hostname
 
 **Default:** root-owned Unix socket `/run/mbox-admin/admin.sock` inside a `0700` runtime directory, with socket mode `0600`. SSH port forwarding remains the recommended mode. Applying this patch does **not** enable public access, alter firewall rules or change production services.

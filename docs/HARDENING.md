@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+Repeat hardening checks on both protocol modes, logical/carrier lifetime, quota and replay, offline and fail-closed recovery. Old results do not prove beta.5.2 safety.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Reliability and production-hardening status
 
 This file maps the hardening review to concrete implementation/gates.

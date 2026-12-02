@@ -1,4 +1,11 @@
-> **1.0.0-beta.5.1 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA51_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+FastCGI remains optional HTTPS ingress; MBD3 uses the same relay protocol. HTTP 500 and CPU/worker quota acceptance remain open. No redeployment is needed for client-only stabilization. Keep worker rotation disabled unless independently validated.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
+> **1.0.0-beta.5.1 — historical context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA51_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
 
 > **beta.4.4 OPEN HIGH-PRIORITY OPERATIONAL RISK — shared-host FastCGI CPU/worker exhaustion.** The frontend uses a provider CPU/process budget not controlled by MBox. Aggressive HTTPS polling, idle workers and parallel users can cause throttling or termination; current resource headroom and safe concurrency are **not measured or guaranteed**. Relay self-check only validates the binary, not CPU safety. QUIC DATAGRAM bypasses FastCGI and does not solve HTTPS frontend load. Do not silently alter a working shared-host deployment; open a reproducible issue with anonymized provider limits, worker count, representative load and timestamps, **never credentials or full subscription URLs**. Confirm provider terms permit the intended use.
 

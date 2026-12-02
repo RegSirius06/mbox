@@ -1,10 +1,10 @@
 package main
 
 import (
-	flowctl "../common/flowctl"
-	wire "../common/wire"
 	"bytes"
 	"encoding/binary"
+	flowctl "github.com/RegSirius06/mbox/common/flowctl"
+	wire "github.com/RegSirius06/mbox/common/wire"
 	"io"
 	"net"
 	"net/http"
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	noise "../common/noise"
+	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
 func newQueueTestTunnel() *tunnel {

@@ -1,11 +1,11 @@
 package main
 
 import (
-	originauth "../common/originauth"
 	"bytes"
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
+	originauth "github.com/RegSirius06/mbox/common/originauth"
 	"io"
 	"net/http"
 	"strconv"

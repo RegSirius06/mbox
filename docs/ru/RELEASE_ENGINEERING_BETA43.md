@@ -1,3 +1,6 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Исторический материал, не инструкция для 1.0.0-beta.5.2.** Сохранён исходный текст, включая прежние версии, команды и результаты тестов. Даже если ниже написано «актуальный», это относится к описанной там версии. Для текущей подготовки 1.0.0-beta.5.2 используйте [статус](BETA52_STATUS.md) и [указатель документации](README.md).
+
 # Выпуск MBox 1.0.0-beta.4.3: сборка, подпись, публикация
 
 [English](../RELEASE_ENGINEERING_BETA43.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md)
@@ -26,7 +29,7 @@ set +e  # В интерактивной оболочке не оставлять
 git status --short
 git diff --check
 python3 -m pytest -q tests
-GO111MODULE=off go test -race ./client ./server ./relay
+GO111MODULE=on go test -race ./client ./server ./relay
 (
   cd native-quic
   go vet ./...

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"../common/dgram"
-	"../common/noise"
+	"github.com/RegSirius06/mbox/common/dgram"
+	"github.com/RegSirius06/mbox/common/noise"
 )
 
 // An uncertain attach may already have consumed an epoch at the origin.

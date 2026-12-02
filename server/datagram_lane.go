@@ -6,8 +6,8 @@ import (
 	"net"
 	"time"
 
-	"../common/dgram"
-	"../common/udpwire"
+	"github.com/RegSirius06/mbox/common/dgram"
+	"github.com/RegSirius06/mbox/common/udpwire"
 )
 
 const maxDatagramLanes = 32 // separate admission budget; never take HTTP slots
@@ -50,7 +50,7 @@ func serveOriginDatagram(c net.Conn) {
 		return
 	}
 	s, ok := lookupSession(sid, false)
-	if !ok || s.crypto == nil {
+	if !ok || s.crypto == nil || (s.mbd3 != nil && activeMBD3UDPLogical(s) == nil) {
 		log.Print("DATAGRAM code=ORIGIN_SESSION_UNAVAILABLE")
 		return
 	}
@@ -103,7 +103,13 @@ func serveOriginDatagram(c net.Conn) {
 		}
 		// Existing association ownership, public destination, quota, rate and
 		// SOCKS routing checks are not bypassed by the new transport.
-		_ = onUDPData(s, d.FlowID, raw)
+		target := s
+		if s.mbd3 != nil {
+			target = activeMBD3UDPLogical(s)
+		}
+		if target != nil {
+			_ = onUDPData(target, d.FlowID, raw)
+		}
 	})
 	s.datagramLane.CompareAndSwap(lane, nil)
 	log.Print("DATAGRAM code=ORIGIN_STREAMS_FALLBACK")

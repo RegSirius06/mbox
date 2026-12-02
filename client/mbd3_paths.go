@@ -1,0 +1,287 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+// Java supplies only app-private gateway coordinates; never dial a public
+// address directly. The canonical base URL remains the imported HTTPS URL.
+type mbd3Descriptor struct {
+	Generation      uint64 `json:"generation"`
+	HTTPSGeneration uint64 `json:"https_generation"`
+	QUICGeneration  uint64 `json:"quic_generation"`
+	HTTPS           string `json:"https"`
+	Token           string `json:"token"`
+	QUIC            string `json:"quic"`
+	Failback        bool   `json:"failback"`
+}
+type mbd3Candidate struct {
+	path, endpoint string
+	generation     uint64
+	http           *http.Client
+}
+type mbd3PathManager struct {
+	file              string
+	psk, pub          []byte
+	preferred         bool
+	nextProbe         time.Time
+	failures          int
+	confirmations     int
+	confirmGeneration uint64
+}
+
+func (m *mbd3PathManager) descriptor() (mbd3Descriptor, error) {
+	var d mbd3Descriptor
+	f, err := os.Open(m.file)
+	if err != nil {
+		return d, errors.New("MBD3 carrier descriptor unavailable")
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 8193))
+	if err != nil || len(raw) > 8192 {
+		return d, errors.New("MBD3 invalid carrier descriptor")
+	}
+	if json.Unmarshal(raw, &d) != nil || d.Generation == 0 {
+		return d, errors.New("MBD3 invalid carrier descriptor")
+	}
+	return d, nil
+}
+
+type mbd3QUICTransport struct {
+	tr     *http.Transport
+	origin *url.URL
+}
+
+func (t *mbd3QUICTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req == nil || req.URL == nil || !sameOrigin(t.origin, req.URL) {
+		return nil, errors.New("MBD3 QUIC cross-origin request")
+	}
+	copyReq := req.Clone(req.Context())
+	u := *req.URL
+	u.Scheme = "http"
+	u.Host = "127.0.0.1:18451"
+	copyReq.URL = &u
+	copyReq.Host = u.Host
+	return t.tr.RoundTrip(copyReq)
+}
+func (t *mbd3QUICTransport) CloseIdleConnections() { t.tr.CloseIdleConnections() }
+func (d mbd3Descriptor) candidates() ([]mbd3Candidate, error) {
+	origin, err := url.Parse(base)
+	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" {
+		return nil, errors.New("MBD3 Android requires HTTPS profile")
+	}
+	var out []mbd3Candidate
+	makeClient := func(tr http.RoundTripper) *http.Client {
+		return &http.Client{Transport: tr, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	if d.QUIC != "" {
+		if d.QUICGeneration == 0 || !filepath.IsAbs(d.QUIC) || filepath.Clean(d.QUIC) != d.QUIC {
+			return nil, errors.New("MBD3 invalid QUIC socket")
+		}
+		path := d.QUIC
+		tr := &http.Transport{Proxy: nil, DisableCompression: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "unix", path)
+		}, MaxIdleConnsPerHost: 8, IdleConnTimeout: 15 * time.Second}
+		out = append(out, mbd3Candidate{"QUIC", path, d.QUICGeneration, makeClient(&mbd3QUICTransport{tr, origin})})
+	}
+	if d.HTTPS != "" {
+		host, _, err := net.SplitHostPort(d.HTTPS)
+		if d.HTTPSGeneration == 0 || err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() || len(d.Token) == 0 || len(d.Token) > 512 {
+			return nil, errors.New("MBD3 invalid Cronet gateway")
+		}
+		out = append(out, mbd3Candidate{"HTTPS", d.HTTPS, d.HTTPSGeneration, makeClient(&androidBridgeTransport{addr: d.HTTPS, token: d.Token, origin: origin})})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("MBD3 no protected gateways")
+	}
+	return out, nil
+}
+
+// Noise preflight uses a fresh ephemeral handshake. The Origin validates the
+// account and route but registers no session. Only the winner opens a carrier.
+func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) error {
+	body, hs, psk, err := buildOpenRequestWithKeys(deviceID, m.psk, m.pub, []byte("P"))
+	if err != nil {
+		return err
+	}
+	t := &tunnel{http: c.http}
+	reply, status, err := t.requestOpenContext(ctx, "POST", base+camouflage.OpenPath, body)
+	if err != nil || status != http.StatusOK {
+		return errors.New("MBD3 candidate unavailable")
+	}
+	_, _, err = finishClientHandshake(hs, reply, psk)
+	return err
+}
+
+// Cancellation reaches both local gateway socket types. Never issue competing
+// APTCP RESUMEs: only the selected preflight winner is passed to openTunnelHTTP.
+func raceMBD3Candidates(ctx context.Context, candidates []mbd3Candidate, probe func(context.Context, mbd3Candidate) error) (mbd3Candidate, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	type result struct {
+		c   mbd3Candidate
+		err error
+	}
+	results := make(chan result, len(candidates))
+	var wg sync.WaitGroup
+	for _, c := range candidates {
+		wg.Add(1)
+		go func(c mbd3Candidate) { defer wg.Done(); results <- result{c, probe(ctx, c)} }(c)
+	}
+	var winner mbd3Candidate
+	defer func() {
+		cancel()
+		wg.Wait()
+		for _, c := range candidates {
+			if c.http != winner.http {
+				c.http.CloseIdleConnections()
+			}
+		}
+	}()
+	for range candidates {
+		select {
+		case <-ctx.Done():
+			return mbd3Candidate{}, ctx.Err()
+		case r := <-results:
+			if r.err == nil && ctx.Err() == nil {
+				winner = r.c
+				return winner, nil
+			}
+		}
+	}
+	return mbd3Candidate{}, errors.New("MBD3 no authenticated carrier")
+}
+func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
+	preferred := m.preferred
+	m.preferred = false
+	d, err := m.descriptor()
+	if err != nil {
+		return mbd3Candidate{}, err
+	}
+	cs, err := d.candidates()
+	if err != nil {
+		return mbd3Candidate{}, err
+	}
+	if preferred {
+		for _, c := range cs {
+			if c.path == "QUIC" {
+				pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				err := m.probe(pctx, c)
+				cancel()
+				if err == nil {
+					for _, other := range cs {
+						if other.http != c.http {
+							other.http.CloseIdleConnections()
+						}
+					}
+					return c, nil
+				}
+				break
+			}
+		}
+		for _, c := range cs {
+			c.http.CloseIdleConnections()
+		}
+		return mbd3Candidate{}, errors.New("MBD3 QUIC promotion no longer available")
+	}
+	// During QUIC cooldown give a working HTTPS carrier a short head start.
+	// If HTTPS cannot authenticate, still allow QUIC to rescue the session.
+	if mbd3WallNow().Before(m.nextProbe) && len(cs) > 1 {
+		for _, c := range cs {
+			if c.path == "HTTPS" {
+				pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+				err := m.probe(pctx, c)
+				cancel()
+				if err == nil {
+					for _, other := range cs {
+						if other.http != c.http {
+							other.http.CloseIdleConnections()
+						}
+					}
+					return c, nil
+				}
+				break
+			}
+		}
+	}
+	return raceMBD3Candidates(ctx, cs, m.probe)
+}
+func (m *mbd3PathManager) quicFailed(now time.Time) {
+	m.confirmations = 0
+	delays := [...]time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
+	i := min(m.failures, len(delays)-1)
+	m.nextProbe = now.Add(min(5*time.Minute, jitterDuration(delays[i], 20)))
+	if m.failures < len(delays) {
+		m.failures++
+	}
+}
+
+func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bool {
+	d, err := m.descriptor()
+	if err != nil {
+		return false // retain a working carrier while the descriptor is unavailable
+	}
+	endpoint, generation := d.HTTPS, d.HTTPSGeneration
+	if current.mbd3Path == "QUIC" {
+		endpoint, generation = d.QUIC, d.QUICGeneration
+	}
+	if endpoint == "" || endpoint != current.mbd3Endpoint || generation != current.mbd3Generation {
+		return true
+	}
+	if current.mbd3Path != "HTTPS" || !d.Failback || d.QUIC == "" {
+		return false
+	}
+	if m.nextProbe.IsZero() {
+		m.nextProbe = mbd3WallNow().Add(30 * time.Second)
+		return false
+	}
+	if mbd3WallNow().Before(m.nextProbe) {
+		return false
+	}
+	now := mbd3WallNow()
+	cs, err := d.candidates()
+	if err != nil {
+		m.quicFailed(now)
+		return false
+	}
+	defer func() {
+		for _, c := range cs {
+			c.http.CloseIdleConnections()
+		}
+	}()
+	for _, c := range cs {
+		if c.path == "QUIC" {
+			pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			e := m.probe(pctx, c)
+			cancel()
+			if e == nil {
+				if m.confirmGeneration != c.generation {
+					m.confirmations = 0
+				}
+				m.confirmGeneration = c.generation
+				m.confirmations++
+				if m.confirmations < 2 {
+					m.nextProbe = mbd3WallNow().Add(10 * time.Second)
+					return false
+				}
+				// Cooldown also covers unsuccessful promotion, and a short
+				// QUIC revival followed by another failure.
+				m.quicFailed(mbd3WallNow())
+				m.preferred = true
+				return true
+			}
+		}
+	}
+	m.quicFailed(mbd3WallNow())
+	return false
+}

@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+Rotation must preserve authenticated trust and profile distribution; check actual deployed certificate dates. The APK publisher certificate is unrelated to QUIC TLS.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # QUIC TLS trust and certificate renewal — operator runbook
 
 **Not installed automatically.** The beta.4 Android `quic_ca_pem` is already loaded by `crypto/x509` as a trust anchor and standard TLS chain, date and IP SAN verification is performed by quic-go. No InsecureSkipVerify is permitted. For a numeric IPv4 endpoint, the **leaf** certificate must contain an `IP:<endpoint>` SAN, not a DNS-only SAN. A leaf certificate copied to `quic_ca_pem` is effectively pinned: replacing it may require a one-time profile migration.

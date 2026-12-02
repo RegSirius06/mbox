@@ -1,3 +1,8 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](../docs/BETA52_STATUS.md).
+
+The gateway remains the physical QUIC/HTTP3 carrier for both protocols; APTCP logical state is owned by client/Origin, not the gateway. Client stabilization patch 8 does not require a separate gateway upgrade. Verify actual compatibility and TLS.
+
 **1.0.0-beta.5.1:** native QUIC supports a separate on-demand UDP DATAGRAM lane, idle close/reattach with origin authenticated epochs and no persistent DATAGRAM keepalive. This is distinct from reliable HTTP/3 streams used for TCP and control. See [DATAGRAM documentation](../docs/BETA44_DATAGRAM_EXPERIMENT.md).
 
 # MBox native QUIC / HTTP3 — 1.0.0-beta.5.1

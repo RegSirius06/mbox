@@ -1,8 +1,11 @@
-> **1.0.0-beta.5.1 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+<!-- MBOX-BETA52-DOCS -->
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md).
+
+> **1.0.0-beta.5.1 — historical context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
 
 # QUIC DATAGRAM in 1.0.0-beta.4.4: implemented, experimental cryptography
 
-> **Working version: 1.0.0-beta.5.1 (public prerelease, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5.1 status](BETA51_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+> **Historical version: 1.0.0-beta.5.1 (public prerelease, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5.1 status](BETA51_STATUS.md) for the current changes, unresolved risks and acceptance gates.
 
 
 [Русский](ru/BETA44_DATAGRAM_EXPERIMENT.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md)
@@ -17,4 +20,4 @@ A lane is created **only for real UDP traffic**, not merely when a UDP associati
 
 **Field evidence 2026-11-21:** Android logs show first ACTIVE → idle fallback after ~30s → new ACTIVE on later deliberate UDP with no Noise session restart. Wi-Fi/mobile handover, airplane mode and screen-off recovery were operator-tested. No controlled current/power measurement, 24h soak, independent crypto review or full Lockdown/packet-capture audit is claimed.
 
-Check: `GO111MODULE=off go test -race ./common/dgram ./common/noise ./client ./server ./relay`; `(cd native-quic && go vet ./... && go test -race -count=1 ./...)`; `python3 -m pytest -q tests`; `python3 tools/check-source-layout.py`. Recheck actual signed APK; not just debug.
+Check: `GO111MODULE=on go test -race ./common/dgram ./common/noise ./client ./server ./relay`; `(cd native-quic && go vet ./... && go test -race -count=1 ./...)`; `python3 -m pytest -q tests`; `python3 tools/check-source-layout.py`. Recheck actual signed APK; not just debug.

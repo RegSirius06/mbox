@@ -1,9 +1,9 @@
 package main
 
 import (
-	originauth "../common/originauth"
 	"encoding/hex"
 	"fmt"
+	originauth "github.com/RegSirius06/mbox/common/originauth"
 	"os"
 	"strings"
 	"time"

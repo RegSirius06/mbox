@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	controlmeta "../common/controlmeta"
-	noise "../common/noise"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
+	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
 func TestServerNoiseOnlyHandshakeInteroperatesBeta43(t *testing.T) {

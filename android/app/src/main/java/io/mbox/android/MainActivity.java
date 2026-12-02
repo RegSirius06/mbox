@@ -329,6 +329,7 @@ public class MainActivity extends Activity {
             telegram.setOnClickListener(v -> openExternalPage("https://t.me/github_mailbox"));
             communityLinks.addView(telegram, new LinearLayout.LayoutParams(0, dp(48), 1f));
             root.addView(communityLinks, new LinearLayout.LayoutParams(-1, dp(48)));
+            UpdatePanel.addVersionFooter(this, root);
         } else {
             root.addView(title);
             root.addView(profile);
@@ -678,6 +679,7 @@ public class MainActivity extends Activity {
             }
         }
         return "State: " + MBoxVpnService.getState()
+                + "\nProtocol: " + MBoxVpnService.getActiveProtocol()
                 + "\nTransport: " + MBoxVpnService.getActiveTransport()
                 + "\nPhase: " + MBoxVpnService.getConnectionPhase()
                 + "\nConnection attempts: " + MBoxVpnService.getConnectionAttempts()
@@ -714,6 +716,7 @@ public class MainActivity extends Activity {
         diagnosticsParams.bottomMargin = dp(18);
         content.addView(diagnosticsView, diagnosticsParams);
         addPageAction(content, "Transport settings", "Available while VPN is stopped", () -> TransportSettings.show(this));
+        addPageAction(content, "MBD protocol", TransportSettings.protocolLabel(this), () -> TransportSettings.showProtocol(this));
         addPageAction(content, "UDP routing (developer)", "AUTO / STREAMS only / DATAGRAM only", () -> TransportSettings.showUdpMode(this));
         addPageAction(content, "UDP Lab: STUN through VPN", "Check public UDP IP through active MBox VPN", this::runUdpProbe);
         addPageAction(content, "Export event logs", "Save a private, bounded event journal", this::exportEventLogs);

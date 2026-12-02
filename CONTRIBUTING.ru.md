@@ -1,3 +1,8 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](docs/ru/BETA52_STATUS.md).
+
+Новые изменения beta.5.2 сопровождайте RU/EN документацией, тестами MBD2/MBD3, проверкой отмены и fail-closed; не закрывайте задачи на основании только unit-тестов.
+
 <!-- MBOX_BETA43_DOCS10 -->
 > **beta.4.3 context:** Актуальный процесс выпуска beta.4.3: [подробная инструкция](docs/ru/RELEASE_ENGINEERING_BETA43.md) и [чек-лист](RELEASE_CHECKLIST.ru.md). Не коммитить подписывающие ключи, профили Android и секреты серверов.
 

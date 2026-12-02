@@ -1,3 +1,8 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](../docs/ru/BETA52_STATUS.md).
+
+Gateway остаётся физическим QUIC/HTTP3 carrier для обоих протоколов; APTCP логический слой находится в client/Origin, не в QUIC gateway. Клиентский патч №8 не требует отдельного обновления gateway. Проверьте фактическую совместимость и TLS.
+
 **1.0.0-beta.5.1:** отдельный QUIC DATAGRAM переносит UDP по запросу, засыпает и переподключается с новой аутентифицированной эпохой без постоянных PING. TCP/управление продолжают использовать надёжные HTTP/3 streams. См. [DATAGRAM](../docs/ru/BETA44_DATAGRAM_EXPERIMENT.md).
 
 # MBox native QUIC / HTTP3 — 1.0.0-beta.5.1

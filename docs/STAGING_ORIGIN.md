@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+MBD2 and MBD3 share a compatible Origin. Use isolated authorized test state/ports, check old-client compatibility and reboot/rollback, and do not touch live deployment without approval.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Isolated origin staging (RC1 hardening)
 
 The production server currently listens on `127.0.0.1:18449`. For a staging

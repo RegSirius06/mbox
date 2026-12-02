@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/RegSirius06/mbox/common/mbd3"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +14,9 @@ import (
 )
 
 type runtimeTransportConfig struct {
+	LegacyMBD2Enabled    *bool  `json:"legacy_mbd2_enabled,omitempty"`
+	MBD3Enabled          bool   `json:"mbd3_enabled,omitempty"`
+	APTCPBufferBytes     int    `json:"aptcp_buffer_bytes,omitempty"`
 	Listen               string `json:"listen"`
 	Upstream             string `json:"upstream"`
 	BasePath             string `json:"base_path"`
@@ -270,6 +274,15 @@ func loadRuntimeConfig(path string) error {
 	if err != nil {
 		return err
 	}
+	legacy := cfg.Transport.LegacyMBD2Enabled == nil || *cfg.Transport.LegacyMBD2Enabled
+	if !legacy && !cfg.Transport.MBD3Enabled {
+		return fmt.Errorf("at least one MBD protocol must be enabled")
+	}
+	buffer, err := mbd3.BufferLimit(cfg.Transport.APTCPBufferBytes)
+	if err != nil {
+		return err
+	}
+	legacyMBD2Enabled, experimentalMBD3Enabled, serverAPTCPBuffer = legacy, cfg.Transport.MBD3Enabled, buffer
 	listen = cfg.Transport.Listen
 	socksAddr = cfg.Transport.Upstream
 	basePath = cfg.Transport.BasePath

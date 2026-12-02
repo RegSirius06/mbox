@@ -7,7 +7,7 @@ SERVICE = (Path(__file__).resolve().parents[1] / 'android/app/src/main/java/io/m
 def test_wake_resumes_recovery_not_only_connected_probes():
     receiver = SERVICE.split('wakeReceiver = new BroadcastReceiver()', 1)[1].split('IntentFilter wakeFilter', 1)[0]
     assert 'sleepRecoveryGate.notifyAll()' in receiver
-    assert receiver.index('sleepRecoveryGate.notifyAll()') < receiver.index('if (state != State.CONNECTED) return;')
+    assert receiver.index('sleepRecoveryGate.notifyAll()') < receiver.index('if (state != State.CONNECTED && !(state == State.RECOVERING && mbd3Carriers != null)) return;')
 
 
 def test_screen_off_failed_attempts_are_deferred_before_budget():

@@ -1,4 +1,9 @@
-# UDP transport — 1.0.0-beta.5.1
+# UDP transport — 1.0.0-beta.5.2
+
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+In MBD3 association control survives ordinary carrier replacement in the logical mux; payload never traverses APTCP. DATAGRAM epoch/key are fresh per physical carrier. UDP AUTO may use streams, strict DATAGRAM may drop packets.
 
 [Русский](ru/UDP.md) · [Architecture](ARCHITECTURE.md) · [DATAGRAM design](QUIC_DATAGRAM_DESIGN.md)
 

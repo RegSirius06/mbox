@@ -1,11 +1,11 @@
 package main
 
 import (
-	flowctl "../common/flowctl"
-	"../common/udpwire"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	flowctl "github.com/RegSirius06/mbox/common/flowctl"
+	"github.com/RegSirius06/mbox/common/udpwire"
 	"io"
 	"log"
 	"net"
@@ -93,6 +93,16 @@ func (t *tunnel) handleFrames(data []byte) error {
 		}
 		payload := data[:n]
 		data = data[n:]
+		// The physical carrier only transports UDP payload. Association control
+		// and application TCP belong to the independent logical mux.
+		if typ == frameUDPData {
+			if logical := t.mbd3UDPLogical.Load(); logical != nil {
+				if logical.mbd3UDPCarrier.Load() == t {
+					_ = logical.handleFrames(frame(id, typ, payload))
+				}
+				continue
+			}
+		}
 		t.streamsMu.Lock()
 		st := t.streams[id]
 		uf := t.udpFlows[id]
@@ -114,6 +124,9 @@ func (t *tunnel) handleFrames(data []byte) error {
 				continue
 			}
 			if !uf.readyOK.Load() {
+				if t.mbd3Logical {
+					continue
+				} // independent lanes may reorder
 				return fmt.Errorf("UDP response before ready")
 			}
 			wire, err := udpwire.MarshalHEV(d.Peer, d.Data)
@@ -198,8 +211,22 @@ func (t *tunnel) closeLocal(id uint32, notify bool) {
 	}
 }
 
-func (t *tunnel) handleLocal(conn net.Conn) {
+func (t *tunnel) handleLocal(conn net.Conn) { t.handleLocalStream(conn, false) }
+
+func (t *tunnel) handleLocalStream(conn net.Conn, raw bool) {
+	if raw {
+		defer conn.Close()
+	}
 	t.streamsMu.Lock()
+	if raw || t.mbd3Logical {
+		select {
+		case <-t.done:
+			t.streamsMu.Unlock()
+			_ = conn.Close()
+			return
+		default:
+		}
+	}
 	if len(t.streams) >= maxClientStreams {
 		t.streamsMu.Unlock()
 		_ = conn.Close()
@@ -210,6 +237,9 @@ func (t *tunnel) handleLocal(conn net.Conn) {
 	wasIdle := len(t.streams) == 0 && len(t.udpFlows) == 0
 	t.streams[id] = st
 	t.streamsMu.Unlock()
+	if raw {
+		defer t.closeLocal(id, true)
+	}
 	if wasIdle {
 		t.wakeHealthForTraffic()
 	}
@@ -225,15 +255,17 @@ func (t *tunnel) handleLocal(conn net.Conn) {
 	// Fail-closed local SOCKS policy: native MBox carries only CONNECT.
 	// HEV's "udp: tcp" is a UDP-over-TCP extension, not a UDP-disable
 	// switch; never let an upstream SOCKS server interpret UDP/BIND here.
-	if err := guardSOCKSConnectWithUDP(conn, func(p []byte) error {
-		return t.forwardLocalData(id, st, p)
-	}, enableUDPClient); err != nil {
-		if errors.Is(err, errHEVForwardUDPRequested) {
-			t.handoffToUDP(id, st, conn)
+	if !raw {
+		if err := guardSOCKSConnectWithUDP(conn, func(p []byte) error {
+			return t.forwardLocalData(id, st, p)
+		}, enableUDPClient); err != nil {
+			if errors.Is(err, errHEVForwardUDPRequested) {
+				t.handoffToUDP(id, st, conn)
+				return
+			}
+			t.closeLocal(id, true)
 			return
 		}
-		t.closeLocal(id, true)
-		return
 	}
 	buf := make([]byte, maxFramePayload)
 	for {

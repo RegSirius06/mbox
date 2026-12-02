@@ -1,3 +1,6 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md).
+
 # MBox 1.0.0-beta.5 — pre-publication status
 
 > Historical pre-publication snapshot for beta.5, not the current release status. See [beta.5.1 checkpoint](BETA51_STATUS.md).

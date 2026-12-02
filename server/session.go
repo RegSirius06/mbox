@@ -45,8 +45,12 @@ func lookupSession(id string, refresh bool) (*session, bool) {
 	// loses its active session on the next poll/POST without waiting a minute.
 	if clientID != "" {
 		p, policyOK := getClientPolicy(clientID)
-		if !policyOK || !clientPolicyActive(p) {
-			closeSession(id)
+		if !policyOK || !clientPolicyActive(p) || (s.mbd3 != nil && !validMBD3Policy(s.mbd3, p, policyOK)) {
+			if s.mbd3 != nil {
+				s.mbd3.stop(s.mbd3.rootID)
+			} else {
+				closeSession(id)
+			}
 			return nil, false
 		}
 	}
@@ -101,16 +105,58 @@ func registerSession(id string, s *session) bool {
 	// replace only sessions belonging to the same client+device. Legacy clients
 	// have an empty deviceID and keep the original session-limit semantics.
 	replaceIDs := make(map[string]struct{})
-	if s.deviceID != "" {
+	if s.deviceID != "" && s.mbd3 == nil {
 		for existingID, existing := range sessions {
-			if existing.accountID == s.accountID && existing.deviceID == s.deviceID {
+			if existing.accountID == s.accountID && existing.deviceID == s.deviceID && existing.mbd3 == nil {
 				replaceIDs[existingID] = struct{}{}
 			}
 		}
 	}
 
-	effectiveGlobal := len(sessions) - len(replaceIDs)
-	if effectiveGlobal >= runtimeLimits.MaxSessionsGlobal {
+	newLogical := s.mbd3 == nil || s.crypto.resumeRoot == ""
+	effectiveGlobal := len(mbd3Origins)
+	count := 0
+	for _, m := range mbd3Origins {
+		if newLogical && s.mbd3 != nil && sameMBD3Identity(s.mbd3, m) {
+			if !m.bound {
+				sessionsMu.Unlock()
+				return false
+			}
+			// Old origin stays live until the replacement proves its logical bind.
+			effectiveGlobal--
+			continue
+		}
+		if m.logical.accountID == s.accountID {
+			count++
+		}
+	}
+	for existingID, e := range sessions {
+		if _, replacing := replaceIDs[existingID]; replacing || e.mbd3 != nil {
+			continue
+		}
+		effectiveGlobal++
+		if e.accountID == s.accountID {
+			count++
+		}
+	}
+	if s.mbd3 != nil {
+		m := s.mbd3
+		if m.closed || (newLogical && mbd3Origins[m.rootID] != nil) || (!newLogical && (mbd3Origins[m.rootID] != m || !m.bound)) {
+			sessionsMu.Unlock()
+			return false
+		}
+		physical := 0
+		for _, e := range sessions {
+			if e.mbd3 == m {
+				physical++
+			}
+		}
+		if physical >= maxMBD3Carriers {
+			sessionsMu.Unlock()
+			return false
+		}
+	}
+	if newLogical && effectiveGlobal >= runtimeLimits.MaxSessionsGlobal {
 		sessionsMu.Unlock()
 		log.Printf("SESSION OPEN REJECT reason=max_sessions_global client=%s", redactedClientID(s.accountID))
 		return false
@@ -119,22 +165,12 @@ func registerSession(id string, s *session) bool {
 	if p, ok := getClientPolicy(s.clientID); ok && p.MaxSessions != 0 {
 		limit = p.MaxSessions
 	}
-	if limit >= 0 {
-		count := 0
-		for existingID, e := range sessions {
-			if _, replacing := replaceIDs[existingID]; replacing {
-				continue
-			}
-			if e.accountID == s.accountID {
-				count++
-			}
-		}
-		if count >= limit {
-			sessionsMu.Unlock()
-			log.Printf("SESSION OPEN REJECT reason=max_sessions_per_client client=%s active=%d limit=%d", redactedClientID(s.accountID), count, limit)
-			return false
-		}
+	if newLogical && limit >= 0 && count >= limit {
+		sessionsMu.Unlock()
+		log.Printf("SESSION OPEN REJECT reason=max_sessions_per_client client=%s active=%d limit=%d", redactedClientID(s.accountID), count, limit)
+		return false
 	}
+
 	key := s.clientID
 	if key == "" {
 		key = "legacy"
@@ -165,6 +201,15 @@ func registerSession(id string, s *session) bool {
 		delete(sessions, existingID)
 		replaced = append(replaced, replacedSession{id: existingID, s: existing})
 	}
+	if s.mbd3 != nil {
+		m := s.mbd3
+		m.nextGeneration++
+		s.mbd3CarrierID, s.mbd3Generation = id, m.nextGeneration
+		if newLogical {
+			mbd3Origins[m.rootID] = m
+			m.activeID, m.activeGeneration = id, s.mbd3Generation
+		}
+	}
 	sessions[id] = s
 	sessionsMu.Unlock()
 
@@ -183,26 +228,29 @@ func revokeUnauthorizedSessions(policies map[string]clientPolicy) {
 // incremental credential transaction are inspected. Session revocation remains
 // synchronous with the administrative request.
 func revokeUnauthorizedSessionsForAccounts(policies map[string]clientPolicy, accountFilter map[string]struct{}) {
-	var revoke []string
 	type active struct {
 		id       string
 		last     time.Time
 		clientID string
+		origin   *mbd3Origin
 	}
+	var revoke []active
 	byClient := map[string][]active{}
 	sessionsMu.Lock()
-	for id, s := range sessions {
-		if accountFilter != nil {
-			if _, affected := accountFilter[s.accountID]; !affected {
-				continue
-			}
+	affected := func(account string) bool {
+		if accountFilter == nil {
+			return true
 		}
-		if s.clientID == "" {
+		_, ok := accountFilter[account]
+		return ok
+	}
+	for id, s := range sessions {
+		if s.mbd3 != nil || !affected(s.accountID) || s.clientID == "" {
 			continue
 		}
 		p, ok := policies[s.clientID]
 		if !ok || !clientPolicyActive(p) || p.AccountID != s.accountID || sha256.Sum256(p.PSK) != s.crypto.authPSKHash {
-			revoke = append(revoke, id)
+			revoke = append(revoke, active{id: id})
 			continue
 		}
 		s.mu.Lock()
@@ -210,10 +258,26 @@ func revokeUnauthorizedSessionsForAccounts(policies map[string]clientPolicy, acc
 		s.mu.Unlock()
 		byClient[s.accountID] = append(byClient[s.accountID], active{id: id, last: last, clientID: s.clientID})
 	}
+	for id, m := range mbd3Origins {
+		s := m.logical
+		if !affected(s.accountID) {
+			continue
+		}
+		p, ok := policies[s.clientID]
+		item := active{id: id, origin: m, clientID: s.clientID, last: m.detachedAt}
+		if !validMBD3Policy(m, p, ok) {
+			revoke = append(revoke, item)
+			continue
+		}
+		if carrier := sessions[m.activeID]; carrier != nil {
+			carrier.mu.Lock()
+			item.last = carrier.lastSeen
+			carrier.mu.Unlock()
+		}
+		byClient[s.accountID] = append(byClient[s.accountID], item)
+	}
 	for _, list := range byClient {
 		limit := runtimeLimits.DefaultMaxSessionsPerClient
-		// All sessions here belong to this account. The policy lookup no
-		// longer scans every session once for every active account.
 		if p, ok := policies[list[0].clientID]; ok && p.MaxSessions != 0 {
 			limit = p.MaxSessions
 		}
@@ -221,14 +285,16 @@ func revokeUnauthorizedSessionsForAccounts(policies map[string]clientPolicy, acc
 			continue
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].last.Before(list[j].last) })
-		for i := 0; i < len(list)-limit; i++ {
-			revoke = append(revoke, list[i].id)
-		}
+		revoke = append(revoke, list[:len(list)-limit]...)
 	}
 	sessionsMu.Unlock()
-	for _, id := range revoke {
-		log.Printf("SESSION REVOKE %s", redactedSessionID(id))
-		closeSession(id)
+	for _, item := range revoke {
+		log.Printf("SESSION REVOKE %s", redactedSessionID(item.id))
+		if item.origin != nil {
+			item.origin.stop(item.id)
+		} else {
+			closeSession(item.id)
+		}
 	}
 }
 
@@ -237,6 +303,7 @@ func closeSession(id string) {
 	s, ok := sessions[id]
 	if ok {
 		delete(sessions, id)
+		noteMBD3DetachLocked(id, s)
 	}
 	sessionsMu.Unlock()
 	if !ok {
@@ -292,5 +359,9 @@ func closeSessionState(id string, s *session) {
 	for _, id := range udpIDs {
 		closeUDPFlow(s, id, nil, false)
 	}
-	log.Printf("SESSION CLOSE %s", redactedSessionID(id))
+	if s.mbd3Logical {
+		log.Print("MBD3 code=LOGICAL_CLOSED")
+	} else {
+		log.Printf("SESSION CLOSE %s", redactedSessionID(id))
+	}
 }

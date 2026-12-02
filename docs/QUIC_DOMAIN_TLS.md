@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+QUIC trust is per profile; verify the current certificate and hostname before release. Never disable TLS verification. Historical endpoint and expiry examples are not a live check.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 > **Historical document:** not the current beta.5.1 instructions. See [current guide](MBOX_SUBSCRIPTIONS.md).
 
 # MBox QUIC with domain-verified TLS — staging notes

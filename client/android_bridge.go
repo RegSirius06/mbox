@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -105,6 +106,8 @@ func (t *androidBridgeTransport) RoundTrip(req *http.Request) (*http.Response, e
 		return nil, &androidBridgeError{Code: "ERR_ANDROID_BRIDGE", Msg: err.Error()}
 	}
 	defer conn.Close()
+	stopCancel := context.AfterFunc(req.Context(), func() { _ = conn.Close() })
+	defer stopCancel()
 	if deadline, ok := req.Context().Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	} else {

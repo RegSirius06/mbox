@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	noise "../common/noise"
+	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
 // A terminated session must not remain CONNECTED after the first authenticated

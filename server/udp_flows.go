@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"../common/udpwire"
+	"github.com/RegSirius06/mbox/common/udpwire"
 )
 
 const (
@@ -218,6 +218,10 @@ func udpFlowReceiver(s *session, id uint32, f *udpFlow) {
 		if err != nil {
 			closeUDPFlow(s, id, f, true)
 			return
+		}
+		if s.mbd3UDPOrigin != nil {
+			s.sendMBD3UDP(id, out, f)
+			continue
 		}
 		if s.datagramLane.Load().Offer(id, out) {
 			continue

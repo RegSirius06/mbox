@@ -1,3 +1,8 @@
-# MBox 1.0.0-beta.5.1 — public prerelease
+# MBox 1.0.0-beta.5.2 — prerelease preparation
 
-See [release notes](../RELEASE_NOTES.md), [development and acceptance checkpoint](BETA51_STATUS.md) and [GitHub Releases](https://github.com/RegSirius06/mbox/releases). Maintainer smoke tests on 1 December 2026 confirmed beta.5 ↔ beta.5.1 client/Origin interoperability in both directions, in-place APK installation, real Telegram UDP/DATAGRAM, HTTPS YouTube, panel edits and subscription emoji without duplicate profiles. Patch 08 (`8114852`, 445 Python tests reported passing) recovered after a network change via HTTPS in about 0.90 s and returned to verified QUIC in another 0.36 s; the exported log covers only 48 seconds of that build. These are short maintainer tests, not a comprehensive transport/device matrix. Remaining tests and unresolved HTTPS/FastCGI risks are tracked in Issues. Historical beta.5 report: [BETA5_STATUS.md](BETA5_STATUS.md).
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+[Русский](ru/STATUS.md) · [Acceptance checkpoint](BETA52_STATUS.md) · [Migration](BETA52_MIGRATION.md) · [Checklist](../RELEASE_CHECKLIST.md)
+
+Android AUTO prefers MBD3, with MBD2 compatibility fallback. Origin restart passed; full reboot passed by maintainer report. Publication still requires #59 and remaining acceptance.

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"../common/dgram"
-	"../common/noise"
-	"../common/udpwire"
+	"github.com/RegSirius06/mbox/common/dgram"
+	"github.com/RegSirius06/mbox/common/noise"
+	"github.com/RegSirius06/mbox/common/udpwire"
 )
 
 func TestOriginDatagramAssociationAndReplay(t *testing.T) {

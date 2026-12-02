@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+Mandatory authenticated control is retained. MBD3 uses authenticated resume binding and DETACH for a physical carrier; CLOSE closes logical state when applicable. HTTP errors alone do not authenticate a negative result.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # MBox control metadata authentication — beta.3 strict control MAC
 
 **Status 2026-11-05:** origin was configured with `auth.require_authenticated_control=true` and the updated Android client continued to work via REG.RU. The public beta.2.1 Android APK omits `cmac` and cannot be used with this strict mode. Noise records and PSK profiles are unchanged. Instructions below describe the historical staged rollout and do not imply beta.3 is backward compatible with the publicly released beta.2.1.
@@ -98,8 +105,8 @@ session revocation still scans the in-memory session table. Full 10/50/100/
 
 ```sh
 cd ~/src/mbox-main
-GO111MODULE=off go test ./common/controlmeta ./server ./client ./relay
-GO111MODULE=off go test -race ./common/controlmeta ./server ./client ./relay
+GO111MODULE=on go test ./common/controlmeta ./server ./client ./relay
+GO111MODULE=on go test -race ./common/controlmeta ./server ./client ./relay
 python3 -m pytest -q tests
 python3 tools/check-source-layout.py
 cd android && ./tools/build-debug.sh

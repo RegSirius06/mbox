@@ -1,7 +1,11 @@
-# Subscriptions — 1.0.0-beta.5.1
+# Subscriptions — 1.0.0-beta.5.2
+
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
 [Русский](ru/MBOX_SUBSCRIPTIONS.md) · [Admin](ADMIN.md)
 
-The service returns subscription JSON version 2. Each issued profile has an explicit `transport.egress_id`; the origin validates the requested exit via authenticated MBD2 OPEN. MBD2 is not the subscription API version. Older v1/wire clients are unsupported. One canonical secret HTTPS subscription may contain several profiles. Existing valid token digests and canonical signing/derivation state should be preserved during migration; refresh the subscription after the coordinated upgrade. Do not infer multiple independent origins from multiple exit locations.
+The service returns subscription JSON version 2. Each issued profile has an explicit `transport.egress_id`; the origin validates the requested exit via authenticated MBD2/MBD3 OPEN. MBD2/MBD3 are not the subscription API version. Older v1/wire clients are unsupported. One canonical secret HTTPS subscription may contain several profiles. Existing valid token digests and canonical signing/derivation state should be preserved during migration; refresh the subscription after the coordinated upgrade. Do not infer multiple independent origins from multiple exit locations.
 
 Tokens are bearer secrets. Back up the subscription database and `/etc/mbox/subscription-link.key` together with the user database and server keys. Revoking a token prevents further retrieval, but does not by itself revoke credentials already issued; use user revocation/PSK rotation when necessary. Do not publish profile links or tokens.
 

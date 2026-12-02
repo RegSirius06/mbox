@@ -93,4 +93,5 @@ func expireSessionsAt(now time.Time) {
 		log.Printf("SESSION EXPIRE %s", redactedSessionID(id))
 		closeSession(id)
 	}
+	expireMBD3Origins(now)
 }

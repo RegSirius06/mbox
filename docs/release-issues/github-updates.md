@@ -1,3 +1,6 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](../BETA52_STATUS.md) and [documentation](../README.md).
+
 # Verify in-VPN GitHub release update alert: beta.4.3 → beta.4.4
 
 **Severity:** medium (P2). **Component:** Android ReleaseUpdates.

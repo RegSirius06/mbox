@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+Cover traffic is an optional operator-controlled feature, not a security guarantee. Keep current authenticated transport checks and limits; do not expose private deployment paths.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Server cover traffic
 
 <!-- MBOX-BETA4-CURRENT-DOCS -->

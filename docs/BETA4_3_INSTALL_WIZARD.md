@@ -1,3 +1,6 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md).
+
 # MBox beta.4.3 — interactive installation
 
 **Fresh deployments:** on the origin server, run `./install.sh` from an interactive terminal. Choose `1` for `--fresh-install`. The installer guides the initial origin configuration. After origin health checks, it offers an optional REG.RU FastCGI deployment wizard (`tools/relay-setup.sh`), asking for `user@host`, remote webroot, private directory outside the webroot, and the actual origin runtime config/binary. It runs a dry run before requiring `DEPLOY` to change REG.RU. SSH authentication remains managed by SSH; passwords are not saved by the wizard. Confirm the hosting paths and active HMAC key. This is not an automatic provider account integration.

@@ -179,8 +179,11 @@ final class QuicLabTransport implements Closeable {
                     try (java.io.BufferedReader lines = new java.io.BufferedReader(
                             new java.io.InputStreamReader(loggedProcess.getInputStream()))) {
                         String line;
-                        while ((line = lines.readLine()) != null) Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
+                        while ((line = lines.readLine()) != null) {
+                            Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
+                        }
                     } catch (Exception ignored) { }
+                    finally { MBoxEventLog.event(context, "QUIC_GATEWAY_LOG_END"); }
                 }, "MBox-quic-log").start();
                 while (!socketFile.exists() && child.isAlive()
                         && android.os.SystemClock.elapsedRealtime() < deadline) {
@@ -191,7 +194,10 @@ final class QuicLabTransport implements Closeable {
             }
             protector = broker;
             process = child;
-            if (!probeOnly) Log.i("MBox", "QUIC Android gateway ready");
+            if (!probeOnly) {
+                Log.i("MBox", "QUIC Android gateway ready");
+                MBoxEventLog.event(context, "QUIC_GATEWAY_READY");
+            }
         } catch (Exception failure) {
             if (child != null) child.destroyForcibly();
             if (broker != null) broker.close();

@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+Repeat with current signed candidate, record exact build, transport/protocol and exit, check useful traffic and physical captures. Historical measurements are not new acceptance.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Controlled mobile-operator test: `.fun` vs `.ru`
 
 [Русская версия](ru/OPERATOR_TEST.md)
@@ -41,7 +48,7 @@ Use the same device and keep only one variable changed at a time.
 Example probe:
 
 ```bash
-GO111MODULE=off go build -o /tmp/mbox-netprobe ./tools/mbox-netprobe
+GO111MODULE=on go build -o /tmp/mbox-netprobe ./tools/mbox-netprobe
 /tmp/mbox-netprobe -json https://FUN_HOST/ https://RU_HOST/ | tee probe.jsonl
 ```
 

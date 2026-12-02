@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+Current baseline passed a real Origin restart and owner-reported VPS reboot; whitelist comfort and post-sleep recovery remain acceptance targets. Prior network observations are historical, not carrier-wide benchmarks.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 > **beta.4.4 additions:** an operator has tested QUIC DATAGRAM idle sleep/reattach, physical-network handovers and recovery, plus DK/KZ country exits and beta.4.3 legacy default compatibility. These are deployment-specific reports, **not** a carrier-wide throughput or power benchmark; the beta.4.1 observations below are historical.
 
 # Network compatibility — 1.0.0-beta.5.1

@@ -1,3 +1,6 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md).
+
 # Beta 4 field testing
 
 [Русский](ru/BETA_4_FIELD_TESTING.md) · [Network matrix](NETWORK_COMPATIBILITY.md)

@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+Noise remains the outer authenticated encryption for both MBD2 and MBD3. MBD3 adds an inner APTCP session and authenticated logical binding/resume. Older OPEN examples are not current compatibility contracts.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # MBox beta.2 cryptography: Noise-only
 
 <!-- MBOX-BETA4-CURRENT-DOCS -->

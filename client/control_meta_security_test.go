@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	controlmeta "../common/controlmeta"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
 )
 
 func TestClientSignsDownAndUpMetadata(t *testing.T) {

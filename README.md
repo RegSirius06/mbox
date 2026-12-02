@@ -1,32 +1,34 @@
 # MBox — self-hosted Android VPN over QUIC and HTTPS
 
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](docs/BETA52_STATUS.md).
+
 [Русский](README.ru.md) · [Android](docs/GETTING_STARTED.md) · [Server](docs/SERVER_QUICKSTART.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-**1.0.0-beta.5.1** — experimental public beta, not RC1. Android 10+, ARM64, `io.mbox.android`, versionCode 13. Download the production-signed APK from [GitHub Releases](https://github.com/RegSirius06/mbox/releases). The APK does not include a VPN account.
+Android 10+, ARM64, `io.mbox.android`. Published signed APKs are available from [GitHub Releases](https://github.com/RegSirius06/mbox/releases). No VPN account is bundled. The release identity is 1.0.0-beta.5.2, versionCode 14.
 
 ```text
-Android / Noise -- QUIC/HTTP3 --> native gateway --+
-                 \-- HTTPS --> optional FastCGI ---+--> Origin --> configured SOCKS5 exit
+Android/TUN → HEV → Go core → MBD3/APTCP or MBD2
+                 → Noise → QUIC/HTTP3 or HTTPS/Cronet (+ FastCGI)
+                 → Origin → allowlisted SOCKS5 exit
 ```
 
-- AUTO prefers QUIC, falls back to HTTPS and periodically probes QUIC while HTTPS remains active; manual modes are available. Each activation attempt has a five-second budget; 15 failed recovery cycles trigger a warning, not a stop; the counter resets after verified connection. During awake AUTO recovery, protected QUIC H3 and HTTPS HEAD reachability checks run concurrently for up to 2.5 seconds; the first reachable carrier gets the sole Noise OPEN. A late QUIC result can trigger failback after HTTPS verification. If neither responds, the existing selection policy resumes. This is not a parallel authenticated session race or seamless stream migration.
-- HTTPS removes periodic keepalive during full idle; recovery on demand and notification delivery remain field-test targets.
-- QUIC supports on-demand authenticated DATAGRAM for application UDP, with streams fallback in UDP AUTO. TCP/control use reliable streams. HTTPS carries application UDP through streams.
-- Explicit `egress_id`, MBD2 Noise OPEN and mandatory authenticated control; subscription v2. Pre-beta.5 wire formats are not supported. Existing beta.5 profiles remain valid.
-- English/Russian interface, direct profiles and subscriptions, profile switching, bounded local diagnostic journal with manual export.
+## Features
+
+- MBD3: one logical APTCP session above the authenticated Noise carrier; ordinary QUIC/HTTPS replacement can preserve established TCP streams and UDP associations. No multipath or zero-outage guarantee.
+- Transport AUTO and protocol AUTO are separate. Protected authenticated candidate preflight, one selected carrier, adaptive QUIC cooldown (30/60/120/300 s with jitter) and two separated successful checks before failback plus final preflight. HTTPS remains the preference during QUIC cooldown where applicable.
+- Recovery: three consecutive rejected RESUMEs (404/410 after authenticated preflight) trigger a local budget decision to try a fresh MBD3 session. This is not authenticated proof of logical-session loss. General recovery has five windows and a 28 min 40 s target elapsed budget, subject to Android scheduling; full physical offline waits for network events instead. Active health checks wake on outer error/new traffic; 10 s active probe interval and 10 s timeout are policy parameters, not SLA.
+- Protocol AUTO: after three failed fresh MBD3 core starts on an awake, unchanged network, try MBD2 using the same profile/egress and Noise authentication. No deliberate interruption of healthy sessions to switch protocol. Manual MBD3 or MBD2 excludes protocol fallback. Manual QUIC/HTTPS excludes transport fallback.
+- UDP: association control stays in the reliable logical mux; packet payload is sent on the active carrier, using authenticated QUIC DATAGRAM or STREAMS fallback. In-flight UDP can be lost/reordered. Strict DATAGRAM mode may drop UDP; no physical-network UDP bypass.
+- Shared Origin supports old MBD2 clients when enabled; MBD3 requires an enabled compatible Origin. Subscription v2, explicit `egress_id`, authenticated control, same application ID and publisher signing identity remain. MBD1 and pre-beta.5 wire formats are unsupported.
+- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, update dialog and signed VPN-only APK download retained. Temporary periodic CPU/RAM/battery instrumentation has been removed; passive event and connection diagnostics remain. The home footer displays the installed APK version and release type (Alpha/Beta/RC/Stable/Lab), without a network request.
 
 ## Getting started
 
-Install the signed APK over the previous installation using the same certificate. Import an administrator-issued `mbox://` profile or secret HTTPS subscription, choose a profile and connect. Do not uninstall just to update. See [Android guide](docs/GETTING_STARTED.md) and [server guide](docs/SERVER_QUICKSTART.md).
+Install in place with the original signer; import an administrator-issued `mbox://` profile or secret HTTPS subscription, choose a profile and connect. Protocol and transport AUTO are recommended. Subscription v1 is no longer served; use v2. MBD1 is unsupported.
 
 ## Known limitations
 
-HTTPS through shared hosting may suffer HTTP 500, latency and reconnects; voice calls under restrictive networks are unreliable. The new relay is not yet accepted on the maintainer's live test deployment. Physical leak/Lockdown testing, battery measurements and long soak remain open. There is no guarantee of universal network availability or independent security certification.
+REG.RU FastCGI HTTP 500, CPU/worker quotas and HTTPS comfort during restrictive networks remain open. No guarantee of uninterrupted application traffic or universal network availability. An unavailable SOCKS egress is not cured by a transport or protocol change. Physical leak/Lockdown, long sleep, matched power measurements and independent security review remain incomplete. See the acceptance checkpoint.
 
-[Release notes](RELEASE_NOTES.md) · [Release checklist](RELEASE_CHECKLIST.md) · [Issues](https://github.com/RegSirius06/mbox/issues) · [Contributing](CONTRIBUTING.md). Never publish keys, profiles, subscription tokens or unredacted diagnostics.
-
-**Migration:** subscription v1 is no longer served; subscription v2 and MBD2 are required. Legacy MBD1 OPEN is rejected. STREAMS-only and DATAGRAM-only are diagnostic UDP modes.
-
-In-app updates: a modal dialog on opening the app offers a newer release, downloads the APK through the active VPN and opens the Android installer after verification. Dismissal lasts for the current foreground visit. Diagnostics can opt into both stable and beta releases; the default offers stable releases only once one exists, otherwise prereleases. No downgrade is offered.
-
-Maintainer smoke tests on 1 December 2026 confirmed beta.5 ↔ beta.5.1 client/Origin interoperability in both directions, in-place APK installation, real Telegram UDP/DATAGRAM, HTTPS YouTube, panel edits and subscription emoji without duplicate profiles. Patch 08 (`8114852`, 445 Python tests reported passing) recovered after a network change via HTTPS in about 0.90 s and returned to verified QUIC in another 0.36 s; the exported log covers only 48 seconds of that build. These are short maintainer tests, not a comprehensive transport/device matrix.
+[Release notes](RELEASE_NOTES.md) · [Checklist](RELEASE_CHECKLIST.md) · [Migration](docs/BETA52_MIGRATION.md) · [Issues](https://github.com/RegSirius06/mbox/issues) · [Contributing](CONTRIBUTING.md). Never publish credentials, secret subscriptions, keys or raw logs.

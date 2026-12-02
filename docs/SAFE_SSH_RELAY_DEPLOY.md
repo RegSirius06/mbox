@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+No relay redeployment is required by the client stabilization patch. Retain dry-run, explicit confirmation and rollback; never copy live credentials into Git.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Safe RC1 FastCGI deployment to shared hosting (SSH)
 
 `mboxctl relay deploy` uses a staged server's actual `server.json` and its HMAC secret, **never** generates a new HMAC key and **never** silently deploys an old `/usr/local/lib/mbox/relay.fcgi` template. The caller must supply the verified relay ELF binary. The remote key, lock directory and rollback snapshots are kept outside the public webroot.

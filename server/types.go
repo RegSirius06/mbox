@@ -1,8 +1,8 @@
 package main
 
 import (
-	"../common/dgram"
-	flowctl "../common/flowctl"
+	"github.com/RegSirius06/mbox/common/dgram"
+	flowctl "github.com/RegSirius06/mbox/common/flowctl"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -59,6 +59,11 @@ type cachedDownResponse struct {
 }
 
 type session struct {
+	mbd3UDPOrigin   *mbd3Origin
+	mbd3Logical     bool
+	mbd3CarrierID   string
+	mbd3Generation  uint64
+	mbd3            *mbd3Origin
 	mu              sync.Mutex
 	upProcessMu     sync.Mutex
 	downCommitMu    sync.Mutex

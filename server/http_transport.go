@@ -1,10 +1,11 @@
 package main
 
 import (
-	controlmeta "../common/controlmeta"
-	wire "../common/wire"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
+	wire "github.com/RegSirius06/mbox/common/wire"
 	"net/http"
 	"strconv"
 	"time"
@@ -143,13 +144,15 @@ func rememberDownRequestLocked(s *session, seq uint64) {
 	}
 }
 
+var errSessionClosed = errors.New("session closed")
+
 func prepareDownResponse(s *session, sid string, seq, ack uint64, limit int) (cachedDownResponse, error) {
 	s.downCommitMu.Lock()
 	defer s.downCommitMu.Unlock()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		return cachedDownResponse{}, fmt.Errorf("session closed")
+		return cachedDownResponse{}, errSessionClosed
 	}
 	if c, ok := s.downReplay[seq]; ok {
 		r := cloneDownResponse(c)
@@ -181,7 +184,7 @@ func prepareDownResponse(s *session, sid string, seq, ack uint64, limit int) (ca
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		return cachedDownResponse{}, fmt.Errorf("session closed")
+		return cachedDownResponse{}, errSessionClosed
 	}
 	if s.downReplayBytes+pred > runtimeLimits.MaxDownReplayBytes {
 		r := cachedDownResponse{status: http.StatusNoContent}
@@ -228,7 +231,7 @@ func prepareDownResponse(s *session, sid string, seq, ack uint64, limit int) (ca
 	if s.closed {
 		s.mu.Unlock()
 		releaseGlobalQueued(reserved)
-		return cachedDownResponse{}, fmt.Errorf("session closed")
+		return cachedDownResponse{}, errSessionClosed
 	}
 	consumeDownBatchLocked(s, count, total)
 	r := cachedDownResponse{counter: counter, status: http.StatusOK, body: append([]byte(nil), record...), reservedBytes: reserved}

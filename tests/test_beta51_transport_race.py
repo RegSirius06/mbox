@@ -24,8 +24,8 @@ def test_race_is_reachability_only_and_activation_remains_single():
     assert 'raceGate.admit(attemptNetworkGeneration' in service
     assert 'underlyingChangeGeneration.get() == attemptNetworkGeneration' in service
     assert 'path = race.select(path);' in service
-    assert service.count('Process process = startCoreTransport(path);') == 1
-    assert service.index('path = race.select(path);') < service.index('Process process = startCoreTransport(path);')
+    assert service.count('Process process = startCoreTransport(path, mbd3Mode);') == 1
+    assert service.index('path = race.select(path);') < service.index('Process process = startCoreTransport(path, mbd3Mode);')
     assert 'race.lateQuicReady() && process.isAlive()' in service
     assert 'transportPolicy.preferPreparedQuic(attemptNetworkGeneration)' in service
     assert 'QuicLabTransport.startProbe(context, network)' in candidates

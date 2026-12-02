@@ -1,8 +1,9 @@
 package main
 
 import (
-	"../common/dgram"
-	flowctl "../common/flowctl"
+	"context"
+	"github.com/RegSirius06/mbox/common/dgram"
+	flowctl "github.com/RegSirius06/mbox/common/flowctl"
 	"net"
 	"net/http"
 	"sync"
@@ -39,6 +40,13 @@ type localStream struct {
 }
 
 type tunnel struct {
+	mbd3UDPCarrier     atomic.Pointer[tunnel]
+	mbd3UDPLogical     atomic.Pointer[tunnel]
+	mbd3Path           string
+	mbd3Generation     uint64
+	mbd3Endpoint       string
+	mbd3Logical        bool
+	mbd3Close          func()
 	udpMode            string // auto, streams, datagrams; set once at tunnel creation
 	sid                string
 	crypto             *cryptoState
@@ -73,7 +81,9 @@ type tunnel struct {
 	downAck          atomic.Uint64
 	downReqSeq       atomic.Uint64
 
-	http *http.Client
+	http       *http.Client
+	httpCtx    context.Context
+	httpCancel context.CancelFunc
 
 	// A terminal transport/protocol failure must terminate the process. Leaving
 	// the local SOCKS listener alive would make Android keep a dead VPN route.

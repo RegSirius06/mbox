@@ -221,6 +221,7 @@ func (t *tunnel) downloader() {
 			}
 			if failureSince.IsZero() {
 				logHTTPFailure("DOWN", status, reqErr)
+				t.wakeMBD3HealthOnFailure()
 			}
 			if reqErr == nil && (status == http.StatusGone || status == http.StatusNotFound) {
 				t.fail(coreFailure{"DOWN_SESSION_LOST", fmt.Errorf("session lost: download HTTP %d", status)})

@@ -11,8 +11,8 @@ android {
         applicationId 'io.mbox.android'
         minSdk 29
         targetSdk 36
-        versionCode 13
-        versionName '1.0.0-beta.5.1'
+        versionCode 14
+        versionName '1.0.0-beta.5.2'
 
         manifestPlaceholders = [mboxProvisioningHost: providers.gradleProperty('mboxProvisioningHost').orElse('provision.invalid').get()]
 
@@ -22,6 +22,7 @@ android {
         }
     }
 
+    sourceSets { main { assets.srcDir "../../THIRD_PARTY_LICENSES" } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

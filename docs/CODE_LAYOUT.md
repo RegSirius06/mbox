@@ -1,5 +1,10 @@
 # Code layout
 
+<!-- MBOX-BETA52-DOCS -->
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+
+beta.5.2 additions: `client/mbd3.go`, `mbd3_recovery.go`, `mbd3_paths.go`, `mbd3_udp.go`; `server/mbd3.go`, `mbd3_registry.go`; `common/mbd3`, `common/aptcpbridge`. Android: `Mbd3Carriers`, `ProtocolRecovery`, `Mbd3EventDiagnostics` and the existing `MBoxVpnService`. Temporary native and Android resource samplers have been removed. The older layout below is not an exhaustive map.
+
 [Русская версия](ru/CODE_LAYOUT.md)
 
 MBox keeps large responsibilities in separate source files while retaining the existing Go packages and wire protocol.
