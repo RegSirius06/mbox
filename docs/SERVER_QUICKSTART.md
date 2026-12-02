@@ -1,4 +1,10 @@
-# Server setup — 1.0.0-beta.5.1
+# Server setup — 1.0.0-beta.5.2
+
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+For beta.5.2, enable MBD3 explicitly on a compatible Origin and retain MBD2 for older clients. See [migration](BETA52_MIGRATION.md) before upgrade/rollback. Do not change keys, egress or relay solely for an APK update. `--check` is a preflight, not proof of upgrade success; account for possible tool downloads.
+
 [Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md)
 
 Use a Linux VPS with root SSH, required Go/system packages, configured TLS and network endpoints. A separate FastCGI shared host is optional. Origin routes to a configured local SOCKS5 exit; the relay is an ingress, not the exit.
@@ -13,7 +19,7 @@ mboxctl version
 mboxctl doctor
 ```
 
-The check is read-only; it is not proof of a successful installation. Fresh install must not be used on an existing deployment. Configure explicit exit IDs in the admin panel, check the local SOCKS5 services, and provision profiles with an explicit egress. See [subscriptions](MBOX_SUBSCRIPTIONS.md).
+The check is a preflight; it is not proof of a successful installation. Fresh install must not be used on an existing deployment. Configure explicit exit IDs in the admin panel, check the local SOCKS5 services, and provision profiles with an explicit egress. See [subscriptions](MBOX_SUBSCRIPTIONS.md).
 
 ## Existing deployment
 

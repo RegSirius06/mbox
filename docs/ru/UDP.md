@@ -1,4 +1,9 @@
-# UDP — 1.0.0-beta.5.1
+# UDP — 1.0.0-beta.5.2
+
+<!-- MBOX-BETA52-DOCS -->
+> **Подготовка 1.0.0-beta.5.2.** Целевая публичная версия: versionCode 14. Текущая частная сборка имеет идентификатор 1.0.0-beta.5.1 (versionCode 13); не публиковать её как 5.2. [Статус и условия выпуска](BETA52_STATUS.md).
+
+В MBD3 управление ассоциацией сохраняется при обычной замене carrier внутри mux; payload не идёт через APTCP. DATAGRAM получает свежие эпоху/ключ. UDP AUTO допускает streams, строгий DATAGRAM может терять пакеты.
 
 [English](../UDP.md) · [Архитектура](ARCHITECTURE.md) · [DATAGRAM](QUIC_DATAGRAM_DESIGN.md)
 

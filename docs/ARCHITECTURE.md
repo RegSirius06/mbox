@@ -1,12 +1,16 @@
-# Architecture — 1.0.0-beta.5.1
-[Русский](ru/ARCHITECTURE.md) · [Security](SECURITY.md)
+# Architecture — MBox 1.0.0-beta.5.2
 
-Android VpnService/TUN → HEV → Go core / Noise / record v2 → QUIC/HTTP3 gateway or HTTPS/Cronet (optional FastCGI) → Origin → allowlisted SOCKS5 exit. Gateway and relay are ingress components; different exit countries do not imply independent origins.
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
 
-MBD2 authenticates the device and explicit `egress_id` in Noise OPEN. MBD1/empty OPEN and unauthenticated control are unsupported; an unknown or missing egress must not silently use another route. Subscription v2 is separate from MBD2. `MBD2` is the four-byte magic for the authenticated OPEN payload format (device ID plus explicit egress), not the name of the whole wire protocol or its record version. The original expansion of the letters MBD was not documented.
+[Русский](ru/ARCHITECTURE.md) · [Security](SECURITY.md) · [Integration](BETA52_MBD3_INTEGRATION.md)
 
-TCP and control use reliable MBox streams. QUIC application UDP can use the authenticated DATAGRAM lane, attached on demand, with per-epoch AEAD and replay protection; UDP AUTO falls back to streams. No periodic DATAGRAM PING. HTTPS carries UDP via reliable streams. ACK/replay and ordered DOWN delivery remain part of the session protocol.
+Android VpnService/TUN → HEV → Go core. MBD3 runs the application mux over one logical APTCP session; its physical carrier uses existing Noise HTTP framing (record v2), either protected QUIC/HTTP3 gateway or HTTPS/Cronet, optionally FastCGI. Origin feeds the carrier into a local APTCP bridge and logical mux, then the allowlisted SOCKS5 egress. MBD2 retains its original mux/Noise lifecycle. The two versions can share one Origin without new public listeners.
 
-AUTO is failover, not seamless multipath: a failed QUIC candidate is followed by HTTPS, bounded recovery and scheduled non-destructive QUIC probing. HTTPS removes idle keepalive; on-demand expiry recovery needs field validation. See [known limitations](../RELEASE_NOTES.md).
+Authenticated OPEN binds the account, device, explicit egress and protocol; resume also binds the logical identity and proof. Generation checks protect stale carriers. MBD2 and MBD3 are OPEN markers, distinct from subscription v2 and record v2. MBD1 and implicit default egress are unsupported. Unknown or invalid routes must not select a different egress.
 
-During awake AUTO recovery, protected QUIC H3 and HTTPS HEAD reachability checks run concurrently for up to 2.5 seconds; the first reachable carrier gets the sole Noise OPEN. A late QUIC result can trigger failback after HTTPS verification. If neither responds, the existing selection policy resumes. This is not a parallel authenticated session race or seamless stream migration.
+Protected stateless preflight authenticates a candidate without allocating/replacing a logical session. Only the selected carrier resumes. APTCP can retain TCP streams and association control across ordinary carrier replacements; physical offline or destroyed logical state requires a fresh session. UDP payload is not replayed through APTCP: it is sent over the current authenticated DATAGRAM or stream path. See [UDP](UDP.md).
+
+The Android supervisor owns fresh core attempts, fail-closed TUN/HEV and physical-network waits. MBD3 has bounded carrier recovery; protocol AUTO separately permits authenticated MBD2 fallback after repeated failed fresh starts. See [stabilization](BETA52_STABILIZATION.md). A healthy session is not deliberately interrupted to switch protocol. This is not seamless multipath, and CONNECTED is not proof of working egress or all application traffic.
+
+The relay/gateway are ingress components, not exits. Different configured countries need not be independent Origins. SOCKS5 exit routing is external to MBox; see [sing-box](SINGBOX.md).

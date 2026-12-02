@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+QUIC trust is per profile; verify the current certificate and hostname before release. Never disable TLS verification. Historical endpoint and expiry examples are not a live check.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 > **Historical document:** not the current beta.5.1 instructions. See [current guide](MBOX_SUBSCRIPTIONS.md).
 
 # MBox QUIC with domain-verified TLS — staging notes

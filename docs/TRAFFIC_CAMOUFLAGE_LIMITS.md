@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Prior beta.4.1 observations remain historical. Noise/outer QUIC or HTTPS cannot hide all traffic metadata; MBD3 does not establish universal camouflage. See current security boundaries.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # MBox beta.4.1 — traffic camouflage: observed boundaries
 
 [Русский](ru/TRAFFIC_CAMOUFLAGE_LIMITS.md) · [Fingerprint tests](FINGERPRINT_BASELINE.md) · [Security](SECURITY.md)

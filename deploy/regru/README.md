@@ -1,3 +1,8 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](../../docs/BETA52_STATUS.md).
+
+FastCGI remains optional HTTPS ingress; MBD3 uses the same relay protocol. HTTP 500 and CPU/worker quota acceptance remain open. No redeployment is needed for client-only stabilization. Keep worker rotation disabled unless independently validated.
+
 <!-- MBOX_BETA43_DOCS10 -->
 > **1.0.0-beta.5.1 context:** see [server guide](../../docs/SERVER_QUICKSTART.md). REG.RU remains separate from Origin; its relay implementation is unchanged and resource/HTTP 500 acceptance remains open. Do not redeploy the remote relay solely because the client was updated.
 

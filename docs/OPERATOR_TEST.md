@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Repeat with current signed candidate, record exact build, transport/protocol and exit, check useful traffic and physical captures. Historical measurements are not new acceptance.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Controlled mobile-operator test: `.fun` vs `.ru`
 
 [Русская версия](ru/OPERATOR_TEST.md)

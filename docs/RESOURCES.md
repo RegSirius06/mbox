@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Use matched workload and same handset; do not sum app PSS with process RSS or interpret whole-device current as VPN-only power. Temporary 5-minute samplers are private acceptance only. FastCGI resource acceptance remains open.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Resource profile for small VPSes
 
 [Русская версия](ru/RESOURCES.md)

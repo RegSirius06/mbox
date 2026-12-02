@@ -1,16 +1,20 @@
-# Android — 1.0.0-beta.5.1
+# Android — MBox 1.0.0-beta.5.2
+
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
 [Русский](ru/GETTING_STARTED.md) · [Home](../README.md)
 
-Android 10+, ARM64. Install `MBox-1.0.0-beta.5.1-android-arm64.apk` from [Releases](https://github.com/RegSirius06/mbox/releases). Upgrade in place with the same signing certificate (`adb install -r APK`); do not uninstall. beta.5 profiles and Origin remain compatible by design; pre-beta.5 clients are unsupported.
+Android 10+, ARM64. Install a published production-signed APK from [Releases](https://github.com/RegSirius06/mbox/releases), keeping the original signer and app data. The current private candidate must not be treated as the published beta.5.2. The public target filename is `MBox-1.0.0-beta.5.2-android-arm64.apk`, versionCode 14, only after release gates. See [migration](BETA52_MIGRATION.md).
 
-In Profiles, add a connection or subscription, select a location, tap Connect and approve Android VPN permission. You can select another connection while VPN is active; switching may interrupt active application streams.
+In Profiles, add an administrator-issued `mbox://` connection or secret HTTPS subscription, select a location, tap Connect and approve Android VPN permission. Switching profiles while VPN is active may interrupt existing flows.
 
-AUTO tries QUIC first and HTTPS after failure. Manual QUIC/HTTPS modes do not silently fall back. A transport activation attempt is bounded to five seconds; 15 failed recovery cycles trigger a warning, not a stop. A QUIC probe is scheduled adaptively on HTTPS when permitted (15 seconds to 5 minutes with jitter). Full idle HTTPS has no periodic keepalive; notifications may be delayed.
+For normal use, keep both protocol and transport on AUTO. Protocol AUTO tries MBD3 and uses MBD2 as a compatibility reserve after repeated fresh-start failure. Transport AUTO selects QUIC or HTTPS; these choices are independent of protocol and exit. A working connection is not intentionally cut just to return from MBD2 to MBD3. Forced modes are available for diagnosis while disconnected.
 
-Tap the title seven times for diagnostics. Record transport, UDP mode, recovery reason and export the bounded local event journal. UDP AUTO is recommended; DATAGRAM-only can drop UDP when unavailable. The interface supports EN/RU and system light/dark themes.
+If a carrier fails, MBD3 tries to retain its logical session. If the server restarts and the session is lost, the client can start a fresh session automatically. With no physical network, it waits for network events. A fresh logical session cannot preserve old TCP connections. A CONNECTED indicator is not proof of a functioning exit. Try actual application traffic; verify the selected exit if necessary.
 
-If connection fails, check network, profile expiry, device time and try a manual transport to isolate the failure. Do not publish credentials, IPs or full logs. See [release notes](../RELEASE_NOTES.md) and [security](SECURITY.md).
+Seven taps on the title open Diagnostics. Record build ID, actual protocol/path, UDP mode, recovery reason and export the bounded local event journal. UDP AUTO is recommended; DATAGRAM-only may drop UDP when unavailable. The UI supports EN/RU and system light/dark themes. Resource samples are private acceptance instrumentation, not intended for the public APK.
 
-In-app updates: a modal dialog on opening the app offers a newer release, downloads the APK through the active VPN and opens the Android installer after verification. Dismissal lasts for the current foreground visit. Diagnostics can opt into both stable and beta releases; the default offers stable releases only once one exists, otherwise prereleases. No downgrade is offered.
+In-app updates: a modal dialog on opening the app offers a newer release; APK download uses the active VPN and verifies package/version/signer before Android installer confirmation. Dismissal lasts for the current foreground visit. Diagnostics can opt into both stable and beta; by default stable is offered once it exists, otherwise prereleases. No downgrade or automatic install is offered.
 
-During awake AUTO recovery, protected QUIC H3 and HTTPS HEAD reachability checks run concurrently for up to 2.5 seconds; the first reachable carrier gets the sole Noise OPEN. A late QUIC result can trigger failback after HTTPS verification. If neither responds, the existing selection policy resumes. This is not a parallel authenticated session race or seamless stream migration.
+Enable Android Always-on VPN and Block connections without VPN where required, and test the device-specific behavior. Never publish credentials, secret URLs or raw logs. See [security](SECURITY.md), [known limitations](../RELEASE_NOTES.md).

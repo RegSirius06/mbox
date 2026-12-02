@@ -1,4 +1,10 @@
-# MBox Android — 1.0.0-beta.5.1
+# MBox Android — 1.0.0-beta.5.2
+
+<!-- MBOX-BETA52-DOCS -->
+> **Подготовка 1.0.0-beta.5.2.** Целевая публичная версия: versionCode 14. Текущая частная сборка имеет идентификатор 1.0.0-beta.5.1 (versionCode 13); не публиковать её как 5.2. [Статус и условия выпуска](../docs/ru/BETA52_STATUS.md).
+
+В Android AUTO предпочитает MBD3/APTCP, MBD2 совместимый резерв. Транспорт AUTO независим; MBD3 сохраняет логические TCP/UDP-ассоциации при обычной замене carrier. Фактический versionCode ниже остаётся 13 до #59.
+
 [English](README.md) · [Руководство](../docs/ru/GETTING_STARTED.md)
 
 Android 10+ (API 29), ARM64, `io.mbox.android`, versionCode 13. QUIC и HTTPS, ручные режимы/AUTO, QUIC DATAGRAM для UDP по требованию, RU/EN, локальные прямые профили и подписки. См. [архитектуру](../docs/ru/ARCHITECTURE.md).

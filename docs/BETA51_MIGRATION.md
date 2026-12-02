@@ -1,3 +1,6 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md). The private APK still identifies as 1.0.0-beta.5.1.
+
 # Migration to beta.5 and beta.5.1 / Миграция на beta.5 и beta.5.1
 
 **Migration guide for the beta.5.1 public prerelease / Руководство по миграции на prerelease beta.5.1.**

@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Mandatory authenticated control is retained. MBD3 uses authenticated resume binding and DETACH for a physical carrier; CLOSE closes logical state when applicable. HTTP errors alone do not authenticate a negative result.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # MBox control metadata authentication — beta.3 strict control MAC
 
 **Status 2026-11-05:** origin was configured with `auth.require_authenticated_control=true` and the updated Android client continued to work via REG.RU. The public beta.2.1 Android APK omits `cmac` and cannot be used with this strict mode. Noise records and PSK profiles are unchanged. Instructions below describe the historical staged rollout and do not imply beta.3 is backward compatible with the publicly released beta.2.1.

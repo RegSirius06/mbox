@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Extend this plan to MBD3 ordinary carrier loss, fresh core after Origin restart, forced MBD3 vs AUTO/MBD2, sleep and offline; capture physical interfaces and confirm first useful app response. No leak result is assumed.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 > The beta.4.1 candidate has NOT passed this physical no-leak acceptance plan. See [candidate status](BETA4_1_STATUS.md).
 
 <!-- MBOX-BETA4.1-ACTIVE-CONTEXT -->

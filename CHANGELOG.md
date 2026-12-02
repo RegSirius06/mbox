@@ -1,5 +1,10 @@
 # Changelog
 
+<!-- MBOX-BETA52-DOCS -->
+## 1.0.0-beta.5.2 — prerelease preparation (unpublished)
+
+MBD3/APTCP preferred by Android AUTO, logical stream preservation across ordinary carrier replacements, UDP associations, automatic Retry after Origin loss, MBD2 compatibility fallback, earlier failure detection and adaptive QUIC failback. 450 Python tests and three E2E runs passed on `9a020e908702`; see [acceptance](docs/BETA52_STATUS.md) for remaining risks.
+
 ## 1.0.0-beta.5.1 — public prerelease
 
 Stability release: indefinite bounded recovery, adaptive QUIC failback, parallel transport preflight, passive HTTPS and core lifecycle fixes, DATAGRAM epoch guard, diagnostics and signed in-app updates. Coalesced VPN notification and profile emoji/selection marker. Short device/Origin acceptance passed; long-term and physical security tests remain open. See [release notes](RELEASE_NOTES.md).

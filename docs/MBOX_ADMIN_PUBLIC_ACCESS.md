@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Keep management access separate from ingress and exit. Verify permissions, authentication and backups before applying any panel changes.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # MBox Admin: SSH access and optional HTTPS hostname
 
 **Default:** root-owned Unix socket `/run/mbox-admin/admin.sock` inside a `0700` runtime directory, with socket mode `0600`. SSH port forwarding remains the recommended mode. Applying this patch does **not** enable public access, alter firewall rules or change production services.

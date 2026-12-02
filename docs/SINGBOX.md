@@ -1,85 +1,10 @@
-# sing-box routing handoff
+# sing-box routing handoff — beta.5.2
 
-<!-- MBOX-BETA4-CURRENT-DOCS -->
-> **Version context:** Earlier beta descriptions below are historical. See [current architecture](ARCHITECTURE.md), [UDP](UDP.md) and [beta.5.1 status](BETA51_STATUS.md) for the current transport and acceptance limits.
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
 
+[Русский](ru/SINGBOX.md) · [Architecture](ARCHITECTURE.md)
 
+MBox validates an explicit allowlisted `egress_id` and hands TCP/UDP to the associated local SOCKS5. A typical sing-box `mixed` inbound is bound to loopback (for example `127.0.0.1:2080`); do not expose it publicly. Exit routing and inter-server transports (Hysteria2, VLESS, etc.) are external infrastructure. MBD3 carrier recovery preserves the selected exit; MBD2 fallback does not select another country.
 
-
-[Русская версия](ru/SINGBOX.md)
-
-MBox is a transport from the client device to the MBox server. It deliberately does **not** decide where Internet traffic leaves after it reaches the server.
-
-The default server setting:
-
-```ini
-[server]
-upstream = 127.0.0.1:2080
-```
-
-means: for every MBox TCP stream, connect to a local SOCKS/HTTP-capable proxy endpoint at `127.0.0.1:2080`.
-
-The recommended deployment uses a **sing-box `mixed` inbound** on that address. A mixed inbound accepts SOCKS4/SOCKS5/HTTP proxy connections. MBox connects to it locally; sing-box then applies its normal routing rules and chooses any configured outbound.
-
-```text
-Android / desktop
-      |
-      | MBox over HTTPS/shared-host frontend
-      v
-mbox-server 127.0.0.1:18449
-      |
-      | SOCKS to 127.0.0.1:2080
-      v
-sing-box mixed inbound: mbox-router-in
-      |
-      +--> direct
-      +--> Hysteria2 server
-      +--> VLESS/REALITY server
-      +--> Shadowsocks / SOCKS / SSH tunnel
-      `--> any other sing-box route you configure
-```
-
-MBox itself does not care whether the final exit is the same RU VPS, Finland, Poland, Denmark, or another chained server. The REG.RU website/relay is also independent from this routing decision: it lives on shared hosting and only forwards the MBox HTTP transport to the configured origin.
-
-## Minimal example
-
-A complete example is in `examples/sing-box-router.json`. The important part is:
-
-```json
-{
-  "inbounds": [
-    {
-      "type": "mixed",
-      "tag": "mbox-router-in",
-      "listen": "127.0.0.1",
-      "listen_port": 2080
-    }
-  ]
-}
-```
-
-Then set `route.final` (or explicit route rules) to the outbound you want.
-
-For a direct exit from the same VPS:
-
-```json
-{
-  "outbounds": [
-    { "type": "direct", "tag": "direct" }
-  ],
-  "route": {
-    "final": "direct",
-    "auto_detect_interface": true
-  }
-}
-```
-
-For a chained foreign exit, replace `route.final` with your Hysteria2/VLESS/etc. outbound tag. Keep private destinations/direct infrastructure routes explicit so the tunnel does not recursively route itself.
-
-## Why `127.0.0.1`
-
-Keep the mixed inbound on loopback unless another host genuinely needs to reach it. MBox and sing-box run on the same machine in the normal deployment, so exposing port 2080 publicly only adds attack surface.
-
-## What MBox transports
-
-Earlier MBox betas only multiplexed TCP streams via the local `mixed` handoff. Beta 4 development supports application UDP forwarding through the same sing-box integration (including HTTPS/TCP encapsulation and direct QUIC/HTTP3 ingress). This does not imply QUIC DATAGRAM or full physical-interface leak verification.
+If CONNECTED but useful traffic fails, test the local SOCKS egress, outbound logs, DNS and remote egress independently; compare authorized routes. Back up configurations and validate an isolated candidate before switching an existing route. Do not introduce a direct fallback that violates intended egress/DNS policy. The sample `examples/sing-box-router.json` must be checked against the installed sing-box version. One failed exit does not prove a MBox protocol failure.

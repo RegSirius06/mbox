@@ -1,3 +1,6 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md). The private APK still identifies as 1.0.0-beta.5.1.
+
 > This describes beta.4; for candidate beta.4.1 see [Android recovery](ANDROID_BETA4_1.md).
 
 # MBox beta 4 on Android — user guide

@@ -1,3 +1,6 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md). The private APK still identifies as 1.0.0-beta.5.1.
+
 # MBox beta.4.3 — staged release status (2026-11-17)
 
 [Русский](ru/BETA4_3_STATUS.md) · [Overview](STATUS.md) · [Release notes](../RELEASE_NOTES.md)

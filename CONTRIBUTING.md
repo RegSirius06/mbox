@@ -1,3 +1,8 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](docs/BETA52_STATUS.md).
+
+For beta.5.2 changes, update EN/RU docs and test MBD2/MBD3, cancellation and fail-closed boundaries. Do not close acceptance issues solely on unit tests.
+
 <!-- MBOX_BETA43_DOCS10 -->
 > **beta.4.3 context:** Current beta.4.3 release process: [release engineering](docs/RELEASE_ENGINEERING_BETA43.md) and [checklist](RELEASE_CHECKLIST.md). Do not commit signing keys, Android profiles or server secrets.
 

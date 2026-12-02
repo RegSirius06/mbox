@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Prior fingerprint observations are historical measurements; MBD3 does not establish a new browser equivalence claim. Repeat on current binaries and network conditions.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 # Android HTTPS and QUIC fingerprint baseline — beta.4.1
 
 [Русский](ru/FINGERPRINT_BASELINE.md) · [Camouflage limitations](TRAFFIC_CAMOUFLAGE_LIMITS.md)

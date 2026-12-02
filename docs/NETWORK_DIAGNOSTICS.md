@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Use the build ID and MBD3_APTCP_BOUND, MBD3_CARRIER_LOST, MBD3_RESUME_REJECT_BUDGET, MBD3_PATH_VERIFIED_* and VPN_STATE_* to correlate recovery with useful traffic. CORE_FATAL_HEALTH can be followed by automatic retry. Periodic resources are private-only; retain passive Event Log. Older stack examples are historical.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 **1.0.0-beta.5.1:** `DATAGRAM ACTIVE` followed by `STREAMS_FALLBACK` after about 30s without traffic may be an expected idle transition. Send a new *real* UDP packet to test on-demand reattach without restarting Noise. `REQUESTED` is not proof that a socket is connected or an attach was sent. Prefer stage codes and timestamps; sanitize log snippets.
 
 # Network diagnostics

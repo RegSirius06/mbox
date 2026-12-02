@@ -1,3 +1,10 @@
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+In MBD3 association control survives ordinary carrier replacement in the logical mux; payload never traverses APTCP. DATAGRAM epoch/key are fresh per physical carrier. UDP AUTO may use streams, strict DATAGRAM may drop packets.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
 > **ARCHIVED DESIGN, NOT CURRENT STATUS:** QUIC DATAGRAM has been implemented for beta.4.4 as a bounded on-demand lane with epoch-based reattach. Read the [current behavior and limitations](BETA44_DATAGRAM_EXPERIMENT.md). Any 'not implemented' language below describes the older proposal only.
 
 # QUIC DATAGRAM — possible beta.5 design, NOT in beta.4.1

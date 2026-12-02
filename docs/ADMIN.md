@@ -1,4 +1,11 @@
-# Administration — 1.0.0-beta.5.1
+<!-- MBOX-BETA52-DOCS -->
+> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+
+Keep explicit egress IDs and account/credential state. MBD3 enablement is an Origin configuration decision; do not expose admin or SOCKS ports publicly.
+
+> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+
+# Administration — 1.0.0-beta.5.2
 [Русский](ru/ADMIN.md) · [Server setup](SERVER_QUICKSTART.md)
 
 Keep the web admin private by default. Connect from your workstation using `ssh -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@YOUR_VPS` and open `http://127.0.0.1:8765/`. Public access is optional and requires explicit TLS/access control; see [public admin access](MBOX_ADMIN_PUBLIC_ACCESS.md).
