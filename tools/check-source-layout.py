@@ -7,7 +7,7 @@ LIMITS={".go":700,".java":650}
 # This is a line-count guardrail, not a Java correctness or security check.
 ANDROID = ROOT / "android/app/src/main/java/io/mbox/android"
 EXCEPTIONS = {
-    ANDROID / "MBoxVpnService.java": 1280,  # dual-protocol supervisor + bounded diagnostics hooks
+    ANDROID / "MBoxVpnService.java": 1290,  # dual-protocol supervisor + bounded diagnostics hooks
     ANDROID / "MainActivity.java": 1350,  # profile management, diagnostics and logging UI
 }
 roots=[ROOT/"client",ROOT/"server",ROOT/"android"/"app"/"src"/"main"/"java"]

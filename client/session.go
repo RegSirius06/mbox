@@ -8,6 +8,10 @@ import (
 	"net/http"
 )
 
+type openHTTPStatusError int
+
+func (e openHTTPStatusError) Error() string { return fmt.Sprintf("open HTTP %d", int(e)) }
+
 func newTunnelState() *tunnel {
 	return &tunnel{
 		udpMode: udpModeFromEnv(),
@@ -57,7 +61,7 @@ func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake,
 	if status != http.StatusOK {
 		logHTTPFailure("OPEN", status, nil)
 		log.Printf("NET stage=MBOX_OPEN code=ERR_HTTP_STATUS status=%d", status)
-		return nil, fmt.Errorf("open HTTP %d", status)
+		return nil, openHTTPStatusError(status)
 	}
 	log.Printf("NET stage=MBOX_OPEN code=MBOX_OPEN_OK")
 

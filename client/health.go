@@ -39,8 +39,15 @@ func (t *tunnel) healthPending() bool {
 // Passive HTTPS must leave its idle health wait on real application traffic,
 // not only on an Android screen-on signal. QUIC keeps its existing schedule.
 func (t *tunnel) wakeHealthForTraffic() {
-	if os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == "" && !t.healthPending() {
+	if (t.mbd3Logical || (os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == "")) && !t.healthPending() {
 		t.pokeHealth()
+	}
+}
+
+// Only the current physical carrier may wake its logical health worker.
+func (t *tunnel) wakeMBD3HealthOnFailure() {
+	if inner := t.mbd3UDPLogical.Load(); inner != nil && inner.mbd3UDPCarrier.Load() == t && !inner.healthPending() {
+		inner.pokeHealth()
 	}
 }
 

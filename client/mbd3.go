@@ -55,6 +55,13 @@ func newConfiguredTunnel() (*tunnel, error) {
 		t, err := openTunnelHTTP(ctx, build, candidate.http)
 		if err != nil {
 			candidate.http.CloseIdleConnections()
+			var status openHTTPStatusError
+			if root != "" && errors.As(err, &status) && (status == 404 || status == 410) {
+				// choose() already completed a fresh authenticated preflight.
+				// Repeated rejection exhausts a *local* resume budget; never
+				// interpret a relay's HTTP code as authenticated session loss.
+				return nil, errMBD3ResumeRejected
+			}
 			return nil, err
 		}
 		t.mbd3Path, t.mbd3Generation, t.mbd3Endpoint = candidate.path, candidate.generation, candidate.endpoint

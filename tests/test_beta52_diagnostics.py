@@ -25,7 +25,7 @@ def test_resource_and_journal_wiring():
     assert 'newWakeLock(' not in sample and 'AlarmManager' not in sample
     assert 'resources.start();' in service and 'resources.close();' in service
     assert 'mbd3Events.accept(line, SystemClock.elapsedRealtime())' in service
-    assert service.index('if (!valid) continue;') < service.index('mbd3Events.verified(verifiedMbd3Path, verifiedMbd3Generation)')
+    assert service.index('if (!valid || terminalFailure || stopping.get() || switching.get()) continue;') < service.index('mbd3Events.verified(verifiedMbd3Path, verifiedMbd3Generation)')
     assert 'VPN_TUN_ESTABLISHED' in service and 'VPN_TUN_CLOSED' in service
     assert 'CoreDiagnostics.resourceEvent(line, "CORE")' in service
     assert 'CoreDiagnostics.resourceEvent(line, "QUIC")' in (JAVA/'QuicLabTransport.java').read_text()

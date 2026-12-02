@@ -21,7 +21,7 @@ def test_core_exit_and_failback_wiring():
     assert '"CORE_EXIT_UNEXPECTED_ZERO"' in s
     assert '"CORE_EXIT_NETWORK_CHANGE"' in s
     assert '"FAILBACK_REQUESTED"' in s
-    assert 'if (!expectedNetworkRestart && underlyingChangeGeneration.get() == attemptNetworkGeneration)' in s
+    assert 'if (!mbd3Mode && !expectedNetworkRestart && underlyingChangeGeneration.get() == attemptNetworkGeneration)' in s
     assert 'ensureFailClosedVpnInterface();' in s
     main = (ROOT / 'client/main.go').read_text()
     assert 'serveCoreListener(ln, t.fatalErr, sigCh, t.closeRemote, t.handleLocal)' in main

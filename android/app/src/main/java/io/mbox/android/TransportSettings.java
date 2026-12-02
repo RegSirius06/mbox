@@ -166,19 +166,24 @@ final class TransportSettings {
     private TransportSettings() {}
     static boolean mbd3Failback(Context c) { return prefs(c).getBoolean(FAILBACK, true); }
 
-    static boolean mbd3(Context c) {
-        return c.getSharedPreferences("mbd3_experimental", Context.MODE_PRIVATE).getBoolean("enabled", false);
+    static ProtocolRecovery.Mode protocolMode(Context c) {
+        try { return ProtocolRecovery.Mode.valueOf(prefs(c).getString("protocol-v2", "AUTO")); }
+        catch (IllegalArgumentException invalid) { return ProtocolRecovery.Mode.AUTO; }
     }
+
+    static String protocolLabel(Context c) { return protocolMode(c).name(); }
 
     static void showProtocol(Activity a) {
         if (!stopped(a)) return;
-        new AlertDialog.Builder(a)
-                .setTitle("MBD protocol (experimental)")
-                .setSingleChoiceItems(new String[]{"MBD2 (legacy)", "MBD3 (experimental)"}, mbd3(a) ? 1 : 0,
+        ProtocolRecovery.Mode[] modes = ProtocolRecovery.Mode.values();
+        new AlertDialog.Builder(a, R.style.MBoxDialog)
+                .setTitle(tr(a, "MBD protocol (developer)", "Протокол MBD (разработчик)"))
+                .setSingleChoiceItems(new String[]{"AUTO — MBD3 / MBD2 fallback", "MBD3 only", "MBD2 only"}, protocolMode(a).ordinal(),
                         (dialog, which) -> {
-                            if (stopped(a)) a.getSharedPreferences("mbd3_experimental", Context.MODE_PRIVATE).edit().putBoolean("enabled", which == 1).commit();
+                            if (stopped(a)) prefs(a).edit().putString("protocol-v2", modes[which].name()).commit();
                             dialog.dismiss();
                         })
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
+
 }

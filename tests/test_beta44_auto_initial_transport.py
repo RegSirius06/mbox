@@ -12,7 +12,7 @@ def test_removed_https_first_override_and_authenticated_connection():
     assert 'exponential-backoff' not in settings
     assert 'static final long FAILBACK_MAX_MS = 300_000L;' in policy
     assert 'TransportSettings.configure(this, transportPolicy)' in service
-    assert service.index('Process process = startCoreTransport(path);') < service.index(
+    assert service.index('Process process = startCoreTransport(path, mbd3Mode);') < service.index(
         'transportPolicy.connected(requestedMode, path, attemptNetworkGeneration, connectedAt);')
 
 
@@ -21,8 +21,12 @@ def test_verified_status_not_overwritten_by_core_log_reader():
     reader = service.split('private void readCoreLog(', 1)[1].split('private void waitForCore(', 1)[0]
     assert reader.count('verified.getCount() != 0 && process == mbox && desiredRunning') == 2
     health = reader.split('if (CoreDiagnostics.healthVerified(line))', 1)[1].split('if (verified.getCount() != 0 && process == mbox && desiredRunning)', 1)[0]
-    assert 'verified.countDown()' in health and 'updatePhase(' not in health
+    assert 'verified.countDown()' in health
+    assert health.count('updatePhase(') == 1
+    assert health.index('if (!valid || terminalFailure || stopping.get() || switching.get()) continue;') < health.index('if (verified.getCount() == 0)')
+    assert health.index('if (verified.getCount() == 0)') < health.index('updatePhase("Encrypted remote session verified via " + activeTransport);')
+    assert health.index('updatePhase(') < health.index('verified.countDown()')
     assert 'updatePhase("Encrypted remote session verified via " + path);' in service
 
-    assert 'if (!valid) continue;' in health
-    assert health.index('if (!valid) continue;') < health.index('verified.countDown()')
+    assert 'if (!valid || terminalFailure || stopping.get() || switching.get()) continue;' in health
+    assert health.index('if (!valid || terminalFailure || stopping.get() || switching.get()) continue;') < health.index('verified.countDown()')

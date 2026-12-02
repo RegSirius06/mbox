@@ -11,7 +11,7 @@ def test_one_shared_activation_deadline_with_legacy_five_second_budget():
     part=S.split('private synchronized Process startCoreTransport(', 1)[1].split('private List<String> resolveEndpointAddresses',1)[0]
     # MBD2 keeps its original five-second total. The opt-in MBD3 has a
     # separate experimental startup budget for APTCP binding, not a second deadline.
-    assert 'long attemptDeadline = SystemClock.elapsedRealtime() + (TransportSettings.mbd3(this) ? 30_000L : 5_000L);' in part
+    assert 'long attemptDeadline = SystemClock.elapsedRealtime() + (mbd3Mode ? 30_000L : 5_000L);' in part
     assert part.count('long attemptDeadline =') == 1
     assert 'waitForCore(process, coreReady, attemptDeadline)' in part
     assert 'waitForRemoteVerification(process, remoteVerified, attemptDeadline)' in part

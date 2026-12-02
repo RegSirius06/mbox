@@ -49,6 +49,8 @@ func retireMBD3Carrier(outer *tunnel) {
 }
 
 // Waits are cancellable; external dials are disabled between active windows.
+var errMBD3ResumeRejected = errors.New("MBD3 resume rejected after authenticated preflight")
+
 var mbd3RecoveryPauses = [...]time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute}
 
 func waitMBD3(ctx context.Context, d time.Duration) bool {
@@ -62,20 +64,18 @@ func waitMBD3(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client, factory mbd3CarrierFactory, root string, key [32]byte, prepared *tunnel) *tunnel {
+func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client, factory mbd3CarrierFactory, root string, key [32]byte, prepared *tunnel, end time.Time) *tunnel {
 	defer func() {
 		if prepared != nil {
 			retireMBD3Carrier(prepared)
 		}
 	}()
-	for window := 0; window < 5; window++ {
+	rejected := 0
+	for window := 0; window < 5 && mbd3WallNow().Before(end); window++ {
 		log.Printf("NET stage=MBD3 code=RECOVERY_WINDOW index=%d", window+1)
-		until := time.Now().Add(5 * time.Minute)
-		for time.Now().Before(until) && ctx.Err() == nil && c.State() != aptcp.StateClosed {
-			deadline := time.Now().Add(15 * time.Second)
-			if until.Before(deadline) {
-				deadline = until
-			}
+		until := mbd3Earlier(mbd3WallNow().Add(5*time.Minute), end)
+		for mbd3WallNow().Before(until) && ctx.Err() == nil && c.State() != aptcp.StateClosed {
+			deadline := mbd3Earlier(mbd3WallNow().Add(15*time.Second), until)
 			attempt, cancel := context.WithDeadline(ctx, deadline)
 			next := prepared
 			prepared = nil
@@ -83,7 +83,17 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 			if next == nil {
 				next, err = factory(attempt, root, key)
 			}
-			if err == nil {
+			if errors.Is(err, errMBD3ResumeRejected) {
+				rejected++
+				if rejected >= mbd3ResumeRejectLimit {
+					cancel()
+					log.Print("NET stage=MBD3 code=RESUME_REJECT_BUDGET")
+					return nil
+				}
+			} else {
+				rejected = 0
+			}
+			if err == nil && next != nil && attempt.Err() == nil && mbd3WallNow().Before(until) {
 				installMBD3Carrier(b, next)
 				// Established alone is insufficient: upstream can still be replaying.
 				// An authenticated logical PING must complete on the resumed connection.
@@ -103,7 +113,7 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 						if budget > healthTimeout {
 							budget = healthTimeout
 						}
-						if budget > 0 && inner.healthProbeCarrier(budget, next.done) == nil && attempt.Err() == nil {
+						if budget > 0 && inner.healthProbeCarrier(budget, next.done) == nil && attempt.Err() == nil && mbd3WallNow().Before(until) {
 							cancel()
 							inner.setMBD3UDPCarrier(next)
 							log.Print("NET stage=MBD3 code=CARRIER_RESUMED")
@@ -116,19 +126,24 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 					}
 				}
 				b.SetCarrier(nil)
-				retireMBD3Carrier(next)
 			}
 			cancel()
+			if next != nil {
+				retireMBD3Carrier(next)
+			}
+			if !mbd3WallNow().Before(until) {
+				break
+			}
 			if !waitMBD3(ctx, time.Second) {
 				return nil
 			}
 		}
-		if ctx.Err() != nil || c.State() == aptcp.StateClosed {
+		if ctx.Err() != nil || c.State() == aptcp.StateClosed || !mbd3WallNow().Before(end) {
 			return nil
 		}
 		if window < len(mbd3RecoveryPauses) {
 			log.Printf("NET stage=MBD3 code=RECOVERY_PAUSE seconds=%d", int(mbd3RecoveryPauses[window]/time.Second))
-			if !waitMBD3(ctx, mbd3RecoveryPauses[window]) {
+			if !waitMBD3(ctx, min(mbd3RecoveryPauses[window], time.Until(end))) {
 				return nil
 			}
 		}
@@ -182,7 +197,7 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 			inner.logStats()
 			interval := healthIdleInterval
 			if inner.activeStreams() > 0 {
-				interval = healthActiveInterval
+				interval = 10 * time.Second
 			}
 			timer := time.NewTimer(jitterDuration(interval, 30))
 			select {
@@ -222,12 +237,16 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 		if !failed {
 			continue
 		}
+		end := mbd3WallNow().Add(mbd3RecoveryDuration)
 		log.Print("NET stage=MBD3 code=CARRIER_LOST")
+		if paths != nil && prepared == nil && current.mbd3Path == "QUIC" {
+			paths.quicFailed(mbd3WallNow())
+		}
 		inner.setMBD3UDPCarrier(nil)
 		b.SetCarrier(nil)
 		retireMBD3Carrier(current)
 		current = nil
-		current = recoverMBD3(ctx, inner, b, c, factory, root, key, prepared)
+		current = recoverMBD3(ctx, inner, b, c, factory, root, key, prepared, end)
 		if current == nil {
 			if ctx.Err() == nil {
 				log.Print("NET stage=MBD3 code=RECOVERY_EXHAUSTED")

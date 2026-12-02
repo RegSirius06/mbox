@@ -207,6 +207,7 @@ func (t *tunnel) uploader() {
 				}
 				if failureSince.IsZero() {
 					logHTTPFailure("UP", status, reqErr)
+					t.wakeMBD3HealthOnFailure()
 				}
 				if reqErr == nil && (status == http.StatusNotFound || status == http.StatusGone) {
 					t.fail(coreFailure{"UP_SESSION_LOST", fmt.Errorf("session lost: upload HTTP %d", status)})

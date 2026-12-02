@@ -31,11 +31,13 @@ type mbd3Candidate struct {
 	http           *http.Client
 }
 type mbd3PathManager struct {
-	file      string
-	psk, pub  []byte
-	preferred bool
-	nextProbe time.Time
-	failures  int
+	file              string
+	psk, pub          []byte
+	preferred         bool
+	nextProbe         time.Time
+	failures          int
+	confirmations     int
+	confirmGeneration uint64
 }
 
 func (m *mbd3PathManager) descriptor() (mbd3Descriptor, error) {
@@ -160,6 +162,8 @@ func raceMBD3Candidates(ctx context.Context, candidates []mbd3Candidate, probe f
 	return mbd3Candidate{}, errors.New("MBD3 no authenticated carrier")
 }
 func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
+	preferred := m.preferred
+	m.preferred = false
 	d, err := m.descriptor()
 	if err != nil {
 		return mbd3Candidate{}, err
@@ -168,14 +172,37 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 	if err != nil {
 		return mbd3Candidate{}, err
 	}
-	if m.preferred {
-		m.preferred = false
+	if preferred {
 		for _, c := range cs {
 			if c.path == "QUIC" {
 				pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-				e := m.probe(pctx, c)
+				err := m.probe(pctx, c)
 				cancel()
-				if e == nil {
+				if err == nil {
+					for _, other := range cs {
+						if other.http != c.http {
+							other.http.CloseIdleConnections()
+						}
+					}
+					return c, nil
+				}
+				break
+			}
+		}
+		for _, c := range cs {
+			c.http.CloseIdleConnections()
+		}
+		return mbd3Candidate{}, errors.New("MBD3 QUIC promotion no longer available")
+	}
+	// During QUIC cooldown give a working HTTPS carrier a short head start.
+	// If HTTPS cannot authenticate, still allow QUIC to rescue the session.
+	if mbd3WallNow().Before(m.nextProbe) && len(cs) > 1 {
+		for _, c := range cs {
+			if c.path == "HTTPS" {
+				pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+				err := m.probe(pctx, c)
+				cancel()
+				if err == nil {
 					for _, other := range cs {
 						if other.http != c.http {
 							other.http.CloseIdleConnections()
@@ -189,10 +216,20 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 	}
 	return raceMBD3Candidates(ctx, cs, m.probe)
 }
+func (m *mbd3PathManager) quicFailed(now time.Time) {
+	m.confirmations = 0
+	delays := [...]time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
+	i := min(m.failures, len(delays)-1)
+	m.nextProbe = now.Add(min(5*time.Minute, jitterDuration(delays[i], 20)))
+	if m.failures < len(delays) {
+		m.failures++
+	}
+}
+
 func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bool {
 	d, err := m.descriptor()
 	if err != nil {
-		return true
+		return false // retain a working carrier while the descriptor is unavailable
 	}
 	endpoint, generation := d.HTTPS, d.HTTPSGeneration
 	if current.mbd3Path == "QUIC" {
@@ -205,23 +242,16 @@ func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bo
 		return false
 	}
 	if m.nextProbe.IsZero() {
-		m.nextProbe = time.Now().Add(15 * time.Second)
+		m.nextProbe = mbd3WallNow().Add(30 * time.Second)
 		return false
 	}
-	if time.Now().Before(m.nextProbe) {
+	if mbd3WallNow().Before(m.nextProbe) {
 		return false
 	}
-	delays := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
-	i := m.failures
-	if i >= len(delays) {
-		i = len(delays) - 1
-	}
-	m.nextProbe = time.Now().Add(jitterDuration(delays[i], 20))
-	if m.failures < len(delays) {
-		m.failures++
-	}
+	now := mbd3WallNow()
 	cs, err := d.candidates()
 	if err != nil {
+		m.quicFailed(now)
 		return false
 	}
 	defer func() {
@@ -235,10 +265,23 @@ func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bo
 			e := m.probe(pctx, c)
 			cancel()
 			if e == nil {
+				if m.confirmGeneration != c.generation {
+					m.confirmations = 0
+				}
+				m.confirmGeneration = c.generation
+				m.confirmations++
+				if m.confirmations < 2 {
+					m.nextProbe = mbd3WallNow().Add(10 * time.Second)
+					return false
+				}
+				// Cooldown also covers unsuccessful promotion, and a short
+				// QUIC revival followed by another failure.
+				m.quicFailed(mbd3WallNow())
 				m.preferred = true
 				return true
 			}
 		}
 	}
+	m.quicFailed(mbd3WallNow())
 	return false
 }
