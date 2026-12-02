@@ -21,7 +21,7 @@ Android/TUN → HEV → Go core → MBD3/APTCP or MBD2
 - Protocol AUTO: after three failed fresh MBD3 core starts on an awake, unchanged network, try MBD2 using the same profile/egress and Noise authentication. No deliberate interruption of healthy sessions to switch protocol. Manual MBD3 or MBD2 excludes protocol fallback. Manual QUIC/HTTPS excludes transport fallback.
 - UDP: association control stays in the reliable logical mux; packet payload is sent on the active carrier, using authenticated QUIC DATAGRAM or STREAMS fallback. In-flight UDP can be lost/reordered. Strict DATAGRAM mode may drop UDP; no physical-network UDP bypass.
 - Shared Origin supports old MBD2 clients when enabled; MBD3 requires an enabled compatible Origin. Subscription v2, explicit `egress_id`, authenticated control, same application ID and publisher signing identity remain. MBD1 and pre-beta.5 wire formats are unsupported.
-- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, update dialog and signed VPN-only APK download retained. Temporary periodic CPU/RAM/battery instrumentation has been removed; passive event and connection diagnostics remain.
+- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, update dialog and signed VPN-only APK download retained. Temporary periodic CPU/RAM/battery instrumentation has been removed; passive event and connection diagnostics remain. The home footer displays the installed APK version and release type (Alpha/Beta/RC/Stable/Lab), without a network request.
 
 ## Getting started
 

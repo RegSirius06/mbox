@@ -119,6 +119,25 @@ final class UpdatePanel extends LinearLayout {
         }
     }
 
+    /** Local APK identity, read on home construction; no update request or timer. */
+    static void addVersionFooter(Activity a, LinearLayout content) {
+        TextView footer = new TextView(a);
+        footer.setTextSize(12);
+        footer.setTextColor(a.getColor(R.color.mbox_muted));
+        footer.setGravity(android.view.Gravity.CENTER);
+        String version = null;
+        try { version = ReleaseUpdates.current(a); } catch (Exception ignored) { }
+        if (version == null || version.trim().isEmpty()) {
+            footer.setText(UiLanguage.text(a, "Version unavailable", "Версия недоступна"));
+        } else {
+            String type = ReleaseVersion.displayType(version);
+            if ("Stable".equals(type)) type = UiLanguage.text(a, "Stable", "Стабильная");
+            else if ("Unknown".equals(type)) type = UiLanguage.text(a, "Unknown", "Неизвестно");
+            footer.setText(version + " (" + type + ")");
+        }
+        content.addView(footer, new LinearLayout.LayoutParams(-1, -2));
+    }
+
     static void addBetaToggle(Activity a, LinearLayout content) {
         if (!ReleaseUpdates.production(a)) return;
         Switch toggle = new Switch(a);

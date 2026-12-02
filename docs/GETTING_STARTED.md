@@ -15,6 +15,8 @@ If a carrier fails, MBD3 tries to retain its logical session. If the server rest
 
 Seven taps on the title open Diagnostics. Record build ID, actual protocol/path, UDP mode, recovery reason and export the bounded local event journal. UDP AUTO is recommended; DATAGRAM-only may drop UDP when unavailable. The UI supports EN/RU and system light/dark themes. Periodic battery, memory and CPU sampling is removed. Event Log and protocol/transport switches remain.
 
+The installed app version and release type appear below the GitHub and Telegram links on the home screen (for example, `1.0.0-beta.5.2 (Beta)`). This does not require a VPN connection.
+
 In-app updates: a modal dialog on opening the app offers a newer release; APK download uses the active VPN and verifies package/version/signer before Android installer confirmation. Dismissal lasts for the current foreground visit. Diagnostics can opt into both stable and beta; by default stable is offered once it exists, otherwise prereleases. No downgrade or automatic install is offered.
 
 Enable Android Always-on VPN and Block connections without VPN where required, and test the device-specific behavior. Never publish credentials, secret URLs or raw logs. See [security](SECURITY.md), [known limitations](../RELEASE_NOTES.md).

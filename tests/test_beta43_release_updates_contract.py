@@ -35,6 +35,16 @@ def test_github_link_visible_on_home_and_release_check_vpn_only():
     assert 'telegram.setOnClickListener' in MAIN
 
 
+def test_home_version_footer_is_local():
+    assert MAIN.index('root.addView(communityLinks,') < MAIN.index('UpdatePanel.addVersionFooter(this, root);')
+    panel = (JAVA / 'UpdatePanel.java').read_text()
+    footer = panel.split('static void addVersionFooter(', 1)[1].split('static void addBetaToggle(', 1)[0]
+    assert 'ReleaseUpdates.current(a)' in footer
+    assert 'ReleaseVersion.displayType(version)' in footer
+    assert 'maybeCheck(' not in footer and 'postDelayed(' not in footer
+    assert 'setOnClickListener(' not in footer
+
+
 def test_foreground_service_stop_action_on_both_notifications():
     assert 'private PendingIntent notificationStopIntent()' in SERVICE
     assert 'new Intent(this, MBoxVpnService.class).setAction(ACTION_STOP)' in SERVICE

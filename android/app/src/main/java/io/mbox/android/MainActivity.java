@@ -329,6 +329,7 @@ public class MainActivity extends Activity {
             telegram.setOnClickListener(v -> openExternalPage("https://t.me/github_mailbox"));
             communityLinks.addView(telegram, new LinearLayout.LayoutParams(0, dp(48), 1f));
             root.addView(communityLinks, new LinearLayout.LayoutParams(-1, dp(48)));
+            UpdatePanel.addVersionFooter(this, root);
         } else {
             root.addView(title);
             root.addView(profile);

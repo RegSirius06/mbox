@@ -16,6 +16,23 @@ final class ReleaseVersion {
         int[] p = parts(value);
         return p != null && p[3] == 4;
     }
+    // Display only: laboratory suffixes must not become valid update tags.
+    static String displayType(String value) {
+        if (value != null) {
+            for (String suffix : new String[]{"-udp-lab", "-lab"}) {
+                if (value.endsWith(suffix) && valid(value.substring(0, value.length() - suffix.length())))
+                    return "Lab";
+            }
+        }
+        int[] p = parts(value);
+        if (p == null) return "Unknown";
+        return switch (p[3]) {
+            case 1 -> "Alpha";
+            case 2 -> "Beta";
+            case 3 -> "RC";
+            default -> "Stable";
+        };
+    }
     static String name(String value) { return value.startsWith("v") ? value.substring(1) : value; }
     static boolean newer(String candidate, String current) {
         int[] a = parts(candidate), b = parts(current);

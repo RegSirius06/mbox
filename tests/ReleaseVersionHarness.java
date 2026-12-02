@@ -10,6 +10,16 @@ public final class ReleaseVersionHarness {
     private static void check(boolean value) { if (!value) throw new AssertionError(); }
     public static void main(String[] args) throws Exception {
         String current = "1.0.0-beta.5.2";
+        eq("Beta", ReleaseVersion.displayType(current));
+        eq("RC", ReleaseVersion.displayType("1.0.0-rc.1"));
+        eq("Stable", ReleaseVersion.displayType("1.0.0"));
+        eq("Alpha", ReleaseVersion.displayType("1.0.0-alpha.1"));
+        eq("Lab", ReleaseVersion.displayType(current + "-lab"));
+        eq("Lab", ReleaseVersion.displayType(current + "-udp-lab"));
+        eq("Unknown", ReleaseVersion.displayType("malformed-lab"));
+        eq("Unknown", ReleaseVersion.displayType(null));
+        check(!ReleaseVersion.valid(current + "-lab"));
+        check(!ReleaseVersion.valid(current + "-udp-lab"));
         eq("v1.0.0-beta.6", ReleaseVersion.choose(current, false, null, "v1.0.0-beta.6"));
         eq("v1.0.0", ReleaseVersion.choose(current, false, "v1.0.0", "v1.1.0-beta.1"));
         eq("v1.1.0-beta.1", ReleaseVersion.choose(current, true, "v1.0.0", "v1.1.0-beta.1"));
