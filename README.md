@@ -1,11 +1,11 @@
 # MBox — self-hosted Android VPN over QUIC and HTTPS
 
 <!-- MBOX-BETA52-DOCS -->
-> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](docs/BETA52_STATUS.md).
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](docs/BETA52_STATUS.md).
 
 [Русский](README.ru.md) · [Android](docs/GETTING_STARTED.md) · [Server](docs/SERVER_QUICKSTART.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
-Android 10+, ARM64, `io.mbox.android`. Published signed APKs are available from [GitHub Releases](https://github.com/RegSirius06/mbox/releases). No VPN account is bundled. Do not confuse the private 5.2 candidate with a public release.
+Android 10+, ARM64, `io.mbox.android`. Published signed APKs are available from [GitHub Releases](https://github.com/RegSirius06/mbox/releases). No VPN account is bundled. The release identity is 1.0.0-beta.5.2, versionCode 14.
 
 ```text
 Android/TUN → HEV → Go core → MBD3/APTCP or MBD2
@@ -21,7 +21,7 @@ Android/TUN → HEV → Go core → MBD3/APTCP or MBD2
 - Protocol AUTO: after three failed fresh MBD3 core starts on an awake, unchanged network, try MBD2 using the same profile/egress and Noise authentication. No deliberate interruption of healthy sessions to switch protocol. Manual MBD3 or MBD2 excludes protocol fallback. Manual QUIC/HTTPS excludes transport fallback.
 - UDP: association control stays in the reliable logical mux; packet payload is sent on the active carrier, using authenticated QUIC DATAGRAM or STREAMS fallback. In-flight UDP can be lost/reordered. Strict DATAGRAM mode may drop UDP; no physical-network UDP bypass.
 - Shared Origin supports old MBD2 clients when enabled; MBD3 requires an enabled compatible Origin. Subscription v2, explicit `egress_id`, authenticated control, same application ID and publisher signing identity remain. MBD1 and pre-beta.5 wire formats are unsupported.
-- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, update dialog and signed VPN-only APK download retained. Temporary periodic CPU/RAM/battery instrumentation in the private candidate is scheduled for removal before publication.
+- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, update dialog and signed VPN-only APK download retained. Temporary periodic CPU/RAM/battery instrumentation has been removed; passive event and connection diagnostics remain.
 
 ## Getting started
 

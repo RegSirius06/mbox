@@ -1,7 +1,7 @@
 # Documentation — 1.0.0-beta.5.2
 
 <!-- MBOX-BETA52-DOCS -->
-> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
 
 [Русский](ru/README.md) · [Home](../README.md)
 

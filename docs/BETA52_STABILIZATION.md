@@ -1,7 +1,7 @@
-# beta.5.2 stabilization candidate (private, not a published release)
+# beta.5.2 stabilization — implementation and acceptance
 
 <!-- MBOX-BETA52-DOCS -->
-> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
 
 Base bb3cf886171c. Issues #33, #36, #41, #54, #57, #58.
 
@@ -12,7 +12,7 @@ Base bb3cf886171c. Issues #33, #36, #41, #54, #57, #58.
 - QUIC cooldown: 30/60/120/300 s with jitter; HTTPS short preference in recovery, two separated successful authenticated probes before failback plus final preflight. Existing one-owner carrier switch and protected sockets retained. A planned switch can still briefly interrupt traffic.
 - Android AUTO prefers MBD3, after three failed fresh native-core starts on an awake, unchanged network tries MBD2 with existing authentication, transport mode and route. No protocol switch during an established healthy session. Forced modes never fallback. AUTO resets on fresh network epoch/manual start/profile switch; no preference migration from private experimental flag. MBD2 is a compatibility fallback, not an alternate egress. A network adversary able to block MBD3 can induce this locally authorized fallback; force MBD3 to prohibit it. Both modes require Noise authentication.
 - No changes to server/relay/upstream library. HTTP 500 root cause remains open; compare REG.RU error journal with client events.
-- Keep active resource instrumentation ONLY for repeat private acceptance. Public beta.5.2 still requires removal of resource samplers, versionCode 14, versionName 1.0.0-beta.5.2, original signer and final acceptance. Documentation is being prepared separately.
+- Release sources use versionCode 14 and versionName 1.0.0-beta.5.2. Temporary resource samplers removed; retain passive Event Log. Original signer and final acceptance are still required.
 
 ## Acceptance plan and evidence
 1. Run full unit/race/CI, legacy client/server integration, MBD3 E2E with gateways + UDP.

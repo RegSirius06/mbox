@@ -1,7 +1,7 @@
 <!-- MBOX-BETA52-DOCS -->
-> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
 
-Use the build ID and MBD3_APTCP_BOUND, MBD3_CARRIER_LOST, MBD3_RESUME_REJECT_BUDGET, MBD3_PATH_VERIFIED_* and VPN_STATE_* to correlate recovery with useful traffic. CORE_FATAL_HEALTH can be followed by automatic retry. Periodic resources are private-only; retain passive Event Log. Older stack examples are historical.
+Use the build ID and MBD3_APTCP_BOUND, MBD3_CARRIER_LOST, MBD3_RESUME_REJECT_BUDGET, MBD3_PATH_VERIFIED_* and VPN_STATE_* to correlate recovery with useful traffic. CORE_FATAL_HEALTH can be followed by automatic retry. Periodic resource samplers are removed; passive Event Log remains. Older stack examples are historical.
 
 > Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
 
@@ -10,7 +10,7 @@ Use the build ID and MBD3_APTCP_BOUND, MBD3_CARRIER_LOST, MBD3_RESUME_REJECT_BUD
 # Network diagnostics
 
 <!-- MBOX-BETA4.1-ACTIVE-CONTEXT -->
-> **Current beta.5.1 context:** seven taps on the title open diagnostics and bounded event export. `CORE_BUILD_*`, `CORE_HTTP_*`, `CORE_EXIT_NETWORK_CHANGE`, `TRANSPORT_RACE_*`, `SESSION_VERIFIED_*` distinguish build, errors, transport preparation and verified sessions. See [status](BETA51_STATUS.md). Older observations below are historical, not proof of leak safety.
+> **Historical beta.5.1 context:** seven taps on the title open diagnostics and bounded event export. `CORE_BUILD_*`, `CORE_HTTP_*`, `CORE_EXIT_NETWORK_CHANGE`, `TRANSPORT_RACE_*`, `SESSION_VERIFIED_*` distinguish build, errors, transport preparation and verified sessions. See [status](BETA51_STATUS.md). Older observations below are historical, not proof of leak safety.
 
 [Русская версия](ru/NETWORK_DIAGNOSTICS.md)
 

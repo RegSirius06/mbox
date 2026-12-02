@@ -1,7 +1,7 @@
 # Server setup — 1.0.0-beta.5.2
 
 <!-- MBOX-BETA52-DOCS -->
-> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
 
 For beta.5.2, enable MBD3 explicitly on a compatible Origin and retain MBD2 for older clients. See [migration](BETA52_MIGRATION.md) before upgrade/rollback. Do not change keys, egress or relay solely for an APK update. `--check` is a preflight, not proof of upgrade success; account for possible tool downloads.
 

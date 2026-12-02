@@ -104,7 +104,6 @@ public class MBoxVpnService extends VpnService {
     private volatile boolean terminalFailure;
     private volatile boolean cleaning;
     private Thread supervisor;
-    private ResourceDiagnostics resources;
     private volatile Process mbox;
     private volatile int corePid;
     private volatile Mbd3Carriers mbd3Carriers;
@@ -141,10 +140,6 @@ public class MBoxVpnService extends VpnService {
     @Override
     public void onCreate() {
         super.onCreate();
-        resources = new ResourceDiagnostics(this, () -> desiredRunning
-                ? (activeProtocol.isEmpty() ? "NONE" : activeProtocol) + "_STATE_" + state.name()
-                    + "_PATH_" + ("QUIC".equals(activeTransport) ? "QUIC" : "HTTPS".equals(activeTransport) ? "HTTPS" : "NONE")
-                : null);
         MBoxEventLog.event(this, "APP_SERVICE_CREATED");
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         manager.createNotificationChannel(new NotificationChannel(
@@ -287,7 +282,6 @@ public class MBoxVpnService extends VpnService {
         desiredRunning = true;
         markLabUnavailable();
         MBoxEventLog.event(this, "VPN_START");
-        resources.start();
         stoppedLogged.set(false);
         synchronized (this) {
             if (supervisor == null || !supervisor.isAlive()) {
@@ -979,8 +973,6 @@ public class MBoxVpnService extends VpnService {
                 if (fatalEvent != null) { CoreDiagnostics.lastFatal = fatalEvent; MBoxEventLog.event(this, fatalEvent); }
                 String buildEvent = diagnostics.acceptBuild(line);
                 if (buildEvent != null) { MBoxEventLog.event(this, buildEvent); continue; }
-                String resourceEvent = CoreDiagnostics.resourceEvent(line, "CORE");
-                if (resourceEvent != null) { if (process == mbox) MBoxEventLog.event(this, resourceEvent); continue; }
                 if (diagnostics.acceptStats(line, SystemClock.elapsedRealtime())) continue;
                 String httpEvent = CoreDiagnostics.httpFailure(line);
                 if (httpEvent != null) { MBoxEventLog.event(this, httpEvent); continue; }
@@ -1253,7 +1245,6 @@ public class MBoxVpnService extends VpnService {
     public void onDestroy() {
         Log.i(TAG, "VPN LIFECYCLE onDestroy");
         desiredRunning = false;
-        if (resources != null) resources.close();
         Thread thread;
         synchronized (this) {
             thread = supervisor;

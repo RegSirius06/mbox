@@ -1,9 +1,9 @@
 # Changelog
 
 <!-- MBOX-BETA52-DOCS -->
-## 1.0.0-beta.5.2 — prerelease preparation (unpublished)
+## 1.0.0-beta.5.2 — prerelease (publication pending)
 
-MBD3/APTCP preferred by Android AUTO, logical stream preservation across ordinary carrier replacements, UDP associations, automatic Retry after Origin loss, MBD2 compatibility fallback, earlier failure detection and adaptive QUIC failback. 450 Python tests and three E2E runs passed on `9a020e908702`; see [acceptance](docs/BETA52_STATUS.md) for remaining risks.
+Source identity and Android versionCode 14; temporary resource samplers removed. MBD3/APTCP preferred by Android AUTO, logical stream preservation across ordinary carrier replacements, UDP associations, automatic Retry after Origin loss, MBD2 compatibility fallback, earlier failure detection and adaptive QUIC failback. 450 Python tests and three E2E runs passed on `9a020e908702`; see [acceptance](docs/BETA52_STATUS.md) for remaining risks.
 
 ## 1.0.0-beta.5.1 — public prerelease
 

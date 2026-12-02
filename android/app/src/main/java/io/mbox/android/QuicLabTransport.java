@@ -180,9 +180,7 @@ final class QuicLabTransport implements Closeable {
                             new java.io.InputStreamReader(loggedProcess.getInputStream()))) {
                         String line;
                         while ((line = lines.readLine()) != null) {
-                            String resourceEvent = CoreDiagnostics.resourceEvent(line, "QUIC");
-                            if (resourceEvent != null) MBoxEventLog.event(context, resourceEvent);
-                            else Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
+                            Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
                         }
                     } catch (Exception ignored) { }
                     finally { MBoxEventLog.event(context, "QUIC_GATEWAY_LOG_END"); }

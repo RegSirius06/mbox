@@ -9,7 +9,7 @@ public final class ReleaseVersionHarness {
     }
     private static void check(boolean value) { if (!value) throw new AssertionError(); }
     public static void main(String[] args) throws Exception {
-        String current = "1.0.0-beta.5.1";
+        String current = "1.0.0-beta.5.2";
         eq("v1.0.0-beta.6", ReleaseVersion.choose(current, false, null, "v1.0.0-beta.6"));
         eq("v1.0.0", ReleaseVersion.choose(current, false, "v1.0.0", "v1.1.0-beta.1"));
         eq("v1.1.0-beta.1", ReleaseVersion.choose(current, true, "v1.0.0", "v1.1.0-beta.1"));
@@ -22,6 +22,8 @@ public final class ReleaseVersionHarness {
         eq("v1.1.0-beta.3", ReleaseVersion.choose("1.1.0-beta.2", true, "v1.0.0", "v1.1.0-beta.3"));
         eq(null, ReleaseVersion.choose(current, false, null, "v1.0.0-beta.5"));
         eq(null, ReleaseVersion.choose(current, false, null, "v1.0.0-beta.5.1"));
+        eq(null, ReleaseVersion.choose(current, false, null, "v1.0.0-beta.5.2"));
+        eq("v1.0.0-beta.5.2", ReleaseVersion.choose("1.0.0-beta.5.1", false, null, "v1.0.0-beta.5.2"));
         eq(null, ReleaseVersion.choose(current, true, null, "malformed"));
         eq(null, ReleaseVersion.choose("1.0.0", true, "v1.0.0", "v1.0.0-rc.3"));
         check(ReleaseVersion.newer("v1.0.0-beta.5.10", "1.0.0-beta.5.2"));

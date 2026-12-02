@@ -32,11 +32,6 @@ public class Beta52DiagnosticsHarness {
                 "MBD3_RECOVERY_WINDOW_1", "MBD3_RECOVERY_PAUSE_SECONDS_10", "MBD3_CARRIER_RESUMED", "MBD3_RECOVERY_MS_3500",
                 "MBD3_PATH_VERIFIED_HTTPS_GEN_2", "MBD3_SWITCH_QUIC_TO_HTTPS", "MBD3_CARRIER_LOST", "MBD3_CARRIER_RESUMED",
                 "MBD3_RECOVERY_MS_1000", "MBD3_PATH_VERIFIED_HTTPS_GEN_2", "MBD3_CARRIER_LOST", "MBD3_RECOVERY_INTERRUPTED_MS_100")));
-        String line = "NET stage=RESOURCE code=CORE rss_kib=123 peak_rss_kib=456 cpu_ms=789";
-        check("RES_CORE_RSS_KIB_123_PEAK_KIB_456_CPU_MS_789".equals(CoreDiagnostics.resourceEvent(line,"CORE")));
-        check(CoreDiagnostics.resourceEvent(line,"QUIC") == null);
-        check(CoreDiagnostics.resourceEvent(line+" secret","CORE") == null);
-        check("RES_QUIC_RSS_KIB_NA_PEAK_KIB_NA_CPU_MS_0".equals(CoreDiagnostics.resourceEvent("NET stage=RESOURCE code=QUIC rss_kib=-1 peak_rss_kib=-1 cpu_ms=0","QUIC")));
         for (String e:events) check(e.matches("[A-Z0-9_:-]{1,96}"));
         System.out.println("Beta52Diagnostics OK");
     }

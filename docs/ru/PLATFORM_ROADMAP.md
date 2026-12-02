@@ -1,9 +1,9 @@
 # MBox: поддержка платформ и планы
 
 <!-- MBOX-BETA52-DOCS -->
-> **Подготовка 1.0.0-beta.5.2.** Целевая публичная версия: versionCode 14. Текущая частная сборка имеет идентификатор 1.0.0-beta.5.1 (versionCode 13); не публиковать её как 5.2. [Статус и условия выпуска](BETA52_STATUS.md).
+> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](BETA52_STATUS.md).
 
-> **1.0.0-beta.5.1:** подписанный APK Android ARM64 включает QUIC и HTTPS. См. [статус](STATUS.md).
+> **1.0.0-beta.5.2:** подписанный APK Android ARM64 включает QUIC и HTTPS. См. [статус](STATUS.md).
 
 
 [English](../PLATFORM_ROADMAP.md)

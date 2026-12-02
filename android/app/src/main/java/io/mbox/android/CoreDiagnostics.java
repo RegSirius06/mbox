@@ -15,22 +15,6 @@ final class CoreDiagnostics {
     private static final Pattern HEALTH = Pattern.compile(PREFIX + "NET stage=MBOX_HEALTH code=OK$");
     private static final Pattern HTTP = Pattern.compile(PREFIX + "NET stage=HTTP code=FAIL_(OPEN|UP|DOWN)_([1-5][0-9]{2}|TIMEOUT|IO)$");
 
-    private static final Pattern RESOURCE = Pattern.compile(PREFIX + "NET stage=RESOURCE code=(CORE|QUIC)"
-            + " rss_kib=(-1|[0-9]{1,19}) peak_rss_kib=(-1|[0-9]{1,19}) cpu_ms=(-1|[0-9]{1,19})$");
-
-    static String resourceEvent(String line, String expectedRole) {
-        if (line == null || line.length() > 160) return null;
-        Matcher m = RESOURCE.matcher(line);
-        if (!m.matches() || !m.group(1).equals(expectedRole)) return null;
-        try {
-            long rss = Long.parseLong(m.group(2)), peak = Long.parseLong(m.group(3)), cpu = Long.parseLong(m.group(4));
-            return "RES_" + m.group(1) + "_RSS_KIB_" + resourceNumber(rss)
-                    + "_PEAK_KIB_" + resourceNumber(peak) + "_CPU_MS_" + resourceNumber(cpu);
-        } catch (NumberFormatException invalid) { return null; }
-    }
-
-    private static String resourceNumber(long v) { return v < 0 ? "NA" : Long.toString(v); }
-
     static int parseCorePid(String line) {
         if (line == null || line.length() > 128) return 0;
         Matcher m = PID.matcher(line);

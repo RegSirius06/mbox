@@ -6,8 +6,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-
-	"github.com/RegSirius06/mbox/common/procdiag"
 )
 
 var coreBuild = "unknown" // injected by Android build-core.sh
@@ -21,8 +19,6 @@ func main() {
 	if err := loadRuntimeConfig(runtimeConfigPath("/etc/mbox/client.json")); err != nil {
 		logCoreFailure(coreFailure{"CONFIG", err})
 	}
-
-	defer procdiag.Start("CORE")()
 
 	t, err := newConfiguredTunnel()
 	if err != nil {

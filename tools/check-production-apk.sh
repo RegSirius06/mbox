@@ -65,7 +65,7 @@ if ! grep -q "package: name='io.mbox.android'" <<< "$package_info"; then
     exit 1
 fi
 # Refuse a signed APK with a stale version masquerading as the new release.
-expected_version="versionCode='13' versionName='1.0.0-beta.5.1'"
+expected_version="versionCode='14' versionName='1.0.0-beta.5.2'"
 if ! grep -Fq "$expected_version" <<< "$package_info"; then
     echo 'FAIL: APK manifest version does not match selected release' >&2
     exit 1

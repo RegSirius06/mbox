@@ -1,7 +1,7 @@
 # MBox 1.0.0-beta.5.2 — подготовка prerelease
 
 <!-- MBOX-BETA52-DOCS -->
-> **Подготовка 1.0.0-beta.5.2.** Целевая публичная версия: versionCode 14. Текущая частная сборка имеет идентификатор 1.0.0-beta.5.1 (versionCode 13); не публиковать её как 5.2. [Статус и условия выпуска](BETA52_STATUS.md).
+> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](BETA52_STATUS.md).
 
 [English](../STATUS.md) · [Состояние приёмки](BETA52_STATUS.md) · [Миграция](BETA52_MIGRATION.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md)
 

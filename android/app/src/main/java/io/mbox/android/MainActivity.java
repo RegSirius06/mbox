@@ -691,7 +691,6 @@ public class MainActivity extends Activity {
                 + "\n" + QuicFailback.diagnostics(this)
                 + "\nQUIC DATAGRAM: " + MBoxVpnService.getDatagramState()
                 + "\nEvent journal: " + MBoxEventLog.status()
-                 + "\nResource samples: local, every 5 min; battery = whole device"
                 + "\n" + MBoxVpnService.getCoreDiagnostics()
                 + "\n\nRead-only statistics since application process start.";
     }

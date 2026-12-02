@@ -1,11 +1,11 @@
 <!-- MBOX-BETA52-DOCS -->
-> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md). The private APK still identifies as 1.0.0-beta.5.1.
+> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md).
 
-> **1.0.0-beta.5.1 — current context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+> **1.0.0-beta.5.1 — historical context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
 
 # QUIC DATAGRAM in 1.0.0-beta.4.4: implemented, experimental cryptography
 
-> **Working version: 1.0.0-beta.5.1 (public prerelease, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5.1 status](BETA51_STATUS.md) for the current changes, unresolved risks and acceptance gates.
+> **Historical version: 1.0.0-beta.5.1 (public prerelease, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5.1 status](BETA51_STATUS.md) for the current changes, unresolved risks and acceptance gates.
 
 
 [Русский](ru/BETA44_DATAGRAM_EXPERIMENT.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md)

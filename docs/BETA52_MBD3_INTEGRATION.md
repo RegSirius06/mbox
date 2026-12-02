@@ -1,7 +1,7 @@
 # MBD3 integration boundary — beta.5.2
 
 <!-- MBOX-BETA52-DOCS -->
-> **Preparing 1.0.0-beta.5.2.** Target public versionCode 14. The current private build still identifies as 1.0.0-beta.5.1 (versionCode 13); do not publish it as 5.2. [Status and release gates](BETA52_STATUS.md).
+> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
 
 [Acceptance](BETA52_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Stabilization](BETA52_STABILIZATION.md)
 
@@ -31,4 +31,4 @@ Run `go mod verify`, module-specific tests and `MBOX_MBD3_E2E=1 MBOX_MBD3_GATEWA
 
 The bounded local event journal records build, VPN/TUN/core lifecycle, APTCP binding, carrier loss/resume, elapsed recovery, windows/pauses and authenticated path/generation changes. CARRIER_RESUMED means logical probe success; PATH_VERIFIED also requires matching current Android gateway. CORE_LOG_END alone is not proof of a crash. Repeated health checks are not events.
 
-The private candidate retains five-minute app PSS and native RSS/peak RSS, cumulative CPU, screen/Doze and device-wide battery data for comparison. Samples may be delayed by sleep; PSS and RSS must not be summed; NA means unavailable. These samples do not measure app energy directly. Remove the active periodic samplers before the public beta.5.2 (#59), retain passive bounded Event Log. The private versionCode 13 APK is not a public versionCode 14 release.
+Private acceptance recorded five-minute app PSS, native RSS/peak RSS, cumulative CPU and device-wide battery data. These are historical observations, not app energy measurements. The release removes active periodic resource sampling; bounded passive Event Log and connection diagnostics remain.
