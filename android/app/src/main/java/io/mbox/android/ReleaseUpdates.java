@@ -1,6 +1,9 @@
 package io.mbox.android;
 
 import android.app.NotificationManager;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.widget.Toast;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
@@ -16,6 +19,7 @@ import java.net.URL;
 import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.ArrayList;
 import javax.net.ssl.HttpsURLConnection;
 
 /** Bounded GitHub release discovery on an explicitly selected physical network. */
@@ -31,6 +35,103 @@ final class ReleaseUpdates {
     private static long lastAttemptElapsed, lastSuccessElapsed;
     private static int generation;
     private static volatile String installedVersion;
+    private static final String NEXT_TEST = "next_test_tag";
+    private static final AtomicBoolean testListInFlight = new AtomicBoolean();
+    private static volatile TestRun testRun;
+
+    private static final class TestRun {
+        volatile Offer offer;
+    }
+
+    static boolean isTestOffer(Offer offer) {
+        TestRun run = testRun;
+        return run != null && offer != null && offer == run.offer;
+    }
+
+    static void endTest(Offer offer) {
+        if (isTestOffer(offer)) testRun = null;
+    }
+
+    private static String tr(Activity a, String en, String ru) {
+        return UiLanguage.text(a, en, ru);
+    }
+
+    // Explicit developer action only. Reuse the real release parser and physical network.
+    static void chooseTest(Activity a) {
+        if (!production(a) || UpdateDownload.busy() || !testListInFlight.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            try {
+                Network network = updateNetwork(a);
+                if (network == null) throw new IllegalStateException("No update network");
+                JSONArray releases = new JSONArray(get(a, network, API + "?per_page=30", false));
+                ArrayList<Offer> offers = new ArrayList<>();
+                ArrayList<String> labels = new ArrayList<>();
+                for (int i = 0; i < releases.length(); i++) {
+                    Offer offer = parse(releases.optJSONObject(i));
+                    if (offer == null) continue;
+                    offers.add(offer);
+                    labels.add(offer.tag + (offer.downloadable() ? "" : tr(a, " (APK/SHA-256 unavailable)", " (нет APK/SHA-256)")));
+                }
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;
+                    if (offers.isEmpty()) {
+                        Toast.makeText(a, tr(a, "No releases found", "Релизы не найдены"), Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    new AlertDialog.Builder(a, R.style.MBoxDialog)
+                            .setTitle(tr(a, "Test update on next launch", "Тест обновления при следующем запуске"))
+                            .setItems(labels.toArray(new String[0]), (dialog, index) -> {
+                                if (UpdateDownload.busy()) return;
+                                if (!prefs(a).edit().putString(NEXT_TEST, offers.get(index).tag).commit()) {
+                                    Toast.makeText(a, tr(a, "Unable to save test", "Не удалось сохранить тест"), Toast.LENGTH_LONG).show();
+                                    return;
+                                }
+                                a.finishAndRemoveTask();
+                            })
+                            .setNegativeButton(tr(a, "Cancel", "Отмена"), null).show();
+                });
+            } catch (Exception failure) {
+                a.runOnUiThread(() -> {
+                    if (!a.isFinishing() && !a.isDestroyed())
+                        Toast.makeText(a, tr(a, "Release discovery failed: check network and Lockdown", "Не удалось получить релизы: проверьте сеть и Lockdown"), Toast.LENGTH_LONG).show();
+                });
+            } finally { testListInFlight.set(false); }
+        }, "MBox-update-test-list").start();
+    }
+
+    // Consume the persisted tag before requesting metadata. Never persist a simulated offer.
+    static void beginTest(Activity a) {
+        testRun = null;
+        if (!production(a)) return;
+        SharedPreferences p = prefs(a);
+        String tag = p.getString(NEXT_TEST, "");
+        if (tag.isEmpty() || !p.edit().remove(NEXT_TEST).commit() || !ReleaseVersion.valid(tag)) return;
+        TestRun run = new TestRun();
+        testRun = run;
+        Context app = a.getApplicationContext();
+        new Thread(() -> {
+            try {
+                Network network = updateNetwork(app);
+                if (network == null) throw new IllegalStateException("No update network");
+                Offer offer = parse(new JSONObject(get(app, network, API + "/tags/" + tag, false)));
+                if (offer == null || !tag.equals(offer.tag) || !networkUsable(app, network))
+                    throw new IllegalStateException("Invalid release metadata");
+                if (testRun == run) {
+                    if (!UpdateDownload.resetForTest()) throw new IllegalStateException("Download busy");
+                    run.offer = offer;
+                    MBoxEventLog.event(app, "UPDATE_TEST_OFFER");
+                }
+            } catch (Exception failure) {
+                if (testRun != run) return;
+                testRun = null;
+                MBoxEventLog.event(app, "UPDATE_TEST_DISCOVERY_FAILED");
+                a.runOnUiThread(() -> {
+                    if (!a.isFinishing() && !a.isDestroyed())
+                        Toast.makeText(a, tr(a, "Update test failed: check network and Lockdown", "Тест обновления не удался: проверьте сеть и Lockdown"), Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "MBox-update-test").start();
+    }
 
     static final class Offer {
         final String tag, digest;
@@ -62,6 +163,8 @@ final class ReleaseUpdates {
     }
     static Offer available(Context c) {
         if (!production(c)) return null;
+        TestRun run = testRun;
+        if (run != null) return run.offer;
         SharedPreferences p = prefs(c);
         String k = key(beta(c));
         String tag = p.getString(k + "tag", "");

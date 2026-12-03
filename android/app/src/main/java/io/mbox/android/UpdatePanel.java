@@ -66,7 +66,15 @@ final class UpdatePanel extends LinearLayout {
                 ? tr("Download directly from GitHub, without MBox VPN", "Загрузка напрямую с GitHub, без MBox VPN")
                 : tr("APK or SHA-256 missing in this release", "APK или SHA-256 отсутствует в этом релизе"));
         action.setEnabled(true);
-        if (downloading) {
+        if (same && ReleaseUpdates.isTestOffer(offer) && "test_downgrade".equals(s.state)) {
+            progress.setVisibility(VISIBLE);
+            progress.setProgress(100);
+            detail.setText(tr("Test passed: APK verified; Android downgrade blocked.",
+                    "Тест пройден: APK проверен; установка старой версии запрещена."));
+            action.setText(tr("Installation blocked", "Установка заблокирована"));
+            action.setEnabled(false);
+            action.setOnClickListener(null);
+        } else if (downloading) {
             action.setText(tr("Cancel download", "Отменить загрузку"));
             action.setOnClickListener(v -> UpdateDownload.cancel());
         } else if (ready) {
@@ -93,13 +101,14 @@ final class UpdatePanel extends LinearLayout {
         private UpdatePanel panel;
         private String shownTag = "";
         private boolean started;
+        private boolean testFinished;
 
         DialogController(Activity activity) { this.activity = activity; }
-        void start() { started = true; shownTag = ""; }
+        void start() { started = true; shownTag = ""; testFinished = false; }
         void stop() { started = false; if (dialog != null) dialog.dismiss(); }
 
         void refresh() {
-            if (!started || activity.isFinishing() || activity.isDestroyed()) return;
+            if (!started || testFinished || activity.isFinishing() || activity.isDestroyed()) return;
             ReleaseUpdates.Offer offer = ReleaseUpdates.available(activity);
             boolean busy = UpdateDownload.busy();
             String tag = busy ? UpdateDownload.snapshot().tag : offer == null ? "" : offer.tag;
@@ -119,8 +128,14 @@ final class UpdatePanel extends LinearLayout {
                     .setView(panel)
                     .setNegativeButton(UiLanguage.text(activity, "Later", "Позже"), null)
                     .create();
+            final boolean diagnostic = ReleaseUpdates.isTestOffer(offer);
             next.setOnDismissListener(ignored -> {
                 if (dialog == next) { dialog = null; panel = null; }
+                if (started && diagnostic) {
+                    if (UpdateDownload.busy()) UpdateDownload.cancel();
+                    ReleaseUpdates.endTest(offer);
+                    testFinished = true;
+                }
             });
             dialog = next;
             shownTag = tag;

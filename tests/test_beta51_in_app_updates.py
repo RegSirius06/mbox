@@ -32,11 +32,12 @@ def test_download_bound_to_physical_network_and_install_checks():
     assert 'DEADLINE_MS' in source and 'setReadTimeout(15_000)' in source
     assert 'offer.digest.equalsIgnoreCase' in source
     assert 'PackageManager.GET_SIGNING_CERTIFICATES' in source
-    assert 'candidate.getLongVersionCode() <= installed.getLongVersionCode()' in source
+    assert 'candidate.getLongVersionCode() > installed.getLongVersionCode()' in source
+    assert 'if (!upgrade && !diagnostic) throw new SecurityException' in source
     assert 'ReleaseVersion.newer(candidate.versionName, installed.versionName)' in source
     assert 'c.getPackageName().equals(candidate.packageName)' in source
     assert 'a.length != 1 || b.length != 1 || !a[0].equals(b[0])' in source
-    assert 'verify(app, tmp, offer.tag)' in source
+    assert 'if (!verify(app, tmp, offer.tag, diagnostic))' in source
     assert 'canRequestPackageInstalls()' in source
     assert 'Intent.FLAG_GRANT_READ_URI_PERMISSION' in source
     assert 'ACTION_MANAGE_UNKNOWN_APP_SOURCES' in source
@@ -88,6 +89,6 @@ def test_update_dialog_is_transient_and_reopens_on_next_foreground_visit():
     assert 'new AlertDialog.Builder(activity, R.style.MBoxDialog)' in panel
     assert '.setView(panel)' in panel and '.setNegativeButton(' in panel
     assert 'tag.equals(shownTag)' in panel and '!activity.hasWindowFocus()' in panel
-    assert 'void start() { started = true; shownTag = ""; }' in panel
+    assert 'void start() { started = true; shownTag = ""; testFinished = false; }' in panel
     assert 'if (dialog != null) dialog.dismiss();' in panel
     assert 'next.setOnDismissListener' in panel

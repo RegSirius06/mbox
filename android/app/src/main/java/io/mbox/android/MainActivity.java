@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state == null) ReleaseUpdates.beginTest(this);
         buildUi();
         maybeRequestNotificationPermission();
         ReleaseUpdates.dismiss(this);
@@ -699,6 +700,12 @@ public class MainActivity extends Activity {
         LinearLayout content = openPage("Diagnostics", "Connection status and advanced settings.",
                 Page.DIAGNOSTICS);
         UpdatePanel.addBetaToggle(this, content);
+        if (ReleaseUpdates.production(this)) {
+            addPageAction(content,
+                    UiLanguage.text(this, "Test app update", "Тест обновления приложения"),
+                    UiLanguage.text(this, "Choose a release for the next launch only", "Выбрать релиз только для следующего запуска"),
+                    () -> ReleaseUpdates.chooseTest(this));
+        }
         diagnosticsView = new TextView(this);
         diagnosticsView.setTextSize(14);
         diagnosticsView.setTextColor(getColor(R.color.mbox_text));
