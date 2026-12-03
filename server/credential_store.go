@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"io"
 	"net"
 	"os"
@@ -80,10 +81,10 @@ func decodeCredentialFile(raw []byte) (credentialFile, map[string]clientPolicy, 
 		return c, nil, fmt.Errorf("invalid auth_handle")
 	}
 	c.AuthHandle = strings.ToLower(c.AuthHandle)
-	if !validClientID(c.InternalID) {
+	if !mboxwire.ValidClientID(c.InternalID) {
 		return c, nil, fmt.Errorf("invalid internal_id")
 	}
-	if c.LegacyID != "" && !validClientID(c.LegacyID) {
+	if c.LegacyID != "" && !mboxwire.ValidClientID(c.LegacyID) {
 		return c, nil, fmt.Errorf("invalid legacy_id")
 	}
 	psk, err := hex.DecodeString(strings.TrimSpace(c.PSK))

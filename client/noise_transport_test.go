@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"testing"
 
 	noise "github.com/RegSirius06/mbox/common/noise"
@@ -24,7 +25,7 @@ func TestNoiseTransportRecordMultiChunkRoundTrip(t *testing.T) {
 	}
 	plain := bytes.Repeat([]byte("noise-mbox-"), 23000) // > 200 KiB
 	sid := "0123456789abcdef0123456789abcdef"
-	rec, next, err := sealNoiseRecord(send, sid, dirUp, 1, 0, plain)
+	rec, next, err := sealNoiseRecord(send, sid, mboxwire.DirectionUp, 1, 0, plain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +36,7 @@ func TestNoiseTransportRecordMultiChunkRoundTrip(t *testing.T) {
 	if next != uint64(chunks) {
 		t.Fatalf("next nonce=%d chunks=%d", next, chunks)
 	}
-	counter, got, err := openNoiseRecord(recv, sid, dirUp, rec)
+	counter, got, err := mboxwire.OpenNoiseRecord(recv, sid, mboxwire.DirectionUp, rec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,26 +50,26 @@ func TestNoiseTransportHeaderTamperFails(t *testing.T) {
 	send, _ := noise.NewCipherState(key)
 	recv, _ := noise.NewCipherState(key)
 	sid := "fedcba9876543210fedcba9876543210"
-	rec, _, err := sealNoiseRecord(send, sid, dirDown, 7, 3, []byte("authenticated"))
+	rec, _, err := sealNoiseRecord(send, sid, mboxwire.DirectionDown, 7, 3, []byte("authenticated"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	rec[9] ^= 1 // bundle counter is authenticated as AAD.
-	if _, _, err := openNoiseRecord(recv, sid, dirDown, rec); err == nil {
+	if _, _, err := mboxwire.OpenNoiseRecord(recv, sid, mboxwire.DirectionDown, rec); err == nil {
 		t.Fatal("tampered Noise header accepted")
 	}
 }
 
 func FuzzNoiseTransportRecord(f *testing.F) {
 	f.Add([]byte{})
-	f.Add(make([]byte, noiseRecordHeader))
+	f.Add(make([]byte, mboxwire.NoiseRecordHeader))
 	key := bytes.Repeat([]byte{0x55}, 32)
 	f.Fuzz(func(t *testing.T, record []byte) {
 		recv, err := noise.NewCipherState(key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, _ = openNoiseRecord(recv, "0123456789abcdef0123456789abcdef", dirDown, record)
+		_, _, _ = mboxwire.OpenNoiseRecord(recv, "0123456789abcdef0123456789abcdef", mboxwire.DirectionDown, record)
 	})
 }
 

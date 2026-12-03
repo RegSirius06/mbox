@@ -1,6 +1,7 @@
 package main
 
 import (
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"testing"
 	"time"
 )
@@ -55,7 +56,7 @@ func TestDeterministicTransportStabilizesNoiseChunking(t *testing.T) {
 	}()
 
 	plain := make([]byte, 20*1024)
-	chunks, err := splitNoisePlaintext(plain)
+	chunks, err := mboxwire.SplitNoisePlaintext(plain, camouflage.NoiseChunkMinBytes, camouflage.NoiseChunkMaxBytes, deterministicTransport)
 	if err != nil {
 		t.Fatal(err)
 	}

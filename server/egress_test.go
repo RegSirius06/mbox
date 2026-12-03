@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	noise "github.com/RegSirius06/mbox/common/noise"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,7 +69,7 @@ func TestRoutedNoiseHandshakeCarriesAuthenticatedExit(t *testing.T) {
 	}
 	serverStaticPrivate = secret
 	clientPolicies = map[string]clientPolicy{"phone": {PSK: psk}}
-	init, err := noise.NewInitiator(psk, keys.Public, noisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x44}, 32)))
+	init, err := noise.NewInitiator(psk, keys.Public, mboxwire.NoisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x44}, 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func TestServerRejectsLegacyNoisePayloads(t *testing.T) {
 		{append(append([]byte("MBD2"), make([]byte, 16)...), 2, 'k', 'z'), false},
 		{append(append([]byte("MBD3"), make([]byte, 16)...), 2, 'k', 'z'), true},
 	} {
-		hs, err := noise.NewInitiator(psk, keys.Public, noisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x41}, 32)))
+		hs, err := noise.NewInitiator(psk, keys.Public, mboxwire.NoisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x41}, 32)))
 		if err != nil {
 			t.Fatal(err)
 		}

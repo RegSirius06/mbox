@@ -27,7 +27,7 @@ def test_legacy_open_is_rejected_and_unrouted_tcp_udp_never_dial_default():
     udp=(ROOT/'server/udp_flows.go').read_text()
     assert 'parseNoiseOpenPayload(' not in crypto
     assert 'invalid routed Noise OPEN payload' in crypto
-    assert 'if !validDeviceID(openDeviceID) || !validEgressID(egressID)' in client
+    assert 'if !validDeviceID(openDeviceID) || !mboxwire.ValidEgressID(egressID)' in client
     assert 'upstream = socksAddr' not in tcp
     assert 'upstream = socksAddr' not in udp
     assert 'egress not configured' in tcp and 'egress not configured' in udp

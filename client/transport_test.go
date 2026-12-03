@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	flowctl "github.com/RegSirius06/mbox/common/flowctl"
-	wire "github.com/RegSirius06/mbox/common/wire"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"io"
 	"net"
 	"net/http"
@@ -102,7 +102,7 @@ func sealTestDown(t *testing.T, send *noise.CipherState, sid string, counter uin
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, _, err := sealNoiseRecord(send, sid, dirDown, counter, firstNonce, p)
+	rec, _, err := sealNoiseRecord(send, sid, mboxwire.DirectionDown, counter, firstNonce, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,11 +299,11 @@ func TestUploader504RetriesExactNoiseRecordAndSequence(t *testing.T) {
 	if !bytes.Equal(a.body, b.body) {
 		t.Fatal("retry body/ciphertext changed")
 	}
-	wire, err := wire.DecodeHTTPEnvelope(a.body)
+	wire, err := mboxwire.DecodeHTTPEnvelope(a.body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cryptoRecordCounter(wire, dirUp); err != nil {
+	if _, err := mboxwire.NoiseRecordCounter(wire, mboxwire.DirectionUp); err != nil {
 		t.Fatalf("not a Noise UP record: %v", err)
 	}
 }

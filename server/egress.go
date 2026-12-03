@@ -3,10 +3,10 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"net"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 )
 
@@ -18,10 +18,7 @@ type egressEntry struct {
 	Upstream string `json:"upstream"`
 }
 
-var egressIDPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,15}$`)
 var egressConfigFile = "/etc/mbox/egress.json"
-
-func validEgressID(id string) bool { return egressIDPattern.MatchString(id) }
 
 func validateEgressAddr(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
@@ -44,7 +41,7 @@ func resolveSessionUpstream(route string) (string, error) {
 	if route == "" {
 		return "", errors.New("explicit egress ID required")
 	}
-	if !validEgressID(route) {
+	if !mboxwire.ValidEgressID(route) {
 		return "", errors.New("invalid egress ID")
 	}
 	info, err := os.Lstat(egressConfigFile)
@@ -64,7 +61,7 @@ func resolveSessionUpstream(route string) (string, error) {
 	found := ""
 	seen := map[string]bool{}
 	for _, entry := range file.Exits {
-		if !validEgressID(entry.ID) || seen[entry.ID] || len(entry.Name) < 1 || len(entry.Name) > 48 || validateEgressAddr(entry.Upstream) != nil {
+		if !mboxwire.ValidEgressID(entry.ID) || seen[entry.ID] || len(entry.Name) < 1 || len(entry.Name) > 48 || validateEgressAddr(entry.Upstream) != nil {
 			return "", errors.New("invalid egress routes")
 		}
 		seen[entry.ID] = true

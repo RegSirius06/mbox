@@ -4,7 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	wire "github.com/RegSirius06/mbox/common/wire"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"os"
 	"strings"
 )
@@ -92,7 +92,7 @@ func paddedPlaintextSize(real int) (int, error) {
 		if deterministicTransport {
 			return needed + camouflage.PaddingRandomMaxBytes/2, nil
 		}
-		extra, err := randomIntInclusive(0, camouflage.PaddingRandomMaxBytes)
+		extra, err := mboxwire.RandomIntInclusive(0, camouflage.PaddingRandomMaxBytes)
 		if err != nil {
 			return 0, err
 		}
@@ -130,7 +130,7 @@ func randomBatchLimit(max int) int {
 	if deterministicTransport {
 		return (min + max) / 2
 	}
-	n, err := randomIntInclusive(min, max)
+	n, err := mboxwire.RandomIntInclusive(min, max)
 	if err != nil {
 		return max
 	}
@@ -142,11 +142,11 @@ func padTransportPlaintext(plain []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wire.Pad(plain, target)
+	return mboxwire.Pad(plain, target)
 }
 
 func unpadTransportPlaintext(padded []byte) ([]byte, error) {
-	return wire.Unpad(padded)
+	return mboxwire.Unpad(padded)
 }
 
 func loadCamouflageConfig(path string) error {

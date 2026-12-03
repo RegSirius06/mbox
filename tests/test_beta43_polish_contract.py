@@ -11,7 +11,7 @@ WIZARD=ROOT/'tools/relay-setup.sh'
 
 
 def test_notification_updates_retain_activity_action():
-    part=SERVICE.split('private void updateNotification(String text) {',1)[1].split('private void updateState(',1)[0]
+    part=SERVICE.split('private void publishNotification(String text) {',1)[1].split('private boolean notificationDisplayed(',1)[0]
     builder=(ROOT/'android/app/src/main/java/io/mbox/android/VpnNotification.java').read_text()
     assert 'buildVpnNotification(text)' in part
     assert '.setContentIntent(open)' in builder

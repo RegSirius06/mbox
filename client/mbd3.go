@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/RegSirius06/mbox/common/noise"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"log"
 	"os"
 	"runtime"
@@ -22,11 +23,11 @@ var clientAPTCPBuffer = mbd3.DefaultBuffer
 // not read those files or persist keys elsewhere.
 func newConfiguredTunnel() (*tunnel, error) {
 	log.SetOutput(mbd3.SafeLogWriter(log.Writer()))
-	psk, err := readHex32(pskFile)
+	psk, err := mboxwire.ReadHex32(pskFile)
 	if err != nil {
 		return nil, err
 	}
-	pub, err := readHex32(serverPubFile)
+	pub, err := mboxwire.ReadHex32(serverPubFile)
 	if err != nil {
 		return nil, err
 	}

@@ -14,7 +14,7 @@ def test_runtime_phases_visible_in_ui_and_notification():
                   'Noise authenticated', 'Checking authenticated remote',
                   'MBD3 recovering authenticated carrier', 'Retry after'):
         assert stage in service
-    assert 'updateNotification(safe)' in service
+    assert 'notifications.submit(state == State.CONNECTED)' in service
     assert 'CoreDiagnostics.healthVerified(line)' in service
     assert 'NET stage=MBOX_HEALTH code=OK' in (ANDROID/'CoreDiagnostics.java').read_text()
 

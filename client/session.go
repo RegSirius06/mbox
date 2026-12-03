@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/RegSirius06/mbox/common/noise"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"log"
 	"net/http"
 )
@@ -68,7 +69,7 @@ func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake,
 		return nil, fmt.Errorf("Noise handshake: %w", err)
 	}
 	log.Printf("NET stage=NOISE code=NOISE_OK")
-	log.Printf("NET stage=TUNNEL code=TUNNEL_ESTABLISHED session=%s handshake=Noise_NKpsk0_25519_AESGCM_SHA256 record=v%d", redactedSessionID(t.sid), cryptoRecordVersion)
+	log.Printf("NET stage=TUNNEL code=TUNNEL_ESTABLISHED session=%s handshake=Noise_NKpsk0_25519_AESGCM_SHA256 record=v%d", redactedSessionID(t.sid), mboxwire.NoiseRecordVersion)
 
 	t.healthWake = make(chan struct{}, 1)
 	go t.downDeliveryLoop()

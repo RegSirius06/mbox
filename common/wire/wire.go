@@ -1,5 +1,5 @@
-// Package wire contains identical HTTP envelope and payload padding codecs
-// used by both sides of the MBox transport. It does not decide padding policy.
+// Package wire contains shared MBox transport codecs and format validation.
+// It does not decide camouflage policy or manage session state.
 package wire
 
 import (

@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	wire "github.com/RegSirius06/mbox/common/wire"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"testing"
 
 	noise "github.com/RegSirius06/mbox/common/noise"
@@ -16,7 +16,7 @@ func FuzzHTTPEnvelopeParser(f *testing.F) {
 		if len(data) > maxRequestBody {
 			t.Skip()
 		}
-		_, _ = wire.DecodeHTTPEnvelope(data)
+		_, _ = mboxwire.DecodeHTTPEnvelope(data)
 	})
 }
 
@@ -56,7 +56,7 @@ func FuzzNoiseRecordParser(f *testing.F) {
 	oldCamouflage := camouflage
 	camouflage.NoiseChunkMinBytes = 1024
 	camouflage.NoiseChunkMaxBytes = 4096
-	seed, _, err := sealNoiseRecord(seedCipher, "fuzz-session", dirUp, 1, 0, []byte("hello"))
+	seed, _, err := sealNoiseRecord(seedCipher, "fuzz-session", mboxwire.DirectionUp, 1, 0, []byte("hello"))
 	camouflage = oldCamouflage
 	if err != nil {
 		f.Fatal(err)
@@ -71,6 +71,6 @@ func FuzzNoiseRecordParser(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, _ = openNoiseRecord(c, "fuzz-session", dirUp, record)
+		_, _, _ = mboxwire.OpenNoiseRecord(c, "fuzz-session", mboxwire.DirectionUp, record)
 	})
 }

@@ -19,10 +19,12 @@ def test_verified_status_not_overwritten_by_core_log_reader():
     assert reader.count('verified.getCount() != 0 && process == mbox && desiredRunning') == 2
     health = reader.split('if (CoreDiagnostics.healthVerified(line))', 1)[1].split('if (verified.getCount() != 0 && process == mbox && desiredRunning)', 1)[0]
     assert 'verified.countDown()' in health
-    assert health.count('updatePhase(') == 1
+    assert health.count('markConnected();') == 1
+    connected = service.split('private void markConnected()', 1)[1].split('private void updateState(', 1)[0]
+    assert connected.count('updatePhase(') == 1
     assert health.index('if (!valid || terminalFailure || stopping.get() || switching.get()) continue;') < health.index('if (verified.getCount() == 0)')
-    assert health.index('if (verified.getCount() == 0)') < health.index('updatePhase("Encrypted remote session verified via " + activeTransport);')
-    assert health.index('updatePhase(') < health.index('verified.countDown()')
+    assert health.index('if (verified.getCount() == 0)') < health.index('markConnected();')
+    assert health.index('markConnected();') < health.index('verified.countDown()')
     assert 'updatePhase("Encrypted remote session verified via " + activeTransport);' in service
 
     assert 'if (!valid || terminalFailure || stopping.get() || switching.get()) continue;' in health

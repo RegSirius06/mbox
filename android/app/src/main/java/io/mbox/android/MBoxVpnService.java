@@ -95,7 +95,8 @@ public class MBoxVpnService extends VpnService {
     private static volatile String activeProtocol = "";
     static String getActiveProtocol() { return activeProtocol; }
     private final NotificationCoalescer notifications = new NotificationCoalescer(
-            new android.os.Handler(android.os.Looper.getMainLooper())::postDelayed, this::publishNotification);
+            new android.os.Handler(android.os.Looper.getMainLooper())::postDelayed,
+            this::notificationText, this::publishNotification, this::notificationDisplayed);
     private final Object recoveryGate = new Object();
 
     private volatile boolean desiredRunning;
@@ -308,7 +309,7 @@ public class MBoxVpnService extends VpnService {
             while (desiredRunning) {
                 maybeNotifyLabRecoveryDelayed();
                 if (terminalFailure) {
-                    // Keep the TUN/HEV fail-closed for explicit/legacy locks.
+                    // Keep the TUN/HEV fail-closed for explicit profile-switch locks.
                     // Only a user action can reopen this gate.
                     updateState(State.FAILED, "VPN recovery requires manual retry");
                     updatePhase("Auto recovery stopped; manual retry required");
@@ -337,15 +338,8 @@ public class MBoxVpnService extends VpnService {
                     long connectedAt = SystemClock.elapsedRealtime();
                     clearRecoveryFailuresAfterVerified();
 
-                    labFailureSince = 0;
-                    labWarningSent = false;
-                    ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
-                            .cancel(LAB_RECOVERY_NOTIFICATION_ID);
-                    updateState(State.CONNECTED, "");
+                    markConnected();
                     MBoxEventLog.event(this, "SESSION_VERIFIED_" + activeTransport);
-                    lastSuccessfulConnectionElapsed = SystemClock.elapsedRealtime();
-                    updatePhase("Encrypted remote session verified via " + activeTransport);
-                    updateNotification("Connected via " + activeTransport + ": " + ProfileStore.profileName(this));
                     // Check releases off-thread on first authenticated startup too,
                     // including Always-on restores without a visible Activity.
                     ReleaseUpdates.maybeCheck(this);
@@ -481,7 +475,7 @@ public class MBoxVpnService extends VpnService {
                 String message = fatal.getMessage() == null ? fatal.toString() : fatal.getMessage();
                 Log.e(TAG, "Fail-closed VPN interface failed: " + MBoxLogSanitizer.sanitize(message));
                 updateState(State.FAILED, MBoxLogSanitizer.sanitize(message));
-                updateNotification("VPN failed closed: " + MBoxLogSanitizer.sanitize(CoreDiagnostics.safeMessage(fatal)));
+                updatePhase("VPN failed closed: " + MBoxLogSanitizer.sanitize(CoreDiagnostics.safeMessage(fatal)));
             }
         } finally {
             cleanupCoreTransport();
@@ -648,7 +642,7 @@ public class MBoxVpnService extends VpnService {
     private void requestSwitch(String action, Intent request) {
         if (!desiredRunning || stopping.get() || !switching.compareAndSet(false, true)) return;
         updateState(State.SWITCHING, "");
-        updateNotification("Switching MBox profile…");
+        updatePhase("Switching MBox profile…");
         String id = request == null ? null : request.getStringExtra(EXTRA_PROFILE_ID);
         int index = request == null ? -1 : request.getIntExtra(EXTRA_PROFILE_INDEX, -1);
         new Thread(() -> {
@@ -683,7 +677,7 @@ public class MBoxVpnService extends VpnService {
                 getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
                         .putBoolean(PREF_TERMINAL_FAILURE, true).commit();
                 updateState(State.FAILED, "Не удалось переключить профиль; VPN остаётся защищённым");
-                updateNotification("MBox: profile switch failed; traffic blocked");
+                updatePhase("MBox: profile switch failed; traffic blocked");
                 underlyingChangeGeneration.incrementAndGet();
                 restartCoreForNetworkChange();
             } finally { switching.set(false); }
@@ -721,7 +715,7 @@ public class MBoxVpnService extends VpnService {
         String safe = MBoxLogSanitizer.sanitize(next);
         if (safe.equals(connectionPhase)) return;
         connectionPhase = safe;
-        if (desiredRunning) updateNotification(safe);
+        if (desiredRunning) notifications.submit(state == State.CONNECTED);
         Log.i(TAG, "VPN PHASE " + safe);
     }
 
@@ -740,21 +734,59 @@ public class MBoxVpnService extends VpnService {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    private void updateNotification(String text) { notifications.submit(text); }
+    private String notificationText() {
+        if (!desiredRunning || stopping.get() || instance != this) return null;
+        if (state == State.CONNECTED) return "Connected via " + activeTransport + ": " + ProfileStore.profileName(this);
+        return connectionPhase;
+    }
+
     private void publishNotification(String text) {
-        if (!desiredRunning || stopping.get()) return;
-        if (state == State.CONNECTED) text = "Connected via " + activeTransport + ": " + ProfileStore.profileName(this);
-        Notification notification = buildVpnNotification(text);
+        // Do not publish a queued status that is no longer current.
+        if (!text.equals(notificationText())) return;
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
-                .notify(NOTIFICATION_ID, notification);
+                .notify(NOTIFICATION_ID, buildVpnNotification(text));
+    }
+
+    private boolean notificationDisplayed(String text) {
+        if (!text.equals(notificationText()) || state != State.CONNECTED) return true;
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return true;
+        try {
+            for (android.service.notification.StatusBarNotification entry : manager.getActiveNotifications()) {
+                if (entry.getId() == NOTIFICATION_ID && entry.getTag() == null
+                        && android.text.TextUtils.equals(text, entry.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT))) {
+                    MBoxEventLog.event(this, "VPN_NOTIFICATION_CONNECTED_CONFIRMED");
+                    return true;
+                }
+            }
+            MBoxEventLog.event(this, "VPN_NOTIFICATION_CONNECTED_RETRY");
+            return false;
+        } catch (RuntimeException unavailable) {
+            // OEM notification inspection is diagnostic; never disturb the tunnel.
+            return true;
+        }
+    }
+
+    private void markConnected() {
+        if (state != State.CONNECTED) {
+            lastSuccessfulConnectionElapsed = SystemClock.elapsedRealtime();
+            labFailureSince = 0;
+            labWarningSent = false;
+            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(LAB_RECOVERY_NOTIFICATION_ID);
+        }
+        updateState(State.CONNECTED, "");
+        updatePhase("Encrypted remote session verified via " + activeTransport);
     }
 
     private void updateState(State newState, String error) {
         State previous = state;
-        state = newState;
-        if (previous != newState) MBoxEventLog.event(this, "VPN_STATE_" + newState.name());
         lastError = MBoxLogSanitizer.sanitize(error);
-        MBoxTileService.requestRefresh(this);
+        state = newState;
+        if (previous != newState) {
+            MBoxEventLog.event(this, "VPN_STATE_" + newState.name());
+            if (desiredRunning) notifications.submit(newState == State.CONNECTED);
+            MBoxTileService.requestRefresh(this);
+        }
     }
 
     private synchronized Process startCoreTransport() throws Exception {
@@ -923,15 +955,7 @@ public class MBoxVpnService extends VpnService {
                         activeTransport = verifiedMbd3Path;
                         verifiedMbd3Path = null;
                         if (verified.getCount() == 0) {
-                            if (state != State.CONNECTED) {
-                                lastSuccessfulConnectionElapsed = SystemClock.elapsedRealtime();
-                                labFailureSince = 0;
-                                labWarningSent = false;
-                                ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(LAB_RECOVERY_NOTIFICATION_ID);
-                            }
-                            updateState(State.CONNECTED, "");
-                            updatePhase("Encrypted remote session verified via " + activeTransport);
-                            updateNotification("Connected via " + activeTransport + ": " + ProfileStore.profileName(this));
+                            markConnected();
                         }
                     }
                     // The supervisor owns the final verified/connected phase. Later

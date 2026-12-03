@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/RegSirius06/mbox/common/mbd3"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"net"
 	"os"
 	"path/filepath"
@@ -223,7 +224,7 @@ func loadRuntimeConfig(path string) error {
 	if cfg.Transport.OriginHMACSecretFile == "" {
 		return fmt.Errorf("transport.origin_hmac_secret_file is required")
 	}
-	originSecret, err := readHex32(cfg.Transport.OriginHMACSecretFile)
+	originSecret, err := mboxwire.ReadHex32(cfg.Transport.OriginHMACSecretFile)
 	if err != nil {
 		return fmt.Errorf("transport.origin_hmac_secret_file: %w", err)
 	}
@@ -233,7 +234,7 @@ func loadRuntimeConfig(path string) error {
 	if cfg.Crypto.ServerPrivateKeyFile == "" {
 		return fmt.Errorf("crypto.server_private_key_file is required")
 	}
-	serverKey, err := readHex32(cfg.Crypto.ServerPrivateKeyFile)
+	serverKey, err := mboxwire.ReadHex32(cfg.Crypto.ServerPrivateKeyFile)
 	if err != nil {
 		return fmt.Errorf("crypto.server_private_key_file: %w", err)
 	}
@@ -303,7 +304,7 @@ func loadRuntimeConfig(path string) error {
 func decodeClientAuth(in map[string]runtimeClientConfig) (map[string]clientPolicy, error) {
 	out := make(map[string]clientPolicy, len(in))
 	for id, c := range in {
-		if !validClientID(id) {
+		if !mboxwire.ValidClientID(id) {
 			return nil, fmt.Errorf("invalid crypto.clients entry %q", id)
 		}
 		if (c.PSKFile == "") == (c.PSK == "") {
@@ -317,7 +318,7 @@ func decodeClientAuth(in map[string]runtimeClientConfig) (map[string]clientPolic
 				return nil, fmt.Errorf("crypto.clients[%q].psk must be 32-byte hex", id)
 			}
 		} else {
-			raw, err = readHex32(c.PSKFile)
+			raw, err = mboxwire.ReadHex32(c.PSKFile)
 			if err != nil {
 				return nil, fmt.Errorf("crypto.clients[%q]: %w", id, err)
 			}
@@ -326,7 +327,7 @@ func decodeClientAuth(in map[string]runtimeClientConfig) (map[string]clientPolic
 		if accountID == "" {
 			accountID = id
 		}
-		if !validClientID(accountID) {
+		if !mboxwire.ValidClientID(accountID) {
 			return nil, fmt.Errorf("crypto.clients[%q].internal_id invalid", id)
 		}
 		p := clientPolicy{PSK: append([]byte(nil), raw...), MaxSessions: c.MaxSessions, AccountID: accountID}

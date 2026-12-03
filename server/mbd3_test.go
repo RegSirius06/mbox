@@ -22,7 +22,7 @@ import (
 	aptcp "github.com/Doctorgth/ptcp_go"
 	"github.com/RegSirius06/mbox/common/mbd3"
 	"github.com/RegSirius06/mbox/common/noise"
-	"github.com/RegSirius06/mbox/common/wire"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 )
 
 func TestMBD3AuthenticatedVersion(t *testing.T) {
@@ -45,7 +45,7 @@ func TestMBD3AuthenticatedVersion(t *testing.T) {
 	}{
 		{"MBD2", false}, {"MBD3", true}, {"MBD1", false},
 	} {
-		hs, err := noise.NewInitiator(psk, keys.Public, noisePrologue("test-phone"), rand.Reader)
+		hs, err := noise.NewInitiator(psk, keys.Public, mboxwire.NoisePrologue("test-phone"), rand.Reader)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -309,7 +309,7 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 	beforeOrigins := len(mbd3Origins)
 	sessionsMu.Unlock()
 	for i := 0; i < 2; i++ {
-		initiator, e := noise.NewInitiator(psk, keys.Public, noisePrologue("test-phone"), rand.Reader)
+		initiator, e := noise.NewInitiator(psk, keys.Public, mboxwire.NoisePrologue("test-phone"), rand.Reader)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -325,7 +325,7 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 		}
 		body := append([]byte{byte(len("test-phone"))}, []byte("test-phone")...)
 		body = append(body, msg...)
-		envelope, e := wire.EncodeHTTPEnvelope(body)
+		envelope, e := mboxwire.EncodeHTTPEnvelope(body)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -338,7 +338,7 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 		if e != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("probe HTTP %d: %v", resp.StatusCode, e)
 		}
-		reply, e := wire.DecodeHTTPEnvelope(raw)
+		reply, e := mboxwire.DecodeHTTPEnvelope(raw)
 		if e != nil {
 			t.Fatal(e)
 		}

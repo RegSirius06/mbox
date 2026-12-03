@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/hex"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"os"
 	"path/filepath"
 	"testing"
@@ -30,7 +31,7 @@ func TestServerNoiseOnlyHandshakeInteroperatesMBD3(t *testing.T) {
 	serverStaticPrivate = append([]byte(nil), staticPriv...)
 	clientPolicies = map[string]clientPolicy{"phone": {PSK: psk}}
 
-	init, err := noise.NewInitiator(psk, kp.Public, noisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x44}, 32)))
+	init, err := noise.NewInitiator(psk, kp.Public, mboxwire.NoisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x44}, 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +104,7 @@ func TestServerNoiseHandshakeRejectsExpiredPolicy(t *testing.T) {
 	clientPolicies = map[string]clientPolicy{
 		"expired": {PSK: psk, ExpiresAt: time.Now().Add(-time.Minute)},
 	}
-	init, err := noise.NewInitiator(psk, kp.Public, noisePrologue("expired"), bytes.NewReader(bytes.Repeat([]byte{0x42}, 32)))
+	init, err := noise.NewInitiator(psk, kp.Public, mboxwire.NoisePrologue("expired"), bytes.NewReader(bytes.Repeat([]byte{0x42}, 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestServerNoiseHandshakeAcceptsAuthenticatedDeviceID(t *testing.T) {
 	serverStaticPrivate = append([]byte(nil), staticPriv...)
 	clientPolicies = map[string]clientPolicy{"phone": {PSK: psk}}
 
-	init, err := noise.NewInitiator(psk, kp.Public, noisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x22}, 32)))
+	init, err := noise.NewInitiator(psk, kp.Public, mboxwire.NoisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x22}, 32)))
 	if err != nil {
 		t.Fatal(err)
 	}

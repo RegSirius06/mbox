@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"net/http"
 	"sort"
 	"sync"
@@ -38,7 +39,7 @@ func frameForTest(id uint32, typ byte, p []byte) []byte {
 }
 func decryptTestDown(t *testing.T, recv *noise.CipherState, sid string, record []byte) (uint64, []byte) {
 	t.Helper()
-	counter, p, err := openNoiseRecord(recv, sid, dirDown, record)
+	counter, p, err := mboxwire.OpenNoiseRecord(recv, sid, mboxwire.DirectionDown, record)
 	if err != nil {
 		t.Fatal(err)
 	}

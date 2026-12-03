@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
-	wire "github.com/RegSirius06/mbox/common/wire"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"net/http"
 	"strconv"
 	"time"
@@ -18,7 +18,7 @@ func writeCachedResponse(w http.ResponseWriter, status int, body []byte) {
 
 	if len(body) > 0 {
 		var err error
-		wireBody, err = wire.EncodeHTTPEnvelope(body)
+		wireBody, err = mboxwire.EncodeHTTPEnvelope(body)
 		if err != nil {
 			camouflageNotFound(w)
 			return
@@ -222,7 +222,7 @@ func prepareDownResponse(s *session, sid string, seq, ack uint64, limit int) (ca
 		}
 		reserved = actual
 	}
-	counter, err := cryptoRecordCounter(record, dirDown)
+	counter, err := mboxwire.NoiseRecordCounter(record, mboxwire.DirectionDown)
 	if err != nil {
 		releaseGlobalQueued(reserved)
 		return cachedDownResponse{}, err

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/RegSirius06/mbox/common/mbd3"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"net"
 	"net/url"
 	"os"
@@ -138,7 +139,7 @@ func loadRuntimeConfig(path string) error {
 	if cfg.Crypto.ServerPublicKeyFile == "" {
 		return fmt.Errorf("crypto.server_public_key_file is required")
 	}
-	if !validClientID(cfg.Crypto.ClientID) {
+	if !mboxwire.ValidClientID(cfg.Crypto.ClientID) {
 		return fmt.Errorf("Noise-only MBox requires valid crypto.client_id, got %q", cfg.Crypto.ClientID)
 	}
 	if (cfg.Diagnostics.NetworkDebug || cfg.Diagnostics.DeterministicTransport) && !developerModeEnabled() {
@@ -152,7 +153,7 @@ func loadRuntimeConfig(path string) error {
 	}
 	// Unlike diagnostic network logging, authenticated MBox UDP forwarding is
 	// supported in release builds. The old lab switch retains its developer gate.
-	if cfg.Transport.EgressID != "" && !validEgressID(cfg.Transport.EgressID) {
+	if cfg.Transport.EgressID != "" && !mboxwire.ValidEgressID(cfg.Transport.EgressID) {
 		return fmt.Errorf("invalid transport.egress_id")
 	}
 	buffer, err := mbd3.BufferLimit(cfg.Transport.APTCPBufferBytes)

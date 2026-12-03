@@ -31,9 +31,11 @@ def test_final_notification_and_selected_marker_wiring():
     service = (JAVA/'MBoxVpnService.java').read_text()
     picker = (JAVA/'ProfilePickerLabels.java').read_text()
     ui = (JAVA/'MainActivity.java').read_text()
-    assert 'notifications.submit(text)' in service
-    assert 'if (!desiredRunning || stopping.get()) return;' in service.split('private void publishNotification', 1)[1]
-    assert 'if (state == State.CONNECTED) text = "Connected via " + activeTransport' in service
+    assert 'notifications.submit(newState == State.CONNECTED)' in service
+    assert service.count('markConnected();') == 2
+    assert 'manager.getActiveNotifications()' in service
+    assert 'if (!desiredRunning || stopping.get() || instance != this) return null;' in service
+    assert 'if (state == State.CONNECTED) return "Connected via " + activeTransport' in service
     assert 'ForegroundColorSpan(context.getColor(R.color.mbox_accent))' in picker
     assert '0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE' in picker
     assert ui.count('ProfilePickerLabels.color(this,') == 2

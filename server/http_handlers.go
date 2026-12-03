@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
-	wire "github.com/RegSirius06/mbox/common/wire"
+	mboxwire "github.com/RegSirius06/mbox/common/wire"
 	"io"
 	"log"
 	"net/http"
@@ -72,7 +72,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		camouflageNotFound(w)
 		return
 	}
-	body, err = wire.DecodeHTTPEnvelope(body)
+	body, err = mboxwire.DecodeHTTPEnvelope(body)
 	if err != nil {
 		camouflageNotFound(w)
 		return
@@ -104,7 +104,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := &session{upstreamAddr: upstream, clientID: cryptoState.clientID, accountID: cryptoState.accountID, deviceID: cryptoState.deviceID, streams: make(map[uint32]*stream), crypto: cryptoState, upCache: make(map[uint64]cachedUpResponse), downReady: make(chan struct{}, 1), downReplay: make(map[uint64]cachedDownResponse), downReqSeen: make(map[uint64]struct{}), done: make(chan struct{}), lastSeen: time.Now()}
-	openReply, err := wire.EncodeHTTPEnvelope(noiseReply)
+	openReply, err := mboxwire.EncodeHTTPEnvelope(noiseReply)
 	if err != nil {
 		camouflageNotFound(w)
 		return
@@ -149,7 +149,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.Itoa(len(openReply)))
 	_, _ = w.Write(openReply)
 
-	log.Printf("SESSION OPEN %s handshake=Noise_NKpsk0_25519_AESGCM_SHA256 record=v%d", redactedSessionID(id), cryptoRecordVersion)
+	log.Printf("SESSION OPEN %s handshake=Noise_NKpsk0_25519_AESGCM_SHA256 record=v%d", redactedSessionID(id), mboxwire.NoiseRecordVersion)
 }
 
 func handleUp(w http.ResponseWriter, r *http.Request) {
@@ -181,12 +181,12 @@ func handleUp(w http.ResponseWriter, r *http.Request) {
 		camouflageNotFound(w)
 		return
 	}
-	body, err = wire.DecodeHTTPEnvelope(body)
+	body, err = mboxwire.DecodeHTTPEnvelope(body)
 	if err != nil {
 		camouflageNotFound(w)
 		return
 	}
-	counter, err := cryptoRecordCounter(body, dirUp)
+	counter, err := mboxwire.NoiseRecordCounter(body, mboxwire.DirectionUp)
 	if err != nil {
 		camouflageNotFound(w)
 		return

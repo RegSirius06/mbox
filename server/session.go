@@ -67,7 +67,7 @@ func lookupSession(id string, refresh bool) (*session, bool) {
 }
 
 // Refresh only if it is still the same registered, live session. The caller
-// must have verified the control MAC (or explicitly allowed legacy mode).
+// must have verified the control MAC.
 func refreshAuthenticatedSession(id string, expected *session) bool {
 	sessionsMu.Lock()
 	current, ok := sessions[id]
