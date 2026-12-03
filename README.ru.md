@@ -1,5 +1,7 @@
 # MBox — собственный VPN для Android через QUIC и HTTPS
 
+> Ветка разработки: [миграция и приёмка RC.1 MBD3-only](docs/ru/RC1_MBD3_ONLY.md). Описание beta.5.2 ниже относится к опубликованной бете.
+
 <!-- MBOX-BETA52-DOCS -->
 > **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](docs/ru/BETA52_STATUS.md).
 

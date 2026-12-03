@@ -7,6 +7,7 @@ import (
 	"github.com/RegSirius06/mbox/common/noise"
 	"log"
 	"os"
+	"runtime"
 	"time"
 
 	aptcp "github.com/Doctorgth/ptcp_go"
@@ -14,16 +15,12 @@ import (
 	"github.com/RegSirius06/mbox/common/mbd3"
 )
 
-var clientProtocol = "MBD2"
 var clientAPTCPBuffer = mbd3.DefaultBuffer
 
 // Cache only the credentials required for future Noise OPENs in this process.
 // Android deletes its runtime plaintext files after startup; reconnect must
 // not read those files or persist keys elsewhere.
 func newConfiguredTunnel() (*tunnel, error) {
-	if clientProtocol != "MBD3" {
-		return newTunnel()
-	}
 	log.SetOutput(mbd3.SafeLogWriter(log.Writer()))
 	psk, err := readHex32(pskFile)
 	if err != nil {
@@ -36,6 +33,9 @@ func newConfiguredTunnel() (*tunnel, error) {
 	var paths *mbd3PathManager
 	if file := os.Getenv("MBOX_MBD3_CARRIERS"); file != "" {
 		paths = &mbd3PathManager{file: file, psk: psk, pub: pub}
+	}
+	if runtime.GOOS == "android" && paths == nil {
+		return nil, errors.New("Android MBD3 requires protected carrier descriptor")
 	}
 	factory := func(ctx context.Context, root string, key [32]byte) (*tunnel, error) {
 		var resume []byte

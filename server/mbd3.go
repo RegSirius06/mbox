@@ -11,8 +11,6 @@ import (
 	"github.com/RegSirius06/mbox/common/mbd3"
 )
 
-var legacyMBD2Enabled = true
-var experimentalMBD3Enabled bool
 var serverAPTCPBuffer = mbd3.DefaultBuffer
 
 // One local APTCP endpoint and one logical mux, bound to the authenticated
@@ -91,7 +89,7 @@ func (m *mbd3Origin) stop(id string) {
 }
 func (m *mbd3Origin) run(id string, outer *session) {
 	// Registration precedes this worker; every failure closes only this carrier
-	// and its own logical mux, never an MBD2 session.
+	// and its own logical mux, never another logical session.
 	defer m.stop(id)
 	ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
 	defer cancel()

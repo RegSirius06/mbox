@@ -114,17 +114,6 @@ final class CronetBridge implements Closeable {
         return new CronetBridge(context, baseUrl, network, debug);
     }
 
-    // HEAD is intentionally outside MBox session routes: TLS/HTTP reachability,
-    // not proof of Origin authentication. No redirects, no payload or credentials.
-    static boolean probe(Context context, Network network) throws Exception {
-        if (!"cronet".equals(ProfileStore.androidHttpStack(context))) return false;
-        try (CronetBridge bridge = start(context, ProfileStore.transportUrl(context), network, false)) {
-            BridgeResult response = bridge.execute(new BridgeRequest("HEAD", "/", new ArrayList<>(), new byte[0]));
-            return response.errorCode.isEmpty() && ((response.status >= 200 && response.status < 300)
-                    || response.status == 404 || response.status == 405);
-        }
-    }
-
     String address() {
         return "127.0.0.1:" + server.getLocalPort();
     }

@@ -28,19 +28,19 @@ def test_https_idle_is_event_driven_not_polled():
     assert 'httpsPassive := os.Getenv("MBOX_PASSIVE_HTTPS") == "1"' in down
     assert 'if httpsPassive {' in down
     assert 'camouflage.Timing.IdleMinMS' in down  # QUIC push still polled
-    assert 'if !waitForPassiveIdle(t.done, t.healthWake)' in health
+    assert 'func (t *tunnel) healthLoop' not in health
     assert 'healthIdleInterval' in health  # QUIC health preserved
-    assert 'case <-t.healthWake:' in health
+    assert 'healthWake' in (ROOT / 'client/mbd3_recovery.go').read_text()
 
 
 def test_terminal_is_persisted_and_user_restart_clears_it():
     service = (SRC / 'MBoxVpnService.java').read_text()
-    assert 'MBOX_PASSIVE_HTTPS' in service
+    assert 'MBOX_MBD3_CARRIERS' in service
     assert 'PREF_TERMINAL_FAILURE' in service
     assert 'recoveryBudget.recordFailedCycle()' in service
     assert 'while (terminalFailure && desiredRunning)' in service
     assert 'recoveryBudget.manualRetry()' in service
-    verified = service.split('Process process = startCoreTransport(path, mbd3Mode);', 1)[1].split('updateState(State.CONNECTED', 1)[0]
+    verified = service.split('Process process = startCoreTransport();', 1)[1].split('updateState(State.CONNECTED', 1)[0]
     assert 'clearRecoveryFailuresAfterVerified();' in verified
     reset = service.split('private void clearRecoveryFailuresAfterVerified()', 1)[1].split('private boolean awaitUnderlyingNetworkIfNeeded()', 1)[0]
     assert 'recoveryBudget.verified();' in reset

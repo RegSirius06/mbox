@@ -125,16 +125,28 @@ func TestUpReplayCacheDoesNotDuplicateCiphertext(t *testing.T) {
 		t.Fatal("hash mismatch")
 	}
 }
+
+// Registry-only fixture: no APTCP worker or network allocation. Tests restore maps.
+func registryTestCarrier(id, client, account string) *session {
+	cs := &cryptoState{clientID: client, accountID: account, deviceID: id, egressID: "dk"}
+	logical := &session{crypto: cs, clientID: client, accountID: account, deviceID: id}
+	return &session{crypto: cs, clientID: client, accountID: account, deviceID: id,
+		mbd3: &mbd3Origin{rootID: id, logical: logical, bound: true}}
+}
+
 func TestPerClientSessionLimitAndUnlimited(t *testing.T) {
 	oldSessions := sessions
+	oldOrigins := mbd3Origins
+	mbd3Origins = map[string]*mbd3Origin{}
+	defer func() { mbd3Origins = oldOrigins }()
 	oldPolicies := clientPolicies
 	oldRates := sessionOpenRates
 	sessions = map[string]*session{}
 	sessionOpenRates = map[string]rateWindow{}
 	clientPolicies = map[string]clientPolicy{"x": {PSK: bytes.Repeat([]byte{1}, 32), MaxSessions: 1}}
 	defer func() { sessions = oldSessions; clientPolicies = oldPolicies; sessionOpenRates = oldRates }()
-	s1 := &session{clientID: "x"}
-	s2 := &session{clientID: "x"}
+	s1 := registryTestCarrier("1", "x", "x")
+	s2 := registryTestCarrier("2", "x", "x")
 	if !registerSession("1", s1) {
 		t.Fatal("first rejected")
 	}
@@ -195,6 +207,9 @@ func TestExpiredActiveSessionClosesOnNextRequest(t *testing.T) {
 
 func TestUnlimitedProfileAllowsHundredConcurrentSessionsWithinGlobalCap(t *testing.T) {
 	oldSessions := sessions
+	oldOrigins := mbd3Origins
+	mbd3Origins = map[string]*mbd3Origin{}
+	defer func() { mbd3Origins = oldOrigins }()
 	oldPolicies := clientPolicies
 	oldRates := sessionOpenRates
 	oldLimits := runtimeLimits
@@ -214,7 +229,7 @@ func TestUnlimitedProfileAllowsHundredConcurrentSessionsWithinGlobalCap(t *testi
 
 	for i := 0; i < 100; i++ {
 		id := fmt.Sprintf("sid-%03d", i)
-		if !registerSession(id, &session{clientID: "family"}) {
+		if !registerSession(id, registryTestCarrier(id, "family", "family")) {
 			t.Fatalf("unlimited profile rejected session %d", i+1)
 		}
 	}
@@ -326,6 +341,9 @@ func applyDownAckForTest(s *session, ack uint64) error {
 func TestSessionOpenRateStateCapacityIsBounded(t *testing.T) {
 	oldRates := sessionOpenRates
 	oldSessions := sessions
+	oldOrigins := mbd3Origins
+	mbd3Origins = map[string]*mbd3Origin{}
+	defer func() { mbd3Origins = oldOrigins }()
 	oldPolicies := clientPolicies
 	sessionOpenRates = make(map[string]rateWindow, maxSessionOpenRateEntries)
 	sessions = map[string]*session{}
@@ -336,7 +354,7 @@ func TestSessionOpenRateStateCapacityIsBounded(t *testing.T) {
 	for i := 0; i < maxSessionOpenRateEntries; i++ {
 		sessionOpenRates[fmt.Sprintf("live-%05d", i)] = rateWindow{start: now, count: 1}
 	}
-	if registerSession("new-session", &session{clientID: "new"}) {
+	if registerSession("new-session", registryTestCarrier("new-session", "new", "new")) {
 		t.Fatal("new rate identity admitted after bounded map reached capacity")
 	}
 	if got := len(sessionOpenRates); got != maxSessionOpenRateEntries {

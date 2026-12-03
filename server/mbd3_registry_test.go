@@ -7,7 +7,7 @@ import (
 
 func TestMBD3ResumeAuthorizationAndGeneration(t *testing.T) {
 	rootID := "0123456789abcdef0123456789abcdef"
-	cs := &cryptoState{protocol: "MBD3", clientID: "auth", accountID: "account", deviceID: "device", egressID: "dk"}
+	cs := &cryptoState{clientID: "auth", accountID: "account", deviceID: "device", egressID: "dk"}
 	cs.controlKey[0] = 1
 	cs.authPSKHash[0] = 2
 	logical := &session{crypto: cs, upstreamAddr: "127.0.0.1:2080"}
@@ -18,13 +18,13 @@ func TestMBD3ResumeAuthorizationAndGeneration(t *testing.T) {
 	sessions = map[string]*session{}
 	sessionsMu.Unlock()
 	defer func() { sessionsMu.Lock(); mbd3Origins, sessions = oldOrigins, oldSessions; sessionsMu.Unlock() }()
-	good := &cryptoState{protocol: "MBD3", clientID: cs.clientID, accountID: cs.accountID, deviceID: cs.deviceID, egressID: cs.egressID, authPSKHash: cs.authPSKHash, resumeRoot: rootID}
+	good := &cryptoState{clientID: cs.clientID, accountID: cs.accountID, deviceID: cs.deviceID, egressID: cs.egressID, authPSKHash: cs.authPSKHash, resumeRoot: rootID}
 	copy(good.resumeProof[:], mbd3.Proof(cs.controlKey, []byte(rootID), "carrier-resume"))
 	if findMBD3Resume(&session{crypto: good, upstreamAddr: logical.upstreamAddr}) != m {
 		t.Fatal("valid resume refused")
 	}
 	for _, field := range []string{"client", "account", "device", "egress", "psk", "proof", "root", "upstream"} {
-		bad := &cryptoState{protocol: good.protocol, clientID: good.clientID, accountID: good.accountID, deviceID: good.deviceID, egressID: good.egressID, authPSKHash: good.authPSKHash, resumeRoot: good.resumeRoot, resumeProof: good.resumeProof}
+		bad := &cryptoState{clientID: good.clientID, accountID: good.accountID, deviceID: good.deviceID, egressID: good.egressID, authPSKHash: good.authPSKHash, resumeRoot: good.resumeRoot, resumeProof: good.resumeProof}
 		s := &session{crypto: bad, upstreamAddr: logical.upstreamAddr}
 		switch field {
 		case "client":

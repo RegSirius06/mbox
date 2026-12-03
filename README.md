@@ -1,5 +1,7 @@
 # MBox — self-hosted Android VPN over QUIC and HTTPS
 
+> Development branch: [RC.1 MBD3-only migration and acceptance](docs/RC1_MBD3_ONLY.md). The beta.5.2 release notes below describe the published beta.
+
 <!-- MBOX-BETA52-DOCS -->
 > **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](docs/BETA52_STATUS.md).
 

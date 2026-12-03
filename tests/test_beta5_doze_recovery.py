@@ -11,7 +11,7 @@ def test_wake_resumes_recovery_not_only_connected_probes():
 
 
 def test_screen_off_failed_attempts_are_deferred_before_budget():
-    part = SERVICE.split('if (immediateHttpsFallback) {', 1)[1].split('int failedCycles = recoveryBudget.recordFailedCycle()', 1)[0]
+    part = SERVICE.split('// Screen-off network restrictions', 1)[1].split('int failedCycles = recoveryBudget.recordFailedCycle()', 1)[0]
     assert 'if (isScreenAsleep())' in part
     assert 'deferLabRetryDuringSleep(attemptNetworkGeneration, attemptSleepSignal)' in part
     defer = SERVICE.split('private void deferLabRetryDuringSleep(', 1)[1].split('private void maybeNotifyLabRecoveryDelayed()', 1)[0]

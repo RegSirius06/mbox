@@ -9,9 +9,8 @@ SERVICE = (ROOT / "android/app/src/main/java/io/mbox/android/MBoxVpnService.java
 POLICY = (ROOT / "android/app/src/main/java/io/mbox/android/TransportPolicy.java").read_text()
 
 
-def test_service_calls_existing_policy_constructor():
-    assert "final class TransportPolicy {" in POLICY
-    assert "TransportPolicy(" not in POLICY  # Java supplies a no-arg constructor.
-    assert SERVICE.count("new TransportPolicy()") == 1
-    assert "new TransportPolicy(MBoxVpnService::jitteredReconnectDelay)" not in SERVICE
+def test_service_uses_only_mbd3_carriers():
+    assert "enum Mode { AUTO, HTTPS, QUIC }" in POLICY
+    assert "new TransportPolicy(" not in SERVICE
+    assert SERVICE.count("Process process = startCoreTransport();") == 1
     assert "private static long jitteredReconnectDelay(long base)" in SERVICE

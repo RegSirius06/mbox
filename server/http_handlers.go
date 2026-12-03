@@ -113,8 +113,8 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		writeNoiseProbe(w, openReply)
 		return
 	}
-	freshMBD3 := cryptoState.protocol == "MBD3" && cryptoState.resumeRoot == ""
-	if cryptoState.protocol == "MBD3" && !freshMBD3 {
+	freshMBD3 := cryptoState.resumeRoot == ""
+	if !freshMBD3 {
 		s.mbd3 = findMBD3Resume(s)
 		if s.mbd3 == nil {
 			camouflageNotFound(w)

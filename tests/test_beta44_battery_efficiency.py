@@ -15,14 +15,12 @@ def test_datagram_starts_after_first_real_udp_packet():
     assert "KeepAlivePeriod" not in (ROOT / "native-quic/datagram_lane.go").read_text()
 
 
-def test_failback_only_queries_network_for_due_probe():
+def test_failback_only_runs_when_awake_and_due():
     supervisor = (ANDROID / "MBoxVpnService.java").read_text()
-    failback = (ANDROID / "QuicFailback.java").read_text()
-    assert "failback.tick(networkMonitor, connectedAt)" in supervisor
+    paths = (ROOT / "client/mbd3_paths.go").read_text()
+    assert "carriers.refresh(network, !isScreenAsleep())" in supervisor
     assert "process.waitFor(3, TimeUnit.SECONDS)" in supervisor
-    assert "if (probe == null && !policy.probeDue(" in failback
-    assert failback.index("!policy.probeDue(") < failback.index("power.isDeviceIdleMode()")
-    assert "monitor.currentNetwork()" in failback
+    assert "m.confirmations < 2" in paths
 
 
 def test_wake_probe_dedup_and_foreground_ui_refresh():

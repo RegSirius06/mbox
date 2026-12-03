@@ -46,7 +46,7 @@ func TestNoiseOpenRequiresExplicitAuthenticatedRoute(t *testing.T) {
 			t.Fatalf("accepted legacy or invalid OPEN %q", payload)
 		}
 	}
-	routed := append(append([]byte("MBD2"), make([]byte, 16)...), 2, 'k', 'z')
+	routed := append(append([]byte("MBD3"), make([]byte, 16)...), 2, 'k', 'z')
 	id, route, err := parseNoiseRoutePayload(routed)
 	if err != nil || len(id) != 32 || route != "kz" {
 		t.Fatalf("routed OPEN: %q %q %v", id, route, err)
@@ -72,7 +72,7 @@ func TestRoutedNoiseHandshakeCarriesAuthenticatedExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	routePayload := append([]byte("MBD2"), bytes.Repeat([]byte{0xaa}, 16)...)
+	routePayload := append([]byte("MBD3"), bytes.Repeat([]byte{0xaa}, 16)...)
 	routePayload = append(routePayload, 2, 'k', 'z')
 	msg, _, _, err := init.WriteMessage(routePayload)
 	if err != nil {
@@ -110,7 +110,8 @@ func TestServerRejectsLegacyNoisePayloads(t *testing.T) {
 	}{
 		{nil, false},
 		{append([]byte("MBD1"), make([]byte, 16)...), false},
-		{append(append([]byte("MBD2"), make([]byte, 16)...), 2, 'k', 'z'), true},
+		{append(append([]byte("MBD2"), make([]byte, 16)...), 2, 'k', 'z'), false},
+		{append(append([]byte("MBD3"), make([]byte, 16)...), 2, 'k', 'z'), true},
 	} {
 		hs, err := noise.NewInitiator(psk, keys.Public, noisePrologue("phone"), bytes.NewReader(bytes.Repeat([]byte{0x41}, 32)))
 		if err != nil {

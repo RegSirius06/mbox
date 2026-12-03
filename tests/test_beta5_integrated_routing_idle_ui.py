@@ -32,12 +32,13 @@ def test_legacy_open_is_rejected_and_unrouted_tcp_udp_never_dial_default():
     assert 'upstream = socksAddr' not in udp
     assert 'egress not configured' in tcp and 'egress not configured' in udp
 
-def test_full_https_idle_has_no_keepalive_timer():
-    helper=(ROOT/'client/passive_idle.go').read_text()
+def test_mbd3_logical_health_is_single_and_event_woken():
+    recovery=(ROOT/'client/mbd3_recovery.go').read_text()
     health=(ROOT/'client/health.go').read_text()
-    assert 'time.NewTimer' not in helper
+    assert 'func (t *tunnel) healthLoop' not in health
     assert '3*time.Minute' not in health
-    assert 'waitForPassiveIdle(t.done, t.healthWake)' in health
+    assert 'case <-inner.healthWake:' in recovery
+    assert 'case <-current.done:' in recovery
 
 
 def test_connect_button_reacts_immediately_and_throttles_duplicate_starts():

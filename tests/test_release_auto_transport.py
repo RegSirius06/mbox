@@ -43,6 +43,6 @@ def test_production_settings_are_hidden_and_do_not_enable_lab():
 
 def test_vpn_service_observes_effective_mode():
     service = (ANDROID / "MBoxVpnService.java").read_text()
-    assert 'TransportPolicy.Mode requestedMode = QuicLabTransport.mode(this);' in service
+    assert 'QuicLabTransport.mode(this)' in service
     runtime = (ANDROID / "AppRuntime.java").read_text()
     assert 'ApplicationInfo.FLAG_DEBUGGABLE' in runtime

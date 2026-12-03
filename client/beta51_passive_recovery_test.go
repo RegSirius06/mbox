@@ -135,22 +135,21 @@ func TestBeta51DownRetries408And429WithSameSignedRequest(t *testing.T) {
 	}
 }
 
-func TestBeta51TrafficWakesOnlyPassiveHTTPSHealth(t *testing.T) {
+func TestMBD3TrafficWakesOnlyLogicalHealth(t *testing.T) {
 	tun := newQueueTestTunnel()
 	tun.healthWake = make(chan struct{}, 1)
-	t.Setenv("MBOX_PASSIVE_HTTPS", "1")
-	t.Setenv("MBOX_QUIC_UNIX", "")
+	tun.mbd3Logical = true
 	tun.wakeHealthForTraffic()
 	select {
 	case <-tun.healthWake:
 	default:
 		t.Fatal("traffic failed to wake health")
 	}
-	t.Setenv("MBOX_QUIC_UNIX", "test.sock")
+	tun.mbd3Logical = false
 	tun.wakeHealthForTraffic()
 	select {
 	case <-tun.healthWake:
-		t.Fatal("changed QUIC health policy")
+		t.Fatal("carrier must not own a health worker")
 	default:
 	}
 }

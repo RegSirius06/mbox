@@ -18,7 +18,7 @@ def test_default_15_min_and_bounded_lab_selector():
 
 def test_warning_grace_does_not_stop_recovery_after_fifteen_cycles():
     assert 'int failedCycles = recoveryBudget.recordFailedCycle();' in S
-    retry = S.split('if (immediateHttpsFallback) {', 1)[1].split('long actualDelay', 1)[0]
+    retry = S.split('// Screen-off network restrictions', 1)[1].split('long actualDelay', 1)[0]
     assert retry.index('if (isScreenAsleep())') < retry.index('int failedCycles = recoveryBudget.recordFailedCycle();')
     assert 'if (labDeadlineExceeded()) {' not in retry
     assert 'if (recoveryBudget.exhausted()) {' in retry

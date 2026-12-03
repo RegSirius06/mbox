@@ -80,32 +80,10 @@ final class QuicLabTransport implements Closeable {
         return next;
     }
 
-    static void rewriteRuntimeConfig(File configFile) throws Exception {
-        // Only a temporary decrypted runtime copy is changed, never the profile.
-        JSONObject temporary = new JSONObject(new String(
-                Files.readAllBytes(configFile.toPath()), StandardCharsets.UTF_8));
-        URI original = new URI(temporary.getJSONObject("transport").getString("url"));
-        temporary.getJSONObject("transport").put("url", "http://127.0.0.1:18451" + original.getRawPath());
-        Files.write(configFile.toPath(), temporary.toString().getBytes(StandardCharsets.UTF_8));
-    }
-
     String unixPath() { return socketFile.getAbsolutePath(); }
     boolean isAlive() { return process.isAlive(); }
 
     QuicLabTransport(Context context, Network network, long deadline) throws Exception {
-        this(context, network, false, deadline);
-    }
-
-    static QuicLabTransport startProbe(Context context, Network network) throws Exception {
-        return new QuicLabTransport(context, network, true, Long.MAX_VALUE);
-    }
-
-    boolean probeSucceeded() { return !process.isAlive() && process.exitValue() == 0; }
-    boolean awaitProbe(long timeoutMs) throws InterruptedException {
-        return process.waitFor(timeoutMs, TimeUnit.MILLISECONDS) && probeSucceeded();
-    }
-
-    private QuicLabTransport(Context context, Network network, boolean probeOnly, long deadline) throws Exception {
         if (!configured(context)) throw new IllegalStateException("QUIC not configured in profile");
         workDir = Files.createTempDirectory(context.getCacheDir().toPath(), "mbox-quic-").toFile();
         socketFile = new File(workDir, "http.sock");
@@ -163,41 +141,33 @@ final class QuicLabTransport implements Closeable {
                     "--server-config", routesFile.getAbsolutePath(),
                     "--protect-socket", broker.socketAddress(),
                     "--protect-token", broker.token());
-            if (probeOnly) {
-                builder.command().add("--probe");
-                builder.redirectOutput(new File("/dev/null"));
-            }
-            if (!probeOnly && TransportSettings.datagrams(context)) {
+            if (TransportSettings.datagrams(context)) {
                 if (TransportSettings.udpMode(context) != TransportSettings.UdpMode.STREAMS) {
                     builder.command().add("--datagrams");
                 }
             }
             child = builder.redirectErrorStream(true).start();
-            if (!probeOnly) {
-                final Process loggedProcess = child;
-                new Thread(() -> {
-                    try (java.io.BufferedReader lines = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(loggedProcess.getInputStream()))) {
-                        String line;
-                        while ((line = lines.readLine()) != null) {
-                            Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
-                        }
-                    } catch (Exception ignored) { }
-                    finally { MBoxEventLog.event(context, "QUIC_GATEWAY_LOG_END"); }
-                }, "MBox-quic-log").start();
-                while (!socketFile.exists() && child.isAlive()
-                        && android.os.SystemClock.elapsedRealtime() < deadline) {
-                    long remaining = deadline - android.os.SystemClock.elapsedRealtime();
-                    Thread.sleep(Math.min(100, Math.max(1, remaining)));
-                }
-                if (!socketFile.exists() || !child.isAlive()) throw new Exception("QUIC gateway failed to start");
+            final Process loggedProcess = child;
+            new Thread(() -> {
+                try (java.io.BufferedReader lines = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(loggedProcess.getInputStream()))) {
+                    String line;
+                    while ((line = lines.readLine()) != null) {
+                        Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
+                    }
+                } catch (Exception ignored) { }
+                finally { MBoxEventLog.event(context, "QUIC_GATEWAY_LOG_END"); }
+            }, "MBox-quic-log").start();
+            while (!socketFile.exists() && child.isAlive()
+                    && android.os.SystemClock.elapsedRealtime() < deadline) {
+                long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+                Thread.sleep(Math.min(100, Math.max(1, remaining)));
             }
+            if (!socketFile.exists() || !child.isAlive()) throw new Exception("QUIC gateway failed to start");
             protector = broker;
             process = child;
-            if (!probeOnly) {
-                Log.i("MBox", "QUIC Android gateway ready");
-                MBoxEventLog.event(context, "QUIC_GATEWAY_READY");
-            }
+            Log.i("MBox", "QUIC Android gateway ready");
+            MBoxEventLog.event(context, "QUIC_GATEWAY_READY");
         } catch (Exception failure) {
             if (child != null) child.destroyForcibly();
             if (broker != null) broker.close();

@@ -117,11 +117,11 @@ func buildOpenRequestWithKeys(openDeviceID string, psk, serverPub, resume []byte
 	if err != nil {
 		return nil, nil, nil, errors.New("invalid device ID")
 	}
-	payload := append([]byte(clientProtocol), deviceRaw...)
+	payload := append([]byte("MBD3"), deviceRaw...)
 	payload = append(payload, byte(len(egressID)))
 	payload = append(payload, []byte(egressID)...)
 	if len(resume) != 0 {
-		if clientProtocol != "MBD3" || (len(resume) != 64 && string(resume) != "P") {
+		if len(resume) != 64 && string(resume) != "P" {
 			return nil, nil, nil, errors.New("invalid carrier resume")
 		}
 		payload = append(payload, resume...)
@@ -145,12 +145,10 @@ func finishClientHandshake(hs *noise.Handshake, response []byte, psk []byte) (*c
 	if send == nil || recv == nil {
 		return nil, "", errors.New("Noise handshake did not split")
 	}
-	if clientProtocol == "MBD3" {
-		if len(payload) != 36 || string(payload[:4]) != "MBD3" {
-			return nil, "", errors.New("MBD3 authenticated version reply rejected")
-		}
-		payload = payload[4:]
+	if len(payload) != 36 || string(payload[:4]) != "MBD3" {
+		return nil, "", errors.New("MBD3 authenticated version reply rejected")
 	}
+	payload = payload[4:]
 	sid := string(payload)
 	if len(sid) != 32 {
 		return nil, "", fmt.Errorf("invalid authenticated session id length %d", len(sid))

@@ -31,7 +31,6 @@ var (
 
 type cryptoState struct {
 	probeOnly   bool
-	protocol    string
 	resumeRoot  string
 	resumeProof [32]byte
 	controlKey  [32]byte
@@ -79,10 +78,10 @@ func validClientID(id string) bool {
 	return true
 }
 
-// Only the routed MBD2 Noise OPEN payload is accepted by beta.5.
+// Only routed MBD3 Noise OPEN is accepted.
 // The route is inside the authenticated Noise handshake, not the URL.
 func parseNoiseRoutePayload(payload []byte) (string, string, error) {
-	if len(payload) < 4+16+1 || !bytes.Equal(payload[:4], []byte("MBD2")) {
+	if len(payload) < 4+16+1 || !bytes.Equal(payload[:4], []byte("MBD3")) {
 		return "", "", errors.New("invalid routed Noise OPEN payload")
 	}
 	routeLen := int(payload[20])
@@ -131,41 +130,29 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 	if err != nil {
 		return nil, nil, errors.New("open authentication failed")
 	}
-	protocol := "MBD2"
+	if len(payload) < 21 || !bytes.Equal(payload[:4], []byte("MBD3")) {
+		return nil, nil, errors.New("unsupported Noise protocol")
+	}
 	var probeOnly bool
 	var resumeRoot string
 	var resumeProof [32]byte
-	if len(payload) >= 4 && bytes.Equal(payload[:4], []byte("MBD3")) {
-		if !experimentalMBD3Enabled {
-			return nil, nil, errors.New("unsupported Noise protocol")
+	routeEnd := 21 + int(payload[20])
+	if len(payload) == routeEnd+1 && payload[routeEnd] == 'P' {
+		probeOnly = true
+		payload = payload[:routeEnd]
+	} else if len(payload) == routeEnd+64 {
+		resumeRoot = string(payload[routeEnd : routeEnd+32])
+		if _, err := hex.DecodeString(resumeRoot); err != nil {
+			return nil, nil, errors.New("invalid resume identity")
 		}
-		protocol = "MBD3"
-		if len(payload) >= 21 {
-			routeEnd := 21 + int(payload[20])
-			if len(payload) == routeEnd+1 && payload[routeEnd] == 'P' {
-				probeOnly = true
-				payload = payload[:routeEnd]
-			} else if len(payload) == routeEnd+64 {
-				resumeRoot = string(payload[routeEnd : routeEnd+32])
-				if _, err := hex.DecodeString(resumeRoot); err != nil {
-					return nil, nil, errors.New("invalid resume identity")
-				}
-				copy(resumeProof[:], payload[routeEnd+32:])
-				payload = payload[:routeEnd]
-			}
-		}
-		payload = append([]byte("MBD2"), payload[4:]...)
-	} else if !legacyMBD2Enabled {
-		return nil, nil, errors.New("unsupported Noise protocol")
+		copy(resumeProof[:], payload[routeEnd+32:])
+		payload = payload[:routeEnd]
 	}
 	deviceID, egressID, err := parseNoiseRoutePayload(payload)
 	if err != nil {
 		return nil, nil, errors.New("open authentication failed")
 	}
-	reply := []byte(sid)
-	if protocol == "MBD3" {
-		reply = append([]byte("MBD3"), reply...)
-	}
+	reply := append([]byte("MBD3"), []byte(sid)...)
 	msg2, send, recv, err := hs.WriteMessage(reply)
 	if err != nil {
 		return nil, nil, err
@@ -177,7 +164,7 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	return &cryptoState{probeOnly: probeOnly, protocol: protocol, resumeRoot: resumeRoot, resumeProof: resumeProof, controlKey: key, up: recv, down: send, clientID: clientID, accountID: policy.AccountID, deviceID: deviceID, egressID: egressID, authPSKHash: sha256.Sum256(policy.PSK)}, msg2, nil
+	return &cryptoState{probeOnly: probeOnly, resumeRoot: resumeRoot, resumeProof: resumeProof, controlKey: key, up: recv, down: send, clientID: clientID, accountID: policy.AccountID, deviceID: deviceID, egressID: egressID, authPSKHash: sha256.Sum256(policy.PSK)}, msg2, nil
 }
 
 func cryptoAAD(sid string, header []byte, chunkIndex uint16, chunkLen uint16) []byte {

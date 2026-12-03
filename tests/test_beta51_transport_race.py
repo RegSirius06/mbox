@@ -7,7 +7,7 @@ JAVA = ROOT / 'android/app/src/main/java/io/mbox/android'
 
 def test_parallel_preflight_late_preference_cancellation_and_notification(tmp_path):
     subprocess.run(['javac', '--release', '17', '-d', str(tmp_path),
-                    str(JAVA/'TransportPolicy.java'), str(JAVA/'TransportRace.java'),
+
                     str(JAVA/'NotificationCoalescer.java'),
                     str(ROOT/'tests/Beta51TransportRaceHarness.java')], check=True, timeout=30)
     r = subprocess.run(['java', '-cp', str(tmp_path), 'io.mbox.android.Beta51TransportRaceHarness'],
@@ -15,27 +15,16 @@ def test_parallel_preflight_late_preference_cancellation_and_notification(tmp_pa
     assert 'Beta51TransportRace OK' in r.stdout
 
 
-def test_race_is_reachability_only_and_activation_remains_single():
+def test_race_is_authenticated_and_activation_remains_single():
     service = (JAVA/'MBoxVpnService.java').read_text()
-    candidates = (JAVA/'TransportCandidates.java').read_text()
+    paths = (ROOT/'client/mbd3_paths.go').read_text()
     cronet = (JAVA/'CronetBridge.java').read_text()
-    race = (JAVA/'TransportRace.java').read_text()
-    assert 'raceNext && requestedMode == TransportPolicy.Mode.AUTO && !isScreenAsleep()' in service
-    assert 'raceGate.admit(attemptNetworkGeneration' in service
-    assert 'underlyingChangeGeneration.get() == attemptNetworkGeneration' in service
-    assert 'path = race.select(path);' in service
-    assert service.count('Process process = startCoreTransport(path, mbd3Mode);') == 1
-    assert service.index('path = race.select(path);') < service.index('Process process = startCoreTransport(path, mbd3Mode);')
-    assert 'race.lateQuicReady() && process.isAlive()' in service
-    assert 'transportPolicy.preferPreparedQuic(attemptNetworkGeneration)' in service
-    assert 'QuicLabTransport.startProbe(context, network)' in candidates
-    assert 'CronetBridge.probe(context, network)' in candidates
-    assert 'new BridgeRequest("HEAD", "/",' in cronet
+    assert service.count('Process process = startCoreTransport();') == 1
+    assert 'raceMBD3Candidates' in paths
+    assert 'context.WithTimeout(ctx, 5*time.Second)' in paths
+    assert 'defer cancel()' in paths
     assert 'engine.bindToNetwork(network.getNetworkHandle())' in cronet
-    assert 'if (!result.completed.get()) {' in cronet
-    assert 'result.done.await(500, TimeUnit.MILLISECONDS)' in cronet
-    assert 'new SynchronousQueue<>()' in race
-    assert 'startCoreTransport' not in candidates + race
+    assert 'MBOX_MBD3_CARRIERS' in service
 
 
 def test_final_notification_and_selected_marker_wiring():

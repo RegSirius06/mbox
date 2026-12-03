@@ -19,9 +19,6 @@ func newTunnelState() *tunnel {
 	}
 }
 
-func newTunnel() (*tunnel, error) {
-	return openTunnel(context.Background(), buildOpenRequest)
-}
 func openTunnel(ctx context.Context, build func() ([]byte, *noise.Handshake, []byte, error)) (*tunnel, error) {
 	return openTunnelHTTP(ctx, build, nil)
 }
@@ -77,9 +74,6 @@ func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake,
 	go t.downDeliveryLoop()
 	go t.uploader()
 	go t.downloader()
-	if clientProtocol != "MBD3" {
-		go t.healthLoop()
-	}
 
 	opened = true
 	return t, nil

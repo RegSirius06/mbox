@@ -23,9 +23,7 @@ func main() {
 		log.Fatalf("CONFIG: %v", err)
 	}
 
-	if experimentalMBD3Enabled {
-		log.SetOutput(mbd3.SafeLogWriter(log.Writer()))
-	}
+	log.SetOutput(mbd3.SafeLogWriter(log.Writer()))
 
 	preAuthLimiter = newHandshakeLimiter(runtimeLimits.MaxConcurrentHandshakes, runtimeLimits.MaxHandshakeAttemptsPerSec)
 	warnFileDescriptorLimit()

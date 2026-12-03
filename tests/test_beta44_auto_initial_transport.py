@@ -7,13 +7,10 @@ JAVA = ROOT / "android/app/src/main/java/io/mbox/android"
 def test_removed_https_first_override_and_authenticated_connection():
     settings = (JAVA / "TransportSettings.java").read_text()
     service = (JAVA / "MBoxVpnService.java").read_text()
-    policy = (JAVA / "TransportPolicy.java").read_text()
     assert 'HTTPS_FIRST' not in settings
     assert 'exponential-backoff' not in settings
-    assert 'static final long FAILBACK_MAX_MS = 300_000L;' in policy
-    assert 'TransportSettings.configure(this, transportPolicy)' in service
-    assert service.index('Process process = startCoreTransport(path, mbd3Mode);') < service.index(
-        'transportPolicy.connected(requestedMode, path, attemptNetworkGeneration, connectedAt);')
+    assert 'MBOX_PROTOCOL' not in service
+    assert service.index('Process process = startCoreTransport();') < service.index('updateState(State.CONNECTED')
 
 
 def test_verified_status_not_overwritten_by_core_log_reader():
@@ -26,7 +23,7 @@ def test_verified_status_not_overwritten_by_core_log_reader():
     assert health.index('if (!valid || terminalFailure || stopping.get() || switching.get()) continue;') < health.index('if (verified.getCount() == 0)')
     assert health.index('if (verified.getCount() == 0)') < health.index('updatePhase("Encrypted remote session verified via " + activeTransport);')
     assert health.index('updatePhase(') < health.index('verified.countDown()')
-    assert 'updatePhase("Encrypted remote session verified via " + path);' in service
+    assert 'updatePhase("Encrypted remote session verified via " + activeTransport);' in service
 
     assert 'if (!valid || terminalFailure || stopping.get() || switching.get()) continue;' in health
     assert health.index('if (!valid || terminalFailure || stopping.get() || switching.get()) continue;') < health.index('verified.countDown()')

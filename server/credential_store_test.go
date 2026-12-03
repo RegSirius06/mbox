@@ -36,11 +36,12 @@ func writeTestCredential(t *testing.T, dir, handle, internal, legacy string, psk
 	}
 }
 
-func testSessionForPolicy(clientID, accountID string, psk []byte) *session {
-	return &session{
+func testSessionForPolicy(t *testing.T, id, clientID, accountID string, psk []byte) *session {
+	t.Helper()
+	s := &session{
 		clientID:    clientID,
 		accountID:   accountID,
-		crypto:      &cryptoState{authPSKHash: sha256.Sum256(psk)},
+		crypto:      &cryptoState{clientID: clientID, accountID: accountID, authPSKHash: sha256.Sum256(psk)},
 		streams:     map[uint32]*stream{},
 		downReplay:  map[uint64]cachedDownResponse{},
 		downReqSeen: map[uint64]struct{}{},
@@ -49,6 +50,15 @@ func testSessionForPolicy(clientID, accountID string, psk []byte) *session {
 		done:        make(chan struct{}),
 		lastSeen:    time.Now(),
 	}
+	m, err := newMBD3Origin(id, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.mbd3 = m
+	m.bound = true
+	m.activeID = id
+	t.Cleanup(func() { m.stop(id) })
+	return s
 }
 
 func TestIncrementalCredentialRotationRevokesOnlyAffectedAccount(t *testing.T) {
@@ -58,7 +68,7 @@ func TestIncrementalCredentialRotationRevokesOnlyAffectedAccount(t *testing.T) {
 
 	oldPolicies := clientPolicies
 	oldIndex := policyIDsByAccount
-	oldSessions := sessions
+	oldSessions, oldOrigins := sessions, mbd3Origins
 	oldDir := credentialDirPath
 	defer func() {
 		clientAuthMu.Lock()
@@ -66,7 +76,7 @@ func TestIncrementalCredentialRotationRevokesOnlyAffectedAccount(t *testing.T) {
 		policyIDsByAccount = oldIndex
 		clientAuthMu.Unlock()
 		sessionsMu.Lock()
-		sessions = oldSessions
+		sessions, mbd3Origins = oldSessions, oldOrigins
 		sessionsMu.Unlock()
 		credentialDirPath = oldDir
 	}()
@@ -83,11 +93,14 @@ func TestIncrementalCredentialRotationRevokesOnlyAffectedAccount(t *testing.T) {
 	}
 	policyIDsByAccount = buildPolicyAccountIndex(clientPolicies)
 	clientAuthMu.Unlock()
-	alice := testSessionForPolicy(handle, "alice", oldAlice)
-	bob := testSessionForPolicy("bob-handle", "bob", oldBob)
+	alice := testSessionForPolicy(t, "alice-session", handle, "alice", oldAlice)
+	bob := testSessionForPolicy(t, "bob-session", "bob-handle", "bob", oldBob)
 	sessionsMu.Lock()
 	sessions = map[string]*session{"alice-session": alice, "bob-session": bob}
+	mbd3Origins = map[string]*mbd3Origin{"alice-session": alice.mbd3, "bob-session": bob.mbd3}
 	sessionsMu.Unlock()
+	defer bob.mbd3.stop("bob-session")
+	defer alice.mbd3.stop("alice-session")
 	credentialDirPath = dir
 
 	if err := reloadCredentialHandle(handle); err != nil {

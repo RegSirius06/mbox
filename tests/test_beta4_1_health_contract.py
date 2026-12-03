@@ -22,7 +22,7 @@ def test_android_only_connected_after_remote_proof():
     assert 'CONNECTING, VERIFYING, CONNECTED, RECOVERING' in service
     assert 'waitForRemoteVerification(process, remoteVerified, attemptDeadline);' in service
     assert service.index('waitForRemoteVerification(process, remoteVerified, attemptDeadline);') < service.index('return process;')
-    assert 'quicLabTransport.isAlive()' in service
+    assert 'quic.isAlive()' in (ROOT / 'android/app/src/main/java/io/mbox/android/Mbd3Carriers.java').read_text()
     assert 'TProxyService.TProxyIsRunning()' in service
     assert 'OsConstants.SIGUSR1' in service
     assert 'Intent.ACTION_SCREEN_ON' in service

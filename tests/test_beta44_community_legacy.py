@@ -26,5 +26,6 @@ def test_beta5_open_is_canonical_and_control_is_authenticated():
     assert '"accept_legacy_client_ids": "true"' not in ctl
     server = (ROOT / "server/crypto.go").read_text()
     assert 'parseNoiseRoutePayload(payload)' in server
-    assert '[]byte("MBD2")' in server
+    assert '[]byte("MBD3")' in server
+    assert '[]byte("MBD2")' not in server
     assert '[]byte("MBD1")' not in server

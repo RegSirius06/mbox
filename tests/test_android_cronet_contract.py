@@ -71,7 +71,7 @@ def test_android_vpn_is_fail_closed_during_connect_and_recovery():
     assert 'android:value="true"' in manifest
     assert "SUPPORTS_ALWAYS_ON" in manifest
     assert "ensureFailClosedVpnInterface();" in service
-    assert service.index("ensureFailClosedVpnInterface();") < service.index("startCoreTransport(path, mbd3Mode);")
+    assert service.index("ensureFailClosedVpnInterface();") < service.index("startCoreTransport();")
     assert "cleanupCoreTransport();" in service
     assert "cleanupAllTransport();" in service
     assert "TProxyService.TProxyStopService()" in service
@@ -93,4 +93,4 @@ def test_android_outer_transport_is_per_engine_bound_not_whole_uid_bypass():
     assert "engine.bindToNetwork(network.getNetworkHandle())" in bridge
     assert 'throw new IOException("Cronet requires an explicit underlying Network")' in bridge
     assert "if (underlyingNetwork == null)" in service
-    assert 'CronetBridge.start(this, endpointUrl, underlyingNetwork, networkDebug)' in service
+    assert 'CronetBridge.start' in text('android/app/src/main/java/io/mbox/android/Mbd3Carriers.java')

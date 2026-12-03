@@ -5,8 +5,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
-	"log"
-	"os"
 	"time"
 )
 
@@ -14,9 +12,8 @@ import (
 // Noise channel. Stream ID zero is reserved for this connection-level probe.
 // Neither the HTTP status nor the local SOCKS listener proves session health.
 const (
-	healthActiveInterval = 30 * time.Second
-	healthIdleInterval   = 90 * time.Second
-	healthTimeout        = 10 * time.Second
+	healthIdleInterval = 90 * time.Second
+	healthTimeout      = 10 * time.Second
 )
 
 func (t *tunnel) pokeHealth() {
@@ -36,10 +33,9 @@ func (t *tunnel) healthPending() bool {
 	return t.healthReply != nil
 }
 
-// Passive HTTPS must leave its idle health wait on real application traffic,
-// not only on an Android screen-on signal. QUIC keeps its existing schedule.
+// Application traffic wakes only the logical health worker, never a carrier.
 func (t *tunnel) wakeHealthForTraffic() {
-	if (t.mbd3Logical || (os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == "")) && !t.healthPending() {
+	if t.mbd3Logical && !t.healthPending() {
 		t.pokeHealth()
 	}
 }
@@ -97,54 +93,5 @@ func (t *tunnel) healthProbeCarrier(timeout time.Duration, carrierDone <-chan st
 		return errors.New("session terminated")
 	case <-timer.C:
 		return errors.New("remote authenticated ping timed out")
-	}
-}
-
-func (t *tunnel) healthLoop() {
-	// The authenticated OPEN is followed by one initial liveness probe.
-	// Once HTTPS is fully idle, no timeout or keepalive is scheduled.
-	probed := false
-	for {
-		if probed && os.Getenv("MBOX_PASSIVE_HTTPS") == "1" &&
-			os.Getenv("MBOX_QUIC_UNIX") == "" && t.activeStreams() == 0 {
-			if !waitForPassiveIdle(t.done, t.healthWake) {
-				return
-			}
-		}
-		if err := t.healthProbe(healthTimeout); err != nil {
-			select {
-			case <-t.done:
-				return
-			default:
-				t.fail(coreFailure{"HEALTH", fmt.Errorf("MBox liveness: %w", err)})
-				return
-			}
-		}
-		// A bounded authenticated check also gives Android positive evidence
-		// after wake-up. No public website probes or local-port shortcuts.
-		log.Print("NET stage=MBOX_HEALTH code=OK")
-		t.logStats()
-		probed = true
-		if os.Getenv("MBOX_PASSIVE_HTTPS") == "1" && os.Getenv("MBOX_QUIC_UNIX") == "" && t.activeStreams() == 0 {
-			continue
-		}
-		interval := healthIdleInterval
-		if t.activeStreams() > 0 {
-			interval = healthActiveInterval
-		}
-		timer := time.NewTimer(jitterDuration(interval, 30))
-		select {
-		case <-t.done:
-			timer.Stop()
-			return
-		case <-t.healthWake:
-			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
-				}
-			}
-		case <-timer.C:
-		}
 	}
 }

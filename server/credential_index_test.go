@@ -139,16 +139,18 @@ func TestCredentialAccountMoveRevokesOldSessionEvenIfPSKUnchanged(t *testing.T) 
 	before := clientPolicy{PSK: secret, AccountID: "before"}
 	after := clientPolicy{PSK: secret, AccountID: "after"}
 	installCredentialTestPolicies(t, map[string]clientPolicy{handle: before})
-	existing := testSessionForPolicy(handle, "before", secret)
+	existing := testSessionForPolicy(t, "active-session", handle, "before", secret)
 	sessionsMu.Lock()
-	oldSessions := sessions
+	oldSessions, oldOrigins := sessions, mbd3Origins
 	sessions = map[string]*session{"active-session": existing}
+	mbd3Origins = map[string]*mbd3Origin{"active-session": existing.mbd3}
 	sessionsMu.Unlock()
 	t.Cleanup(func() {
 		sessionsMu.Lock()
-		sessions = oldSessions
+		sessions, mbd3Origins = oldSessions, oldOrigins
 		sessionsMu.Unlock()
 	})
+	defer existing.mbd3.stop("active-session")
 	if err := applyCredentialEntries(handle, map[string]clientPolicy{handle: after}, false); err != nil {
 		t.Fatal(err)
 	}

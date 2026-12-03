@@ -28,17 +28,12 @@ def test_retry_backoff_is_event_interruptible_and_bounded():
     assert "sleepRecoveryGate.notifyAll()" in start
 
 
-def test_short_probe_has_fine_observation_without_idle_polling():
+def test_carrier_observation_does_not_restart_core_for_failback():
     src = (JAVA / "MBoxVpnService.java").read_text()
-    probe = (JAVA / "QuicFailback.java").read_text()
-    assert "boolean probeInFlight() { return probe != null; }" in probe
-    block = src.split("if (failback.probeInFlight()) {", 1)[1].split("if (!desiredRunning) break;", 1)[0]
-    assert "process.waitFor(250, TimeUnit.MILLISECONDS)" in block
-    assert "else if (process.waitFor(3, TimeUnit.SECONDS))" in block
-    assert "FAILBACK_PROBE_STARTED" in probe
-    assert "FAILBACK_PROBE_H3_OK" in probe
-    assert "FAILBACK_PROBE_FAILED" in probe
-    assert "FAILBACK_PROBE_CANCELLED_IDLE" in probe
+    assert 'carriers.refresh(network, !isScreenAsleep())' in src
+    assert 'process.waitFor(3, TimeUnit.SECONDS)' in src
+    assert 'Mbd3Recovery.expired' in src
+    assert 'QuicFailback' not in src
 
 
 def test_monitor_handover_with_read_before_callback(tmp_path):

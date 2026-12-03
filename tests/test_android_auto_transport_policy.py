@@ -10,30 +10,23 @@ QUIC = JAVA / "QuicLabTransport.java"
 UI = JAVA / "MainActivity.java"
 
 
-def test_transport_policy_java(tmp_path):
-    assert shutil.which("javac") and shutil.which("java"), "CI JDK required"
-    subprocess.run(["javac", "-d", str(tmp_path),
-                    str(JAVA / "TransportPolicy.java"),
-                    str(ROOT / "tests/TransportPolicyHarness.java")],
-                   check=True, timeout=30)
-    result = subprocess.run(["java", "-cp", str(tmp_path),
-                             "io.mbox.android.TransportPolicyHarness"],
-                            capture_output=True, text=True, check=True, timeout=10)
-    assert "TransportPolicy OK" in result.stdout
+def test_mbd3_transport_policy_has_only_manual_modes():
+    policy = (JAVA / "TransportPolicy.java").read_text()
+    assert "enum Mode { AUTO, HTTPS, QUIC }" in policy
+    assert "new TransportPolicy(" not in SERVICE.read_text()
 
 
 def test_auto_transport_does_not_remove_vpn_or_bypass_https():
     src = SERVICE.read_text()
     assert src.index("ensureFailClosedVpnInterface();") < src.index("while (desiredRunning)")
-    assert "TransportPolicy.Path path = transportPolicy.select" in src
-    assert "immediateHttpsFallback = transportPolicy.failed" in src
-    assert "if (immediateHttpsFallback)" in src
-    assert "reconnectDelay = RECONNECT_MIN_MS;" in src
-    assert "if (quicLabMode) quicLabTransport = new QuicLabTransport(this, underlyingNetwork, attemptDeadline);" in src
-    assert "else cronetBridge = CronetBridge.start(this, endpointUrl, underlyingNetwork, networkDebug);" in src
+    assert src.count("Process process = startCoreTransport();") == 1
+    assert 'MBOX_MBD3_CARRIERS' in src
+    assert 'MBOX_PROTOCOL' not in src
+    assert 'MBOX_HTTP_BRIDGE_ADDR' not in src
+    assert 'MBOX_QUIC_UNIX' not in src
     assert '"cronet".equals(httpStack)' in src
-    assert "cleanupAllTransport();" in src
-    assert "if (!desiredRunning)" in src
+    assert 'cleanupAllTransport();' in src
+    assert 'if (!desiredRunning)' in src
 
 
 def test_auto_lab_modes_are_explicit_and_debug_only():

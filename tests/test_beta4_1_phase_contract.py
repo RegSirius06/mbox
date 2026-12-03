@@ -10,9 +10,9 @@ def test_runtime_phases_visible_in_ui_and_notification():
     ui = (ANDROID / 'MainActivity.java').read_text()
     assert 'getConnectionPhase()' in service
     assert 'getConnectionPhase()' in ui
-    for stage in ('Starting protected QUIC gateway', 'Starting Cronet HTTPS transport',
+    for stage in ('Preparing protected carrier gateways', 'Refreshing protected carrier gateways',
                   'Noise authenticated', 'Checking authenticated remote',
-                  'QUIC unavailable; switching to HTTPS', 'Retry after'):
+                  'MBD3 recovering authenticated carrier', 'Retry after'):
         assert stage in service
     assert 'updateNotification(safe)' in service
     assert 'CoreDiagnostics.healthVerified(line)' in service
@@ -21,8 +21,9 @@ def test_runtime_phases_visible_in_ui_and_notification():
 
 def test_background_probes_adaptive_and_no_public_endpoints():
     source = (ROOT / 'client/health.go').read_text()
-    assert re.search(r'\bhealthActiveInterval\s*=\s*30\s*\*\s*time\.Second\b', source)
+    recovery = (ROOT / 'client/mbd3_recovery.go').read_text()
+    assert 'interval = 10 * time.Second' in recovery
     assert re.search(r'\bhealthIdleInterval\s*=\s*90\s*\*\s*time\.Second\b', source)
-    assert 't.activeStreams() > 0' in source
+    assert 'inner.activeStreams() > 0' in recovery
     assert 'framePing' in source
     assert 'http://' not in source and 'https://' not in source

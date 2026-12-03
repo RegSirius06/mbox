@@ -11,9 +11,8 @@ def test_datagram_is_automatic_and_quic_only():
     gateway = (JAVA / 'QuicLabTransport.java').read_text()
     assert 'static boolean datagrams(Context c) { return QuicLabTransport.configured(c); }' in settings
     assert 'DATAGRAM (experimental)' not in settings
-    assert 'if (!probeOnly && TransportSettings.datagrams(context))' in gateway
-    block = service.split('if (quicLabTransport != null) {\n                processBuilder.environment()', 1)[1].split('if (cronetBridge != null)', 1)[0]
-    assert 'MBOX_QUIC_UNIX' in block and 'MBOX_DATAGRAM' in block
+    assert 'if (TransportSettings.datagrams(context))' in gateway
+    assert 'MBOX_MBD3_CARRIERS' in service and 'MBOX_DATAGRAM' in service
     src = (ROOT/'client/datagram_lane.go').read_text()
     assert 'os.Getenv("MBOX_QUIC_UNIX")' in src
     assert 'net.DialTimeout("unix", path' in src

@@ -27,10 +27,8 @@ import (
 
 func TestMBD3AuthenticatedVersion(t *testing.T) {
 	oldPolicies, oldStatic := clientPolicies, serverStaticPrivate
-	old2, old3 := legacyMBD2Enabled, experimentalMBD3Enabled
 	defer func() {
 		clientPolicies, serverStaticPrivate = oldPolicies, oldStatic
-		legacyMBD2Enabled, experimentalMBD3Enabled = old2, old3
 	}()
 	psk := bytes.Repeat([]byte{0x41}, 32)
 	priv := bytes.Repeat([]byte{0x33}, 32)
@@ -42,12 +40,11 @@ func TestMBD3AuthenticatedVersion(t *testing.T) {
 	clientPolicies = map[string]clientPolicy{"test-phone": {PSK: psk}}
 	const sid = "0123456789abcdef0123456789abcdef"
 	for _, tc := range []struct {
-		version                    string
-		legacy, experimental, want bool
+		version string
+		want    bool
 	}{
-		{"MBD2", true, false, true}, {"MBD3", true, false, false}, {"MBD2", true, true, true}, {"MBD3", true, true, true}, {"MBD2", false, true, false}, {"MBD3", false, true, true}, {"MBD1", true, true, false},
+		{"MBD2", false}, {"MBD3", true}, {"MBD1", false},
 	} {
-		legacyMBD2Enabled, experimentalMBD3Enabled = tc.legacy, tc.experimental
 		hs, err := noise.NewInitiator(psk, keys.Public, noisePrologue("test-phone"), rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -70,17 +67,14 @@ func TestMBD3AuthenticatedVersion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cs.protocol != tc.version || cs.egressID != "dk" {
+		if cs.egressID != "dk" {
 			t.Fatal("wrong authenticated protocol/route")
 		}
 		got, _, _, err := hs.ReadMessage(reply)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := sid
-		if tc.version == "MBD3" {
-			want = "MBD3" + sid
-		}
+		want := "MBD3" + sid
 		if string(got) != want {
 			t.Fatal("wrong version reply")
 		}
@@ -90,8 +84,8 @@ func TestMBD3AuthenticatedVersion(t *testing.T) {
 // Real client binary + actual Noise OPEN/UP/DOWN/CLOSE + actual APTCP
 // on loopback. A test HTTP handler deliberately omits only the frontend-to-
 // Origin HMAC middleware; it is not a public test server or deployment.
-// MBD2 and MBD3 use the same credentials/device/Origin simultaneously.
-func TestMBD3HTTPBothProtocols(t *testing.T) {
+// Two MBD3 devices share the same credentials/Origin independently.
+func TestMBD3HTTPIndependentSessions(t *testing.T) {
 	if os.Getenv("MBOX_MBD3_E2E") != "1" {
 		t.Skip("set MBOX_MBD3_E2E=1 for subprocess integration")
 	}
@@ -106,15 +100,12 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		t.Fatalf("client build: %v\n%s", err, out)
 	}
 	oldPolicies, oldStatic, oldBase, oldCover, oldLimiter, oldEgress := clientPolicies, serverStaticPrivate, basePath, coverCfg, preAuthLimiter, egressConfigFile
-	old2, old3 := legacyMBD2Enabled, experimentalMBD3Enabled
 	defer func() {
 		clientPolicies, serverStaticPrivate, basePath, coverCfg, preAuthLimiter, egressConfigFile = oldPolicies, oldStatic, oldBase, oldCover, oldLimiter, oldEgress
-		legacyMBD2Enabled, experimentalMBD3Enabled = old2, old3
 	}()
 	if len(sessions) != 0 || totalStreams.Load() != 0 || globalQueuedBytes.Load() != 0 {
 		t.Fatal("test must start with clean session accounting")
 	}
-	legacyMBD2Enabled, experimentalMBD3Enabled = true, true
 	udpTest := os.Getenv("MBOX_MBD3_UDP") == "1"
 	oldUDP := enableUDPLabServer
 	if udpTest {
@@ -185,7 +176,7 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		}
 	}
 	var mbd3Listen string
-	start := func(version string) (net.Conn, func()) {
+	start := func(version, device string, recovering bool) (net.Conn, func()) {
 		t.Helper()
 		l, e := net.Listen("tcp", "127.0.0.1:0")
 		if e != nil {
@@ -194,14 +185,14 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		addr := l.Addr().String()
 		l.Close()
 		cfg := filepath.Join(dir, version+".json")
-		obj := map[string]any{"transport": map[string]any{"listen": addr, "url": hs.URL + basePath, "egress_id": "dk", "protocol": version}, "crypto": map[string]any{"client_id": "test-phone", "psk_file": pskPath, "server_public_key_file": pubPath, "device_id": strings.Repeat("1", 32)}}
-		if version == "MBD3" {
+		obj := map[string]any{"transport": map[string]any{"listen": addr, "url": hs.URL + basePath, "egress_id": "dk"}, "crypto": map[string]any{"client_id": "test-phone", "psk_file": pskPath, "server_public_key_file": pubPath, "device_id": strings.Repeat(device, 32)}}
+		if recovering {
 			mbd3Listen = addr
 			if udpTest {
 				obj["transport"].(map[string]any)["enable_udp"] = true
 			}
 		}
-		if version == "MBD3" && gateways != nil {
+		if recovering && gateways != nil {
 			obj["transport"].(map[string]any)["url"] = "https://mbd3.test.invalid" + basePath
 		}
 		raw, e := json.Marshal(obj)
@@ -213,19 +204,13 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		binary := exe
-		if version == "MBD2" {
-			if old := os.Getenv("MBOX_LEGACY_CLIENT_BIN"); old != "" {
-				binary = old
-			}
-		}
-		cmd := exec.Command(binary, "-config", cfg)
+		cmd := exec.Command(exe, "-config", cfg)
 		for _, v := range os.Environ() {
 			if !strings.HasPrefix(v, "MBOX_") {
 				cmd.Env = append(cmd.Env, v)
 			}
 		}
-		if version == "MBD3" && gateways != nil {
+		if recovering && gateways != nil {
 			cmd.Env = append(cmd.Env, "MBOX_MBD3_CARRIERS="+gateways.descriptor)
 			if udpTest {
 				cmd.Env = append(cmd.Env, "MBOX_DATAGRAM=1")
@@ -268,11 +253,11 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		t.Fatalf("%s listener not ready", version)
 		return nil, nil
 	}
-	c2, stop2 := start("MBD2")
+	c2, stop2 := start("independent", "1", false)
 	defer stop2()
 	defer c2.Close()
 	mbd3TestConnect(t, c2)
-	c3, stop3 := start("MBD3")
+	c3, stop3 := start("recovering", "2", true)
 	defer func() {
 		if stop3 != nil {
 			stop3()
@@ -294,17 +279,17 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		}
 	}
 	sessionsMu.Lock()
-	versions := map[string]int{}
+	devices := map[string]int{}
 	var origin *mbd3Origin
 	for _, s := range sessions {
-		versions[s.crypto.protocol]++
-		if s.crypto.protocol == "MBD3" {
+		devices[s.crypto.deviceID]++
+		if s.crypto.deviceID == strings.Repeat("2", 32) {
 			origin = s.mbd3
 		}
 	}
 	sessionsMu.Unlock()
-	if versions["MBD2"] != 1 || versions["MBD3"] != 1 {
-		t.Fatalf("sessions did not coexist: %v", versions)
+	if devices[strings.Repeat("1", 32)] != 1 || devices[strings.Repeat("2", 32)] != 1 {
+		t.Fatalf("sessions did not coexist: %v", devices)
 	}
 	if origin == nil {
 		t.Fatal("MBD3 origin missing")
@@ -317,7 +302,7 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 	}
 
 	// A real authenticated preflight must not allocate a carrier or evict the
-	// active logical session. Do this while both legacy and MBD3 TCPs are alive.
+	// active logical session. Do this while both independent MBD3 TCPs are alive.
 	sessionsMu.Lock()
 	beforeActive := origin.activeID
 	beforeCount := len(sessions)
@@ -328,7 +313,7 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		device, e := hex.DecodeString(strings.Repeat("1", 32))
+		device, e := hex.DecodeString(strings.Repeat("2", 32))
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -457,7 +442,7 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 			t.Logf("MBD3 UDP association preserved across carrier %d", round+1)
 		}
 	}
-	// Closing MBD3 must release its APTCP peer, not the legacy session.
+	// Closing MBD3 must release its APTCP peer, not the independent session.
 	_ = c3.Close()
 	stop3()
 	stop3 = nil
@@ -465,12 +450,12 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 	cleaned := false
 	for time.Now().Before(deadline) {
 		sessionsMu.Lock()
-		legacyOnly := len(sessions) == 1
+		independentOnly := len(sessions) == 1 && len(mbd3Origins) == 1
 		for _, s := range sessions {
-			legacyOnly = legacyOnly && s.crypto.protocol == "MBD2"
+			independentOnly = independentOnly && s.crypto.deviceID == strings.Repeat("1", 32)
 		}
 		sessionsMu.Unlock()
-		if legacyOnly && origin.ctx.Err() != nil && peer.State() == aptcp.StateClosed && origin.srv.SessionsCount() == 0 {
+		if independentOnly && origin.ctx.Err() != nil && peer.State() == aptcp.StateClosed && origin.srv.SessionsCount() == 0 {
 			cleaned = true
 			break
 		}
@@ -482,15 +467,15 @@ func TestMBD3HTTPBothProtocols(t *testing.T) {
 	if err := c2.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	want := []byte("legacy TCP survives MBD3 shutdown")
+	want := []byte("independent TCP survives MBD3 shutdown")
 	if _, err := c2.Write(want); err != nil {
 		t.Fatal(err)
 	}
 	got := make([]byte, len(want))
 	if _, err := io.ReadFull(c2, got); err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("legacy echo after MBD3 shutdown: %v", err)
+		t.Fatalf("independent echo after MBD3 shutdown: %v", err)
 	}
-	t.Log("MBD3 APTCP released; existing MBD2 TCP survived")
+	t.Log("MBD3 APTCP released; independent MBD3 TCP survived")
 }
 func serveMBD3TestSOCKS(c net.Conn) {
 	defer c.Close()

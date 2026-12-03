@@ -12,7 +12,7 @@ import (
 	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
-func TestServerNoiseOnlyHandshakeInteroperatesBeta43(t *testing.T) {
+func TestServerNoiseOnlyHandshakeInteroperatesMBD3(t *testing.T) {
 	oldPolicies, oldPriv, oldStatic := clientPolicies, serverPrivFile, append([]byte(nil), serverStaticPrivate...)
 	defer func() { clientPolicies, serverPrivFile, serverStaticPrivate = oldPolicies, oldPriv, oldStatic }()
 
@@ -34,7 +34,7 @@ func TestServerNoiseOnlyHandshakeInteroperatesBeta43(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	msg1, _, _, err := init.WriteMessage(append(append([]byte("MBD2"), bytes.Repeat([]byte{0x11}, 16)...), 2, 'd', 'k'))
+	msg1, _, _, err := init.WriteMessage(append(append([]byte("MBD3"), bytes.Repeat([]byte{0x11}, 16)...), 2, 'd', 'k'))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestServerNoiseOnlyHandshakeInteroperatesBeta43(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(payload) != sid {
+	if string(payload) != "MBD3"+sid {
 		t.Fatalf("authenticated sid=%q", payload)
 	}
 	key, err := controlmeta.Derive(psk, init.ChannelBinding(), sid)
@@ -136,7 +136,7 @@ func TestServerNoiseHandshakeAcceptsAuthenticatedDeviceID(t *testing.T) {
 		t.Fatal(err)
 	}
 	deviceRaw, _ := hex.DecodeString("00112233445566778899aabbccddeeff")
-	payload := append([]byte("MBD2"), deviceRaw...)
+	payload := append([]byte("MBD3"), deviceRaw...)
 	payload = append(payload, 2, 'd', 'k')
 	msg1, _, _, err := init.WriteMessage(payload)
 	if err != nil {
