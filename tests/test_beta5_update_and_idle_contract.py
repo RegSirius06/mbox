@@ -5,14 +5,15 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'android/app/src/main/java/io/mbox/android'
 
 
-def test_update_checks_on_authenticated_connect_and_activity_open():
+def test_update_checks_on_activity_open_without_vpn_dependency():
     service = (SRC / 'MBoxVpnService.java').read_text()
     main = (SRC / 'MainActivity.java').read_text()
     update = (SRC / 'ReleaseUpdates.java').read_text()
     assert 'ReleaseUpdates.maybeCheck(this);' in service
     assert 'ReleaseUpdates.maybeCheck(this);' in main
-    assert 'vpn.openConnection(new URL(url))' in update
-    assert 'caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)' in update
+    assert 'network.openConnection(new URL(url), Proxy.NO_PROXY)' in update
+    assert 'UnderlyingNetworkMonitor.selectPreferredNetwork(' in update
+    assert 'State.CONNECTED' not in update
     assert 'RETRY_MS = 60_000L' in update
     assert 'lastSuccessElapsed' in update
     assert 'new Notification.Builder' not in update

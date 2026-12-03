@@ -16,12 +16,17 @@ def test_release_selection_and_redirect_hosts(tmp_path):
     assert 'ReleaseVersion OK' in result.stdout
 
 
-def test_download_bound_to_vpn_and_install_checks():
+def test_download_bound_to_physical_network_and_install_checks():
     source = (JAVA/'UpdateDownload.java').read_text()
-    assert 'vpn.openConnection(url)' in source
+    assert 'network.openConnection(url, Proxy.NO_PROXY)' in source
     assert 'setInstanceFollowRedirects(false)' in source
     assert '!ReleaseVersion.allowedDownload(url)' in source
-    assert '!vpn.equals(ReleaseUpdates.vpnNetwork(c))' in source
+    assert source.count('!ReleaseUpdates.networkUsable(c, network)') >= 2
+    assert 'ReleaseUpdates.updateNetwork(app)' in source
+    assert 'MBoxVpnService.State.CONNECTED' not in source
+    assert 'if (!offer.digest.isEmpty())' not in source
+    assert 'offer = ReleaseUpdates.available(context)' in source
+    assert 'offer.downloadable()' in source
     assert 'received + n > offer.size' in source
     assert 'received != offer.size' in source
     assert 'DEADLINE_MS' in source and 'setReadTimeout(15_000)' in source
@@ -65,6 +70,10 @@ def test_private_apk_provider_and_modal_update():
     assert 'UpdateDownload.install(activity, offer)' in panel
     assert 'progress.setProgress(pct)' in panel
     assert 'UpdateDownload.cancel()' in panel
+    assert 'State.CONNECTED' not in panel
+    assert 'MBoxVpnService.updateLockdownEnabled()' in panel
+    assert 'R.drawable.mbox_dialog_primary' in panel
+    assert 'setBackground(bg)' not in panel
     assert 'new Thread(' not in panel
 
 

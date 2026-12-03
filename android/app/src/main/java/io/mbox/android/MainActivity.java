@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         handler.post(refreshTask);
-        // A cold/opened Activity checks only through an authenticated VPN.
+        // A cold/opened Activity checks the public release API independently of the VPN.
         // The request is asynchronous and rate-limited by ReleaseUpdates.
         ReleaseUpdates.maybeCheck(this);
         // Refresh only while the VPN is stopped. Never force a subscription
@@ -1216,7 +1216,7 @@ public class MainActivity extends Activity {
         }
     }
     private void refreshUi() {
-        // Only when the verified VPN is connected; ReleaseUpdates binds to VPN.
+        // Rate-limited release discovery on the physical network.
         ReleaseUpdates.maybeCheck(this);
         if (currentPage == Page.HOME) updates.refresh();
         if (currentPage == Page.DIAGNOSTICS && diagnosticsView != null) {

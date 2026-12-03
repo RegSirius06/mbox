@@ -15,12 +15,13 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.Proxy;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.HttpsURLConnection;
 
-/** One explicit download at a time; no service, background retry or direct network fallback. */
+/** One explicit physical-network download at a time; no service or background retry. */
 final class UpdateDownload {
     private static final long DEADLINE_MS = 15 * 60_000L;
     private static final AtomicBoolean busy = new AtomicBoolean();
@@ -37,12 +38,11 @@ final class UpdateDownload {
     static boolean busy() { return busy.get(); }
     static void cancel() { cancelled = true; }
     static File file(Context c) { return new File(c.getCacheDir(), "mbox-update.apk"); }
-    static void start(Context context, ReleaseUpdates.Offer offer) {
-        if (!ReleaseUpdates.production(context) || offer == null || !offer.downloadable()) return;
-        ReleaseUpdates.Offer selected = ReleaseUpdates.available(context);
-        if (selected == null || !selected.tag.equals(offer.tag)) return;
-        Network vpn = ReleaseUpdates.vpnNetwork(context);
-        if (vpn == null || !busy.compareAndSet(false, true)) return;
+    static void start(Context context, ReleaseUpdates.Offer requested) {
+        if (!ReleaseUpdates.production(context) || requested == null || !requested.downloadable()) return;
+        ReleaseUpdates.Offer offer = ReleaseUpdates.available(context);
+        if (offer == null || !offer.tag.equals(requested.tag) || !offer.downloadable()) return;
+        if (!busy.compareAndSet(false, true)) return;
         cancelled = false;
         snapshot = new Snapshot(offer.tag, "downloading", 0, offer.size);
         Context app = context.getApplicationContext();
@@ -52,7 +52,13 @@ final class UpdateDownload {
             try {
                 app.revokeUriPermission(UpdateApkProvider.uri(app), Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 if (apk.exists() && !apk.delete()) throw new IllegalStateException("old APK");
-                download(vpn, offer, tmp, app);
+                Network network = ReleaseUpdates.updateNetwork(app);
+                if (network == null) {
+                    snapshot = new Snapshot(offer.tag, MBoxVpnService.updateLockdownEnabled()
+                            ? "lockdown" : "no_network", 0, offer.size);
+                    return;
+                }
+                download(network, offer, tmp, app);
                 verify(app, tmp, offer.tag);
                 if (cancelled || !tmp.renameTo(apk)) throw new IllegalStateException("cancelled or rename");
                 snapshot = new Snapshot(offer.tag, "ready", offer.size, offer.size);
@@ -63,14 +69,14 @@ final class UpdateDownload {
         }, "MBox-update-download").start();
     }
 
-    private static void download(Network vpn, ReleaseUpdates.Offer offer, File tmp, Context c) throws Exception {
+    private static void download(Network network, ReleaseUpdates.Offer offer, File tmp, Context c) throws Exception {
         URL url = new URL(offer.url());
         long deadline = SystemClock.elapsedRealtime() + DEADLINE_MS;
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         for (int redirects = 0; redirects <= 5; redirects++) {
-            if (!ReleaseVersion.allowedDownload(url) || cancelled || !vpn.equals(ReleaseUpdates.vpnNetwork(c)))
+            if (!ReleaseVersion.allowedDownload(url) || cancelled || !ReleaseUpdates.networkUsable(c, network))
                 throw new IllegalStateException("Download network or URL rejected");
-            HttpsURLConnection request = (HttpsURLConnection) vpn.openConnection(url);
+            HttpsURLConnection request = (HttpsURLConnection) network.openConnection(url, Proxy.NO_PROXY);
             try {
                 request.setInstanceFollowRedirects(false);
                 request.setConnectTimeout(10_000);
@@ -90,7 +96,7 @@ final class UpdateDownload {
                 try (InputStream in = request.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
                     byte[] buf = new byte[32 * 1024]; long received = 0; int n;
                     while ((n = in.read(buf)) != -1) {
-                        if (cancelled || MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED
+                        if (cancelled || !ReleaseUpdates.networkUsable(c, network)
                                 || SystemClock.elapsedRealtime() > deadline || received + n > offer.size)
                             throw new IllegalStateException("Download interrupted or too large");
                         out.write(buf, 0, n); sha.update(buf, 0, n); received += n;
@@ -99,11 +105,9 @@ final class UpdateDownload {
                     if (received != offer.size || cancelled) throw new IllegalStateException("Incomplete APK");
                     out.getFD().sync();
                 }
-                if (!offer.digest.isEmpty()) {
-                    StringBuilder hex = new StringBuilder("sha256:");
-                    for (byte b : sha.digest()) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
-                    if (!offer.digest.equalsIgnoreCase(hex.toString())) throw new SecurityException("APK digest mismatch");
-                }
+                StringBuilder hex = new StringBuilder("sha256:");
+                for (byte b : sha.digest()) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
+                if (!offer.digest.equalsIgnoreCase(hex.toString())) throw new SecurityException("APK digest mismatch");
                 return;
             } finally { request.disconnect(); }
         }

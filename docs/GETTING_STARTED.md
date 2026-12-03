@@ -20,3 +20,5 @@ The installed app version and release type appear below the GitHub and Telegram 
 In-app updates: a modal dialog on opening the app offers a newer release; APK download uses the active VPN and verifies package/version/signer before Android installer confirmation. Dismissal lasts for the current foreground visit. Diagnostics can opt into both stable and beta; by default stable is offered once it exists, otherwise prereleases. No downgrade or automatic install is offered.
 
 Enable Android Always-on VPN and Block connections without VPN where required, and test the device-specific behavior. Never publish credentials, secret URLs or raw logs. See [security](SECURITY.md), [known limitations](../RELEASE_NOTES.md).
+
+**RC.1 development (#31):** the next build checks GitHub and downloads a signed APK directly on a selected physical network, without requiring a connected MBox tunnel. Android Lockdown blocks direct updates. The dialog offers retry on network failure and requires the release asset SHA-256. The published beta.5.2 retains its old VPN-only updater. See [updater acceptance](RC1_UPDATER.md).

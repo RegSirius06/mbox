@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.os.SystemClock;
 
 import org.json.JSONArray;
@@ -14,11 +13,12 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Bounded GitHub release discovery, strictly through the authenticated VPN. */
+/** Bounded GitHub release discovery on an explicitly selected physical network. */
 final class ReleaseUpdates {
     private static final String API = "https://api.github.com/repos/RegSirius06/mbox/releases";
     private static final String RELEASES = "https://github.com/RegSirius06/mbox/releases";
@@ -40,7 +40,7 @@ final class ReleaseUpdates {
         }
         String asset() { return "MBox-" + ReleaseVersion.name(tag) + "-android-arm64.apk"; }
         String url() { return RELEASES + "/download/" + tag + "/" + asset(); }
-        boolean downloadable() { return size > 0 && size <= MAX_APK; }
+        boolean downloadable() { return size > 0 && size <= MAX_APK && digest.matches("sha256:[0-9a-fA-F]{64}"); }
     }
 
     static String releasesUrl() { return RELEASES; }
@@ -77,20 +77,30 @@ final class ReleaseUpdates {
         if (manager != null) manager.cancel(1043);
     }
 
-    static Network vpnNetwork(Context c) {
-        if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return null;
+    // Only the fixed GitHub updater endpoints use this exception to the tunnel.
+    // Android still enforces its own network policy; never change process routing.
+    static Network updateNetwork(Context c) {
+        if (MBoxVpnService.updateLockdownEnabled()) return null;
         ConnectivityManager manager = c.getSystemService(ConnectivityManager.class);
         if (manager == null) return null;
-        Network vpn = manager.getActiveNetwork();
-        if (vpn == null) return null;
-        NetworkCapabilities caps = manager.getNetworkCapabilities(vpn);
-        return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ? vpn : null;
+        // Before our VPN service starts, never override another VPN or a blocked default route.
+        if (!MBoxVpnService.hasUpdateService()) {
+            Network active = manager.getActiveNetwork();
+            return UnderlyingNetworkMonitor.isUsablePhysicalNetwork(manager, active) ? active : null;
+        }
+        return UnderlyingNetworkMonitor.selectPreferredNetwork(manager, null);
     }
 
-    /** Called on Activity resume and verified connection. No extra timer. */
+    static boolean networkUsable(Context c, Network network) {
+        if (MBoxVpnService.updateLockdownEnabled()) return false;
+        ConnectivityManager manager = c.getSystemService(ConnectivityManager.class);
+        return UnderlyingNetworkMonitor.isUsablePhysicalNetwork(manager, network)
+                && (MBoxVpnService.hasUpdateService() || network.equals(manager.getActiveNetwork()));
+    }
+
+    /** Called on Activity resume/refresh and verified connection. No extra timer. */
     static synchronized void maybeCheck(Context context) {
         if ("io.mbox.android.lab".equals(context.getPackageName()) || !production(context)) return;
-        if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) return;
         long now = SystemClock.elapsedRealtime();
         long interval = lastSuccessElapsed >= lastAttemptElapsed && lastSuccessElapsed != 0
                 ? INTERVAL_MS : RETRY_MS;
@@ -108,15 +118,15 @@ final class ReleaseUpdates {
     }
 
     private static void check(Context c, int startedGeneration) throws Exception {
-        Network vpn = vpnNetwork(c);
-        if (vpn == null) return;
+        Network network = updateNetwork(c);
+        if (network == null) return;
         // /latest gives the stable release even when many prereleases precede it.
-        String stableBody = get(vpn, API + "/latest", true);
+        String stableBody = get(c, network, API + "/latest", true);
         Offer stable = stableBody == null ? null : parse(new JSONObject(stableBody));
         if (stableBody != null && (stable == null || !ReleaseVersion.stable(stable.tag)))
             throw new IllegalStateException("Unsupported stable release metadata");
         Offer newest = stable;
-        JSONArray releases = new JSONArray(get(vpn, API + "?per_page=30", false));
+        JSONArray releases = new JSONArray(get(c, network, API + "?per_page=30", false));
         for (int i = 0; i < releases.length(); i++) {
             Offer r = parse(releases.optJSONObject(i));
             if (r == null) continue;
@@ -125,7 +135,7 @@ final class ReleaseUpdates {
         }
         String current = current(c);
         synchronized (ReleaseUpdates.class) {
-            if (startedGeneration != generation || vpnNetwork(c) == null) return;
+            if (startedGeneration != generation || !networkUsable(c, network)) return;
             SharedPreferences.Editor e = prefs(c).edit();
             store(e, false, current, stable, newest);
             store(e, true, current, stable, newest);
@@ -163,8 +173,9 @@ final class ReleaseUpdates {
         return result;
     }
 
-    private static String get(Network vpn, String url, boolean missingAllowed) throws Exception {
-        HttpsURLConnection request = (HttpsURLConnection) vpn.openConnection(new URL(url));
+    private static String get(Context c, Network network, String url, boolean missingAllowed) throws Exception {
+        if (!networkUsable(c, network)) throw new IllegalStateException("Update network unavailable");
+        HttpsURLConnection request = (HttpsURLConnection) network.openConnection(new URL(url), Proxy.NO_PROXY);
         try {
             request.setInstanceFollowRedirects(false);
             request.setConnectTimeout(5000);
@@ -179,7 +190,7 @@ final class ReleaseUpdates {
                 byte[] buffer = new byte[4096]; int count;
                 long deadline = SystemClock.elapsedRealtime() + 15_000;
                 while ((count = in.read(buffer)) != -1) {
-                    if (body.size() + count > MAX_BYTES || SystemClock.elapsedRealtime() > deadline)
+                    if (!networkUsable(c, network) || body.size() + count > MAX_BYTES || SystemClock.elapsedRealtime() > deadline)
                         throw new IllegalStateException("Release API limit exceeded");
                     body.write(buffer, 0, count);
                 }

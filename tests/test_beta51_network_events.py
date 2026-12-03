@@ -45,14 +45,59 @@ def test_monitor_handover_with_read_before_callback(tmp_path):
     """Compile the production monitor with a controllable Android API test double."""
     import subprocess
     sources = {
-        "android/net/Network.java": """package android.net; public class Network {}""",
+        "android/net/Network.java": """package android.net; public class Network {
+    public java.net.URLConnection openConnection(java.net.URL url, java.net.Proxy proxy) throws java.io.IOException {
+        throw new java.io.IOException("No real network in JVM harness");
+    }
+}""",
+        "android/content/Context.java": """package android.content;
+public class Context {
+    public android.net.ConnectivityManager cm;
+    public <T> T getSystemService(Class<T> t) { return t.isInstance(cm) ? t.cast(cm) : null; }
+    public static final int MODE_PRIVATE=0;
+    public String getPackageName() { return "io.mbox.android"; }
+    public Context getApplicationContext() { return this; }
+    public SharedPreferences getSharedPreferences(String n,int mode) { return null; }
+    public android.content.pm.PackageManager getPackageManager() { return null; }
+}""",
+        "android/content/SharedPreferences.java": """package android.content;
+public interface SharedPreferences {
+    boolean getBoolean(String k,boolean d); String getString(String k,String d); long getLong(String k,long d);
+    Editor edit(); interface Editor {
+        Editor putBoolean(String k,boolean v); Editor putString(String k,String v); Editor putLong(String k,long v); void apply();
+    }
+}""",
+        "android/content/pm/PackageManager.java": """package android.content.pm; public class PackageManager {
+    public static class Info { public String versionName; }
+    public Info getPackageInfo(String p,int flags) { return null; }
+}""",
+        "android/app/NotificationManager.java": """package android.app; public class NotificationManager { public void cancel(int n) {} }""",
+        "org/json/JSONObject.java": """package org.json; public class JSONObject {
+    public JSONObject(String s) {} public boolean optBoolean(String k,boolean d){return d;}
+    public String optString(String k,String d){return d;} public String optString(String k){return "";}
+    public long optLong(String k,long d){return d;} public JSONArray optJSONArray(String k){return null;}
+}""",
+        "org/json/JSONArray.java": """package org.json; public class JSONArray {
+    public JSONArray(String s) {} public int length(){return 0;} public JSONObject optJSONObject(int i){return null;}
+}""",
+        "io/mbox/android/MBoxVpnService.java": """package io.mbox.android; public class MBoxVpnService {
+    static boolean service, lockdown;
+    static boolean hasUpdateService(){return service;}
+    static boolean updateLockdownEnabled(){return lockdown;}
+}""",
         "android/net/NetworkCapabilities.java": """package android.net;
 public class NetworkCapabilities {
     public static final int NET_CAPABILITY_INTERNET=1, NET_CAPABILITY_NOT_VPN=2,
         NET_CAPABILITY_VALIDATED=3, NET_CAPABILITY_NOT_METERED=4,
         TRANSPORT_VPN=5, TRANSPORT_ETHERNET=6, TRANSPORT_WIFI=7, TRANSPORT_CELLULAR=8;
-    public boolean hasCapability(int c) { return true; }
-    public boolean hasTransport(int t) { return false; }
+    public boolean vpn, internet=true, validated=true;
+    public boolean hasCapability(int c) {
+        if (c==NET_CAPABILITY_NOT_VPN) return !vpn;
+        if (c==NET_CAPABILITY_INTERNET) return internet;
+        if (c==NET_CAPABILITY_VALIDATED) return validated;
+        return true;
+    }
+    public boolean hasTransport(int t) { return t==TRANSPORT_VPN && vpn; }
 }""",
         "android/net/NetworkRequest.java": """package android.net;
 public class NetworkRequest { public static class Builder {
@@ -62,6 +107,7 @@ public class NetworkRequest { public static class Builder {
         "android/net/ConnectivityManager.java": """package android.net;
 public class ConnectivityManager {
     public Network active;
+    public java.util.Map<Network,NetworkCapabilities> networks;
     public NetworkCallback callback;
     public static class NetworkCallback {
         public void onAvailable(Network n) {}
@@ -69,8 +115,8 @@ public class ConnectivityManager {
         public void onCapabilitiesChanged(Network n, NetworkCapabilities c) {}
     }
     public Network getActiveNetwork() { return active; }
-    public Network[] getAllNetworks() { return active == null ? new Network[0] : new Network[]{active}; }
-    public NetworkCapabilities getNetworkCapabilities(Network n) { return n == active ? new NetworkCapabilities() : null; }
+    public Network[] getAllNetworks() { return networks != null ? networks.keySet().toArray(new Network[0]) : active == null ? new Network[0] : new Network[]{active}; }
+    public NetworkCapabilities getNetworkCapabilities(Network n) { return networks != null ? networks.get(n) : n == active ? new NetworkCapabilities() : null; }
     public void registerNetworkCallback(NetworkRequest r, NetworkCallback c) { callback=c; }
     public void unregisterNetworkCallback(NetworkCallback c) { callback=null; }
 }""",
@@ -86,6 +132,7 @@ public class ConnectivityManager {
 }""",
         "android/os/SystemClock.java": """package android.os; public class SystemClock {
     public static long uptimeMillis() { return System.nanoTime()/1000000; }
+    public static long elapsedRealtime() { return uptimeMillis(); }
 }""",
         "io/mbox/android/MonitorHarness.java": """package io.mbox.android;
 import android.net.*;
@@ -116,6 +163,48 @@ public class MonitorHarness {
             cm.callback.onCapabilitiesChanged(b,new NetworkCapabilities()); Handler.drain();
             check(old.size()==4);
         }
+        // The updater uses the same one-shot selector, without owning a callback.
+        Network vpn=new Network(), wifi=new Network(), mobile=new Network(), local=new Network();
+        NetworkCapabilities v=new NetworkCapabilities(); v.vpn=true;
+        NetworkCapabilities w=new NetworkCapabilities(); w.validated=false;
+        NetworkCapabilities cell=new NetworkCapabilities();
+        NetworkCapabilities noInternet=new NetworkCapabilities(); noInternet.internet=false;
+        cm.networks=new java.util.LinkedHashMap<>(); cm.active=vpn;
+        cm.networks.put(vpn,v); cm.networks.put(wifi,w); cm.networks.put(mobile,cell); cm.networks.put(local,noInternet);
+        check(UnderlyingNetworkMonitor.selectPreferredNetwork(cm,null)==mobile);
+        check(!UnderlyingNetworkMonitor.isUsablePhysicalNetwork(cm,vpn));
+        check(!UnderlyingNetworkMonitor.isUsablePhysicalNetwork(cm,local));
+        cm.networks.remove(mobile);
+        check(UnderlyingNetworkMonitor.selectPreferredNetwork(cm,null)==wifi);
+        check(!UnderlyingNetworkMonitor.isUsablePhysicalNetwork(cm,mobile));
+        cm.networks.remove(wifi);
+        check(UnderlyingNetworkMonitor.selectPreferredNetwork(cm,null)==null);
+        cm.networks.put(mobile,cell); cm.active=mobile;
+        check(UnderlyingNetworkMonitor.selectPreferredNetwork(cm,null)==mobile);
+        check(UnderlyingNetworkMonitor.selectPreferredNetwork(null,null)==null);
+        check(cm.callback==null);
+        // Exercise the actual updater's network policy with controlled Android API doubles.
+        android.content.Context ctx=new android.content.Context(); ctx.cm=cm;
+        check(ReleaseUpdates.updateNetwork(ctx)==mobile);
+        check(ReleaseUpdates.networkUsable(ctx,mobile));
+        cm.active=vpn;
+        check(ReleaseUpdates.updateNetwork(ctx)==null); // no own service: respect another VPN
+        check(!ReleaseUpdates.networkUsable(ctx,mobile));
+        MBoxVpnService.service=true;
+        check(ReleaseUpdates.updateNetwork(ctx)==mobile); // MBox owns the VPN
+        check(!ReleaseUpdates.networkUsable(ctx,vpn));
+        MBoxVpnService.lockdown=true;
+        check(ReleaseUpdates.updateNetwork(ctx)==null);
+        check(!ReleaseUpdates.networkUsable(ctx,mobile));
+        MBoxVpnService.lockdown=false;
+        check(ReleaseUpdates.networkUsable(ctx,mobile));
+        cm.networks.remove(mobile);
+        check(!ReleaseUpdates.networkUsable(ctx,mobile));
+        check(ReleaseUpdates.updateNetwork(ctx)==null);
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"").downloadable());
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"sha256:invalid").downloadable());
+        check(new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"sha256:"+"a".repeat(64)).downloadable());
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",ReleaseUpdates.MAX_APK+1,"sha256:"+"a".repeat(64)).downloadable());
         System.out.println("Monitor OK");
     }
 }""",
@@ -129,7 +218,8 @@ public class MonitorHarness {
     classes = tmp_path / "classes"
     classes.mkdir()
     subprocess.run(["javac", "--release", "17", "-d", str(classes),
-                    str(JAVA / "UnderlyingNetworkMonitor.java"), *paths], check=True, timeout=30)
+                    str(JAVA / "UnderlyingNetworkMonitor.java"),
+                    str(JAVA / "ReleaseUpdates.java"), str(JAVA / "ReleaseVersion.java"), *paths], check=True, timeout=30)
     result = subprocess.run(["java", "-cp", str(classes), "io.mbox.android.MonitorHarness"],
                             capture_output=True, text=True, check=True, timeout=10)
     assert "Monitor OK" in result.stdout

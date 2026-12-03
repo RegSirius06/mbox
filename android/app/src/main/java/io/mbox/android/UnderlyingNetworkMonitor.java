@@ -124,8 +124,14 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
     }
 
     private Network selectPreferredNetwork() {
+        return selectPreferredNetwork(connectivityManager, current);
+    }
+
+    // One-shot reads for the updater reuse the carrier selection without a new callback.
+    static Network selectPreferredNetwork(ConnectivityManager connectivityManager, Network current) {
+        if (connectivityManager == null) return null;
         Network active = connectivityManager.getActiveNetwork();
-        if (isUsablePhysicalNetwork(active)) {
+        if (isUsablePhysicalNetwork(connectivityManager, active)) {
             return active;
         }
 
@@ -148,8 +154,8 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
         return best;
     }
 
-    private boolean isUsablePhysicalNetwork(Network network) {
-        if (network == null) {
+    static boolean isUsablePhysicalNetwork(ConnectivityManager connectivityManager, Network network) {
+        if (connectivityManager == null || network == null) {
             return false;
         }
         return isUsablePhysicalCapabilities(connectivityManager.getNetworkCapabilities(network));

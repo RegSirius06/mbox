@@ -17,3 +17,5 @@
 - Credentials, profile URLs, PSKs, private keys, tokens and raw diagnostics are secrets. Export only sanitized event evidence. No automatic log upload. External egress routing and DNS policy require separate operator review.
 
 See [acceptance](BETA52_STATUS.md), [release checklist](../RELEASE_CHECKLIST.md), [TLS rotation](QUIC_TLS_ROTATION.md) and [camouflage limitations](TRAFFIC_CAMOUFLAGE_LIMITS.md). Report vulnerabilities privately without publishing secrets or user data.
+
+**RC.1 development (#31):** the updater is an explicit, narrowly scoped physical-network exception for public GitHub release metadata and approved APK asset hosts. No application-wide exclusion, routing changes or system Lockdown bypass. See [updater acceptance](RC1_UPDATER.md); physical verification remains mandatory.

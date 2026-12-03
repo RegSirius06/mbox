@@ -3,7 +3,6 @@ package io.mbox.android;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.view.View;
 import android.widget.Button;
@@ -23,16 +22,19 @@ final class UpdatePanel extends LinearLayout {
     UpdatePanel(Activity a) {
         super(a); activity = a;
         setOrientation(VERTICAL);
-        int pad = (int)(12 * a.getResources().getDisplayMetrics().density);
-        setPadding(pad, pad, pad, pad);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(a.getColor(R.color.mbox_surface)); bg.setCornerRadius(pad);
-        bg.setStroke(1, a.getColor(R.color.mbox_border)); setBackground(bg);
+        int pad = (int)(24 * a.getResources().getDisplayMetrics().density);
+        setPadding(pad, pad / 2, pad, pad / 2);
         label = new TextView(a); label.setTextColor(a.getColor(R.color.mbox_text)); label.setTextSize(15);
         detail = new TextView(a); detail.setTextColor(a.getColor(R.color.mbox_muted)); detail.setTextSize(13);
         progress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); progress.setMax(100);
-        action = new Button(a); action.setAllCaps(false);
-        addView(label); addView(detail); addView(progress); addView(action);
+        action = new Button(a, null, 0, R.style.MBoxDialogPrimaryButton);
+        action.setBackgroundResource(R.drawable.mbox_dialog_primary);
+        action.setTextColor(a.getColor(R.color.mbox_on_primary_bg));
+        action.setAllCaps(false);
+        addView(label); addView(detail); addView(progress);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, -2);
+        actionParams.topMargin = pad / 2;
+        addView(action, actionParams);
         refresh();
     }
     private String tr(String en, String ru) { return UiLanguage.text(activity, en, ru); }
@@ -42,7 +44,7 @@ final class UpdatePanel extends LinearLayout {
         boolean downloading = UpdateDownload.busy();
         if (offer == null && !downloading) { setVisibility(GONE); return; }
         setVisibility(VISIBLE);
-        label.setText(tr("MBox update · ", "Обновление MBox · ") + (downloading ? s.tag : offer.tag));
+        label.setText(tr("Version ", "Версия ") + (downloading ? s.tag : offer.tag));
         boolean same = offer != null && offer.tag.equals(s.tag);
         boolean ready = same && "ready".equals(s.state) && UpdateDownload.file(activity).isFile();
         progress.setVisibility(downloading || ready ? VISIBLE : GONE);
@@ -51,11 +53,18 @@ final class UpdatePanel extends LinearLayout {
             progress.setProgress(pct);
             detail.setText(String.format(Locale.getDefault(), "%.1f / %.1f MiB · %d%%",
                     s.received / 1048576.0, s.total / 1048576.0, pct));
+        } else if (MBoxVpnService.updateLockdownEnabled()) {
+            detail.setText(tr("Direct updates are unavailable while Android Lockdown is enabled.",
+                    "Прямая загрузка недоступна при включённом Lockdown Android."));
+        } else if (same && "no_network".equals(s.state)) {
+            detail.setText(tr("No direct Internet route. Check Wi-Fi, mobile data and Android VPN settings.",
+                    "Нет прямого доступа к интернету. Проверьте Wi-Fi, мобильную сеть и настройки VPN."));
         } else if (same && "error".equals(s.state)) {
-            detail.setText(tr("Download or APK verification failed. Try again.", "Ошибка загрузки или проверки APK. Повторите попытку."));
+            detail.setText(tr("Direct download or APK verification failed. Check network and Android VPN settings, then retry.",
+                    "Ошибка прямой загрузки или проверки APK. Проверьте сеть и настройки VPN, затем повторите попытку."));
         } else detail.setText(offer.downloadable()
-                ? tr("Download through MBox VPN", "Загрузка через MBox VPN")
-                : tr("APK not available in this release", "APK отсутствует в этом релизе"));
+                ? tr("Download directly from GitHub, without MBox VPN", "Загрузка напрямую с GitHub, без MBox VPN")
+                : tr("APK or SHA-256 missing in this release", "APK или SHA-256 отсутствует в этом релизе"));
         action.setEnabled(true);
         if (downloading) {
             action.setText(tr("Cancel download", "Отменить загрузку"));
@@ -68,7 +77,7 @@ final class UpdatePanel extends LinearLayout {
             action.setOnClickListener(v -> perform(() -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ReleaseUpdates.releasesUrl())))));
         } else {
             action.setText(tr("Download update", "Скачать обновление"));
-            action.setEnabled(MBoxVpnService.getState() == MBoxVpnService.State.CONNECTED);
+            // No CONNECTED gate; the worker validates the physical network and Lockdown.
             action.setOnClickListener(v -> UpdateDownload.start(activity, offer));
         }
     }

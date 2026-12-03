@@ -15,12 +15,16 @@ def test_settings_clipboard_first_and_manual_import_fourth():
     assert 'MBOX_BETA43_RELEASE_UPDATES_FINAL' in settings
 
 
-def test_github_link_visible_on_home_and_release_check_vpn_only():
+def test_github_link_visible_on_home_and_release_check_direct_only():
     assert 'releases.setOnClickListener(v -> openGithubReleases())' in MAIN
     assert 'ReleaseUpdates.maybeCheck(this)' in MAIN
-    assert 'caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)' in UPDATES
-    assert 'vpn.openConnection(new URL(url))' in UPDATES
-    assert 'getState() != MBoxVpnService.State.CONNECTED' in UPDATES
+    assert 'UnderlyingNetworkMonitor.selectPreferredNetwork(' in UPDATES
+    assert 'network.openConnection(new URL(url), Proxy.NO_PROXY)' in UPDATES
+    assert 'MBoxVpnService.State.CONNECTED' not in UPDATES
+    assert 'MBoxVpnService.updateLockdownEnabled()' in UPDATES
+    assert '!networkUsable(c, network)' in UPDATES
+    assert 'digest.matches(' in UPDATES
+    assert 'bindProcessToNetwork(' not in UPDATES
     assert 'https://api.github.com/repos/RegSirius06/mbox/releases' in UPDATES
     assert 'https://github.com/RegSirius06/mbox/releases' in UPDATES
     assert 'setInstanceFollowRedirects(false)' in UPDATES

@@ -13,6 +13,6 @@
 - [ ] Build original production-signed APK with `bash tools/build-release-apk.sh` after final commit; verify `tools/check-production-apk.sh`, checksum and in-place upgrade from published beta.5.1. Do not rename versionCode 13 APK as 5.2.
 - [ ] Confirm known REG.RU HTTP 500 and provider resource risk are documented; do not claim independent audit or universal availability. Verify deployment-specific QUIC TLS trust/expiry.
 - [ ] Owner review, merge, CI, new immutable tag `v1.0.0-beta.5.2`, publish as prerelease only. Fill PENDING fields outside Git from final build; attach APK and checksum. Never overwrite an existing tag or release.
-- [ ] Verify updater stable/beta selection, VPN-only download, signer rejection, and Android installer. Close only verified issues; no blanket milestone closure.
+- [ ] Verify updater stable/beta selection, signer rejection, and Android installer. For RC.1 verify the new [direct updater acceptance matrix](docs/RC1_UPDATER.md) (#31); published beta.5.2 remains VPN-only. Close only verified issues; no blanket milestone closure.
 
 Keep PENDING placeholders in the tracked draft template. Do not commit the self-referential final Git SHA or checksum of a subsequently rebuilt artifact.

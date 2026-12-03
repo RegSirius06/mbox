@@ -114,6 +114,13 @@ public class MBoxVpnService extends VpnService {
     private UnderlyingNetworkMonitor networkMonitor;
     private BroadcastReceiver wakeReceiver;
 
+    private static volatile MBoxVpnService instance;
+    static boolean hasUpdateService() { return instance != null; }
+    static boolean updateLockdownEnabled() {
+        MBoxVpnService service = instance;
+        return service != null && service.isLockdownEnabled();
+    }
+
     public static State getState() {
         return state;
     }
@@ -140,6 +147,7 @@ public class MBoxVpnService extends VpnService {
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         MBoxEventLog.event(this, "APP_SERVICE_CREATED");
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         manager.createNotificationChannel(new NotificationChannel(
@@ -1264,6 +1272,7 @@ public class MBoxVpnService extends VpnService {
             catch (IllegalArgumentException ignored) { }
             wakeReceiver = null;
         }
+        if (instance == this) instance = null;
         super.onDestroy();
     }
 
