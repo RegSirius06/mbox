@@ -1,4 +1,4 @@
-# RC.1 updater: direct physical network (#31)
+# 1.0.0-rc.1 updater: direct physical network (#31)
 
 [Русский](ru/RC1_UPDATER.md) · [Security](SECURITY.md)
 

@@ -1,8 +1,17 @@
-# MBox 1.0.0-beta.5.2 — prerelease preparation
+# MBox 1.0.0-rc.1 — preparation, not published
 
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+Android versionCode 15. Development branch, not an accepted release. MBD3-only and independent updater implemented; Debug Tools and Event Log retained. The published beta.5.2 remains unchanged.
 
-[Русский](ru/STATUS.md) · [Acceptance checkpoint](BETA52_STATUS.md) · [Migration](BETA52_MIGRATION.md) · [Checklist](../RELEASE_CHECKLIST.md)
+## Preliminary evidence
 
-Android AUTO prefers MBD3, with MBD2 compatibility fallback. Origin restart passed; full reboot passed by maintainer report. Publication still requires #59 and remaining acceptance.
+For local commit `bd21c6c`, the maintainer confirmed 451 Python tests, Go race tests for client, server, relay, MBD3, APTCP bridge and lab, and three passing `TestMBD3HTTPIndependentSessions` E2E runs with six carrier replacements. These are not final RC APK, real Android carrier or physical security acceptance results.
+
+## Acceptance
+
+- [ ] Final CI, Go race, E2E, Android build and signing on the final commit.
+- [ ] Physical Android sleep/Doze, QUIC/HTTPS, network, Lockdown, IPv4/IPv6/DNS/UDP leaks, updates and profile switching (#30, #31, #54).
+- [ ] Installation, migration, rollback (#32), FastCGI and HTTPS (#28, #41), matched battery measurements (#29).
+- [ ] Reproducible security tests in isolated staging (#61), fix blockers and retest; independent review #55 remains separate.
+- [ ] Signed APK, documentation, owner review, tag and publication (#62). No tag or production upgrade before acceptance.
+
+See [migration](RC1_MBD3_ONLY.md), [updater](RC1_UPDATER.md), [beta.5.2 history](BETA52_STATUS.md), [checklist](../RELEASE_CHECKLIST.md).

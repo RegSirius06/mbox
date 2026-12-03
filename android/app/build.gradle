@@ -11,8 +11,8 @@ android {
         applicationId 'io.mbox.android'
         minSdk 29
         targetSdk 36
-        versionCode 14
-        versionName '1.0.0-beta.5.2'
+        versionCode 15
+        versionName '1.0.0-rc.1'
 
         manifestPlaceholders = [mboxProvisioningHost: providers.gradleProperty('mboxProvisioningHost').orElse('provision.invalid').get()]
 

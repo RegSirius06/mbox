@@ -1,7 +1,7 @@
 # MBox 1.0.0-beta.5.2 — состояние приёмки
 
 <!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](BETA52_STATUS.md).
+> Исторический документ beta.5.2 или более ранней версии. Актуальные требования RC.1: [статус](STATUS.md). Результаты и команды ниже относятся к исходной версии.
 
 [English](../BETA52_STATUS.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md) · [Issues](https://github.com/RegSirius06/mbox/milestone/3)
 

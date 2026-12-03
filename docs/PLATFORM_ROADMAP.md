@@ -1,7 +1,7 @@
 # MBox platform support and roadmap
 
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+<!-- MBOX-RC1-DOCS -->
+> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](STATUS.md).
 
 > **1.0.0-beta.5.2:** signed Android ARM64 app includes QUIC and HTTPS. See [current status](STATUS.md).
 
@@ -30,6 +30,6 @@ This is a roadmap, not a commitment or release schedule. Cross-platform contribu
 ## Release direction
 
 - beta.5.2: MBD3/APTCP stabilization, MBD3 preferred by Android AUTO, MBD2 compatibility fallback.
-- Planned 1.0.0-rc.1: remove MBD2 from the new client and plan an explicit server migration for older clients; preserve QUIC/HTTPS AUTO and developer diagnostics. Keep UI changes modest. Complete outstanding reliability checks and security testing before publishing the candidate.
+- 1.0.0-rc.1 (development): MBD2 removed from client and Origin, independent updater, explicit migration before deployment; QUIC/HTTPS AUTO and developer diagnostics retained. Keep UI changes modest. Complete outstanding reliability checks and security testing before publishing the candidate.
 - Stable 1.0.0: publish a separate signed build after RC acceptance and field feedback; remove developer-only screens and diagnostic switches while preserving security, recovery and ordinary connection status. Recheck the final artifact; critical findings require a new candidate.
 - After 1.0.0: per-app split tunneling ([#44](https://github.com/RegSirius06/mbox/issues/44)), DIRECT IP/domain rules via subscriptions ([#45](https://github.com/RegSirius06/mbox/issues/45)), UI polish ([#46](https://github.com/RegSirius06/mbox/issues/46)). No target milestone yet.

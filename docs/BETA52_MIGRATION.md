@@ -1,7 +1,7 @@
 # Migration to beta.5.2
 
 <!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+> Historical beta.5.2 or earlier material. Current RC.1 requirements: [status](STATUS.md). Results and commands below belong to the original version.
 
 [Русский](ru/BETA52_MIGRATION.md) · [Server setup](SERVER_QUICKSTART.md) · [Checklist](../RELEASE_CHECKLIST.md)
 

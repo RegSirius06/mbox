@@ -4,10 +4,10 @@ import importlib.util
 ROOT=Path(__file__).resolve().parents[1]
 
 def test_release_docs10_version_and_paired_entrypoints():
-    assert (ROOT/'VERSION').read_text().strip()=='1.0.0-beta.5.2'
+    assert (ROOT/'VERSION').read_text().strip()=='1.0.0-rc.1'
     for name in ('README','RELEASE_NOTES','RELEASE_CHECKLIST','CHANGELOG'):
-        assert '1.0.0-beta.5.2' in (ROOT/f'{name}.md').read_text()
-        assert '1.0.0-beta.5.2' in (ROOT/f'{name}.ru.md').read_text()
+        assert '1.0.0-rc.1' in (ROOT/f'{name}.md').read_text()
+        assert '1.0.0-rc.1' in (ROOT/f'{name}.ru.md').read_text()
     for p in ('docs/GETTING_STARTED.md','docs/ru/GETTING_STARTED.md',
               'docs/SERVER_QUICKSTART.md','docs/ru/SERVER_QUICKSTART.md'):
         assert (ROOT/p).is_file()
@@ -17,8 +17,8 @@ def test_release_docs10_does_not_claim_completed_metrics():
     b=(ROOT/'RELEASE_NOTES.ru.md').read_text()
     assert 'CPU' in a and 'CPU' in b
     assert 'not' in a and 'не' in b
-    assert 'versionCode 14' in a and 'versionCode 14' in b
-    assert '1.0.0-beta.5.2' in a and '1.0.0-beta.5.2' in b  # working release gate
+    assert 'versionCode 15' in a and 'versionCode 15' in b
+    assert '1.0.0-rc.1' in a and '1.0.0-rc.1' in b  # working release gate
 
 def test_release_docs10_checker_is_read_only_and_passes():
     p=ROOT/'tools/check-release-docs.py'

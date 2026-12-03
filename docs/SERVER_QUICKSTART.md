@@ -1,9 +1,9 @@
-# Server setup — 1.0.0-beta.5.2
+# Server setup — 1.0.0-rc.1
 
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+<!-- MBOX-RC1-DOCS -->
+> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](STATUS.md).
 
-For beta.5.2, enable MBD3 explicitly on a compatible Origin and retain MBD2 for older clients. See [migration](BETA52_MIGRATION.md) before upgrade/rollback. Do not change keys, egress or relay solely for an APK update. `--check` is a preflight, not proof of upgrade success; account for possible tool downloads.
+RC.1 requires MBD3. Follow [migration](RC1_MBD3_ONLY.md) before upgrade/rollback; do not upgrade production before clients migrate. `--check` is only a preflight.
 
 [Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md)
 
@@ -23,7 +23,7 @@ The check is a preflight; it is not proof of a successful installation. Fresh in
 
 ## Existing deployment
 
-Back up configuration, server keys, SQLite users and subscription data before a maintenance window. Clients before beta.5 are not wire-compatible; coordinate their client/profile refresh. beta.5 and beta.5.1 interoperate in short maintainer tests. Do not discard users or rotate keys solely for this upgrade.
+Back up configuration, server keys, SQLite users and subscription data before a maintenance window. MBD2-only clients are incompatible. Verify MBD3 on the old Origin before upgrading. Preserve users and keys.
 
 ```bash
 bash install.sh --check

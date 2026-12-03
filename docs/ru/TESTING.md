@@ -1,9 +1,9 @@
-# Тестирование — MBox 1.0.0-beta.5.2
+# Тестирование — MBox 1.0.0-rc.1
 
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](BETA52_STATUS.md).
+<!-- MBOX-RC1-DOCS -->
+> **1.0.0-rc.1 — подготовка релиз-кандидата (не опубликован).** Android versionCode 15; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](STATUS.md).
 
-[English](../TESTING.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md) · [Доказательства](BETA52_STATUS.md)
+[English](../TESTING.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md) · [Доказательства](STATUS.md)
 
 Из корня репозитория, с фиксацией фактического коммита и среды:
 
@@ -16,12 +16,12 @@ python3 -m pytest -q tests
 for d in common/noise common/controlmeta common/flowctl common/wire common/udpwire common/dgram common/mbd3 common/aptcpbridge lab/aptcp client server relay; do
   (cd "$d" && go vet . && go test -race .) || exit 1
 done
-MBOX_MBD3_E2E=1 MBOX_MBD3_GATEWAYS=1 MBOX_MBD3_UDP=1 go test -race -count=3 -run '^TestMBD3HTTPBothProtocols$' -timeout=10m ./server
+MBOX_MBD3_E2E=1 MBOX_MBD3_GATEWAYS=1 MBOX_MBD3_UDP=1 go test -race -count=3 -run '^TestMBD3HTTPIndependentSessions$' -timeout=10m ./server
 (cd native-quic && go vet ./... && go test -race -count=1 ./...)
 ```
 
-E2E с защищёнными адаптерными заглушками не равен реальному Android QUIC/Cronet. Проверить опубликованных MBD2-клиентов и новый MBD3 на целевом Origin, подписанное обновление поверх, все режимы протокола/транспорта, UDP, переключение профиля, явный egress, подписки v2, отклонение старого OPEN, неверных учётных данных и маршрутов.
+E2E с защищёнными адаптерными заглушками не равен реальному Android QUIC/Cronet. Проверить отказ MBD2 OPEN и MBD3 на целевом Origin, подписанное обновление поверх, все режимы транспорта, UDP, переключение профиля, явный egress, подписки v2, отклонение старого OPEN, неверных учётных данных и маршрутов.
 
 На согласованном staging проверить restart, потерю QUIC, ошибки HTTPS, длительный offline, сон/Doze, падение процесса, fallback, чистую установку/откат. Измерять первый полезный ответ приложению и физические утечки, а не только смену CONNECTED. Фиксировать потерю carrier, решение RESUME, новое ядро, подтверждённый путь и полезный ответ. Проверить TUN/HEV при recovery и отмену STOP. Сравнивать батарею/ресурсы при одинаковых устройстве, сети и нагрузке. См. [физический план](ANDROID_FAIL_CLOSED_TEST_PLAN.md).
 
-Пропущенные CI jobs, отчёт о reboot или CI предыдущего коммита не заменяют итоговую приёмку. См. [статус](BETA52_STATUS.md).
+Пропущенные CI jobs, отчёт о reboot или CI предыдущего коммита не заменяют итоговую приёмку. См. [статус](STATUS.md).

@@ -1,4 +1,4 @@
-# RC.1 development: MBD3-only (#60)
+# 1.0.0-rc.1 development: MBD3-only (#60)
 
 This describes the development branch, not the published beta.5.2 release.
 MBD3 OPEN and its authenticated version reply are now mandatory on both
