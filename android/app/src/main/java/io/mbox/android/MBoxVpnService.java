@@ -1122,7 +1122,8 @@ public class MBoxVpnService extends VpnService {
                 TProxyService.TProxyStopService();
             }
         } catch (Throwable error) {
-            Log.w(TAG, "HEV stop failed", error);
+            // Security invariant: class name only; third-party HEV messages are unbounded.
+            Log.w(TAG, "HEV stop failed code=" + error.getClass().getName());
         }
         try {
             if (tun != null) {

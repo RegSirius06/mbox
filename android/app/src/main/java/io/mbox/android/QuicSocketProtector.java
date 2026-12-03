@@ -64,7 +64,9 @@ final class QuicSocketProtector implements Closeable {
                 } catch (IOException failure) {
                     // Fail closed: the Go client will close its socket on NACK.
                     android.util.Log.w("MBox", "QUIC_DIAG stage=ANDROID_BIND code=FAIL reason="
-                            + failure.getClass().getSimpleName() + ": " + failure.getMessage());
+                            + failure.getClass().getSimpleName());
+                    // Security invariant: exception class name only, never getMessage():
+                    // I/O exception messages can embed path or system-level detail.
                 } finally {
                     if (fds != null) for (FileDescriptor fd : fds) {
                         try { Os.close(fd); } catch (Exception ignored) { }

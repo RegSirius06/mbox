@@ -36,7 +36,8 @@ public final class MBoxTileService extends TileService {
             startForegroundService(new Intent(this, MBoxVpnService.class)
                     .setAction(MBoxVpnService.ACTION_START));
         } catch (RuntimeException denied) {
-            Log.w(TAG, "QS tile: direct VPN start unavailable", denied);
+            // Security invariant: class name only; platform exception text is unbounded.
+            Log.w(TAG, "QS tile: direct VPN start unavailable code=" + denied.getClass().getName());
             openForConsent();
         }
     }
