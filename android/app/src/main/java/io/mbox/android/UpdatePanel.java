@@ -19,6 +19,7 @@ final class UpdatePanel extends LinearLayout {
     private final TextView label, detail;
     private final ProgressBar progress;
     private final Button action;
+    private boolean testComplete;
     UpdatePanel(Activity a) {
         super(a); activity = a;
         setOrientation(VERTICAL);
@@ -66,13 +67,15 @@ final class UpdatePanel extends LinearLayout {
                 ? tr("Download directly from GitHub, without MBox VPN", "Загрузка напрямую с GitHub, без MBox VPN")
                 : tr("APK or SHA-256 missing in this release", "APK или SHA-256 отсутствует в этом релизе"));
         action.setEnabled(true);
-        if (same && ReleaseUpdates.isTestOffer(offer) && "test_downgrade".equals(s.state)) {
+        action.setVisibility(VISIBLE);
+        testComplete = UpdateTest.ENABLED && same && UpdateTest.isOffer(offer)
+                && !downloading && "test_downgrade".equals(s.state);
+        if (UpdateTest.ENABLED && testComplete) {
             progress.setVisibility(VISIBLE);
             progress.setProgress(100);
-            detail.setText(tr("Test passed: APK verified; Android downgrade blocked.",
-                    "Тест пройден: APK проверен; установка старой версии запрещена."));
-            action.setText(tr("Installation blocked", "Установка заблокирована"));
-            action.setEnabled(false);
+            detail.setText(tr("Test passed: APK verified. An older or equal version cannot be installed as an update.",
+                    "Тест пройден: APK проверен. Установка старой или равной версии как обновления запрещена."));
+            action.setVisibility(GONE);
             action.setOnClickListener(null);
         } else if (downloading) {
             action.setText(tr("Cancel download", "Отменить загрузку"));
@@ -117,6 +120,9 @@ final class UpdatePanel extends LinearLayout {
                 else {
                     shownTag = tag;
                     panel.refresh();
+                    if (UpdateTest.ENABLED && panel.testComplete)
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(
+                                UiLanguage.text(activity, "Close", "Закрыть"));
                 }
                 return;
             }
@@ -128,18 +134,20 @@ final class UpdatePanel extends LinearLayout {
                     .setView(panel)
                     .setNegativeButton(UiLanguage.text(activity, "Later", "Позже"), null)
                     .create();
-            final boolean diagnostic = ReleaseUpdates.isTestOffer(offer);
+            final boolean diagnostic = UpdateTest.ENABLED && UpdateTest.isOffer(offer);
             next.setOnDismissListener(ignored -> {
                 if (dialog == next) { dialog = null; panel = null; }
-                if (started && diagnostic) {
+                if (UpdateTest.ENABLED && started && diagnostic) {
                     if (UpdateDownload.busy()) UpdateDownload.cancel();
-                    ReleaseUpdates.endTest(offer);
+                    UpdateTest.endTest(offer);
                     testFinished = true;
                 }
             });
             dialog = next;
             shownTag = tag;
             next.show();
+            if (UpdateTest.ENABLED && panel.testComplete)
+                next.getButton(AlertDialog.BUTTON_NEGATIVE).setText(UiLanguage.text(activity, "Close", "Закрыть"));
         }
     }
 

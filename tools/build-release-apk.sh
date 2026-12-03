@@ -26,9 +26,12 @@ VERSION="$(cat "$ROOT/VERSION")"
 [[ "$VERSION" == 1.0.0-rc.1 ]] || { echo "Expected rc.1 source version; found: $VERSION" >&2; exit 1; }
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
 export PATH="$JAVA_HOME/bin:$PATH"
+DIAGNOSTICS=${MBOX_DIAGNOSTICS:-0}
+case "$DIAGNOSTICS" in 0) DIAGNOSTICS_FLAG=false ;; 1) DIAGNOSTICS_FLAG=true ;; *) echo 'MBOX_DIAGNOSTICS must be 0 or 1' >&2; exit 2 ;; esac
+echo "MBox diagnostics: $DIAGNOSTICS_FLAG"
 umask 077
 "$ROOT/android/tools/build-core.sh"
-(cd "$ROOT/android" && ./gradlew assembleRelease)
+(cd "$ROOT/android" && ./gradlew assembleRelease -PmboxDiagnostics="$DIAGNOSTICS_FLAG")
 UNSIGNED="$ROOT/android/app/build/outputs/apk/release/app-release-unsigned.apk"
 [[ -s "$UNSIGNED" ]] || { echo "Missing unsigned release APK: $UNSIGNED" >&2; exit 1; }
 # Fail closed before signing: native QUIC must exist and personal debug
@@ -44,12 +47,14 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
 print('PASS: release contains core and QUIC; no debug endpoint assets')
 PYAPK
 OUT="$ROOT/dist/release"
+if [[ $DIAGNOSTICS_FLAG == true ]]; then OUT="$ROOT/dist/diagnostics"; fi
 mkdir -p "$OUT"
 TMP="$(mktemp -d "$OUT/.mbox-sign.XXXXXXXX")"
 trap 'rm -rf -- "$TMP"' EXIT
 "$ZIPALIGN" -P 16 -f 4 "$UNSIGNED" "$TMP/aligned.apk"
 ARTIFACT="$OUT/MBox-$VERSION-android-arm64.apk"
 [[ ! -e "$ARTIFACT" ]] || { echo "Release artifact already exists: $ARTIFACT (remove deliberately if rebuilding)" >&2; exit 1; }
+python3 "$ROOT/tools/check-diagnostics-apk.py" "$UNSIGNED" "$DIAGNOSTICS_FLAG"
 # apksigner prompts securely for the keystore password if needed. Never pass
 # keystore passwords on the CLI or log them.
 "$APKSIGNER" sign --ks "$MBOX_RELEASE_KEYSTORE" --ks-key-alias "$MBOX_RELEASE_KEY_ALIAS" --out "$TMP/signed.apk" "$TMP/aligned.apk"

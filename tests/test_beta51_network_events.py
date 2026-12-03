@@ -67,50 +67,7 @@ public interface SharedPreferences {
     public static class Info { public String versionName; }
     public Info getPackageInfo(String p,int flags) { return null; }
 }""",
-        # UI-only dependencies of ReleaseUpdates. This harness exercises network
-        # policy, not UI; fail loudly if any of these methods are unexpectedly used.
-        "android/app/Activity.java": """package android.app;
-public class Activity extends android.content.Context {
-    public void runOnUiThread(Runnable r) { throw new AssertionError("unexpected UI"); }
-    public boolean isFinishing() { throw new AssertionError("unexpected UI"); }
-    public boolean isDestroyed() { throw new AssertionError("unexpected UI"); }
-    public void finishAndRemoveTask() { throw new AssertionError("unexpected UI"); }
-}""",
-        "android/content/DialogInterface.java": """package android.content;
-public interface DialogInterface {
-    interface OnClickListener { void onClick(DialogInterface dialog, int which); }
-}""",
-        "android/app/AlertDialog.java": """package android.app;
-public class AlertDialog {
-    public static class Builder {
-        public Builder(Activity a, int theme) { throw new AssertionError("unexpected UI"); }
-        public Builder setTitle(CharSequence text) { throw new AssertionError("unexpected UI"); }
-        public Builder setItems(CharSequence[] items, android.content.DialogInterface.OnClickListener listener) { throw new AssertionError("unexpected UI"); }
-        public Builder setNegativeButton(CharSequence text, android.content.DialogInterface.OnClickListener listener) { throw new AssertionError("unexpected UI"); }
-        public AlertDialog show() { throw new AssertionError("unexpected UI"); }
-    }
-}""",
-        "android/widget/Toast.java": """package android.widget;
-public class Toast {
-    public static final int LENGTH_LONG = 1;
-    public static Toast makeText(android.content.Context c, CharSequence text, int duration) { throw new AssertionError("unexpected UI"); }
-    public void show() { throw new AssertionError("unexpected UI"); }
-}""",
-        "io/mbox/android/R.java": """package io.mbox.android;
-public final class R { public static final class style { public static final int MBoxDialog = 1; } }""",
-        "io/mbox/android/UiLanguage.java": """package io.mbox.android;
-final class UiLanguage {
-    static String text(android.content.Context c, String en, String ru) { throw new AssertionError("unexpected UI"); }
-}""",
-        "io/mbox/android/UpdateDownload.java": """package io.mbox.android;
-final class UpdateDownload {
-    static boolean busy() { throw new AssertionError("unexpected download"); }
-    static boolean resetForTest() { throw new AssertionError("unexpected download"); }
-}""",
-        "io/mbox/android/MBoxEventLog.java": """package io.mbox.android;
-final class MBoxEventLog {
-    static void event(android.content.Context c, String event) { throw new AssertionError("unexpected event"); }
-}""",
+        "android/app/Activity.java": "package android.app; public class Activity extends android.content.Context {}",
         "android/app/NotificationManager.java": """package android.app; public class NotificationManager { public void cancel(int n) {} }""",
         "org/json/JSONObject.java": """package org.json; public class JSONObject {
     public JSONObject(String s) {} public boolean optBoolean(String k,boolean d){return d;}
@@ -259,7 +216,8 @@ public class MonitorHarness {
     classes.mkdir()
     subprocess.run(["javac", "--release", "17", "-d", str(classes),
                     str(JAVA / "UnderlyingNetworkMonitor.java"),
-                    str(JAVA / "ReleaseUpdates.java"), str(JAVA / "ReleaseVersion.java"), *paths], check=True, timeout=30)
+                    str(JAVA / "ReleaseUpdates.java"), str(JAVA / "ReleaseVersion.java"),
+                    str(JAVA.parents[4] / "noDiagnostics/java/io/mbox/android/UpdateTest.java"), *paths], check=True, timeout=30)
     result = subprocess.run(["java", "-cp", str(classes), "io.mbox.android.MonitorHarness"],
                             capture_output=True, text=True, check=True, timeout=10)
     assert "Monitor OK" in result.stdout

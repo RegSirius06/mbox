@@ -30,11 +30,12 @@ def test_existing_direct_migrates():
 
 
 def test_no_redundant_transport_lab_ui():
-    assert 'Transport laboratory' not in MAIN
-    assert 'private void showTransportDialog()' not in MAIN
-    assert 'Transport settings' in MAIN
-    assert 'UDP routing (developer)' in MAIN
-    assert 'UDP Lab: STUN through VPN' in MAIN
+    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text().split('void show() {', 1)[1].split('private void showRecoveryGraceDialog()', 1)[0]
+    assert 'Transport laboratory' not in MAIN + diagnostics
+    assert 'private void showTransportDialog()' not in MAIN + diagnostics
+    assert 'Transport settings' in diagnostics
+    assert 'UDP routing (developer)' in diagnostics
+    assert 'UDP Lab: STUN through VPN' in diagnostics
 
 
 def test_stop_does_not_block_android_main_thread():
@@ -74,9 +75,11 @@ def test_private_bounded_manual_journal():
     assert 'new ArrayBlockingQueue<>(256)' in LOGS
     assert '"previous.log"' in LOGS
     assert 'LocalDate.now(ZoneOffset.UTC)' in LOGS
-    assert 'ACTION_CREATE_DOCUMENT' in MAIN
+    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    assert 'ACTION_CREATE_DOCUMENT' in diagnostics
     assert 'MBoxEventLog.export' in MAIN
-    assert 'MBoxEventLog.clear' in MAIN
+    assert 'MBoxEventLog.clear' in diagnostics
+    assert 'if (DiagnosticsPage.ENABLED && request == LAB_LOG_EXPORT_REQUEST)' in MAIN
     assert 'openOutputStream(target, "w")' in LOGS
     assert 'label.matches("[A-Z0-9_:-]{1,96}")' in LOGS
     assert 'mbox://'+'' not in LOGS

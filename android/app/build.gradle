@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+// One source set is compiled; the other is absent from the APK.
+def diagnostics = providers.gradleProperty('mboxDiagnostics').orElse('false').get()
+if (!(diagnostics in ['true', 'false'])) throw new GradleException('mboxDiagnostics must be true or false')
 android {
     namespace 'io.mbox.android'
     compileSdk 36
@@ -22,7 +25,12 @@ android {
         }
     }
 
-    sourceSets { main { assets.srcDir "../../THIRD_PARTY_LICENSES" } }
+    sourceSets {
+        main {
+            assets.srcDir "../../THIRD_PARTY_LICENSES"
+            java.srcDir(diagnostics == 'true' ? 'src/diagnostics/java' : 'src/noDiagnostics/java')
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

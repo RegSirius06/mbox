@@ -48,7 +48,7 @@ final class UpdateDownload {
         ReleaseUpdates.Offer offer = ReleaseUpdates.available(context);
         if (offer == null || !offer.tag.equals(requested.tag) || !offer.downloadable()) return;
         if (!busy.compareAndSet(false, true)) return;
-        boolean diagnostic = ReleaseUpdates.isTestOffer(offer);
+        boolean diagnostic = UpdateTest.ENABLED && UpdateTest.isOffer(offer);
         cancelled = false;
         snapshot = new Snapshot(offer.tag, "downloading", 0, offer.size);
         Context app = context.getApplicationContext();
@@ -66,10 +66,13 @@ final class UpdateDownload {
                 }
                 download(network, offer, tmp, app);
                 if (!verify(app, tmp, offer.tag, diagnostic)) {
-                    if (cancelled) throw new IllegalStateException("cancelled");
-                    snapshot = new Snapshot(offer.tag, "test_downgrade", offer.size, offer.size);
-                    MBoxEventLog.event(app, "UPDATE_TEST_DOWNGRADE_BLOCKED");
-                    return; // finally deletes the verified but non-installable APK
+                    if (UpdateTest.ENABLED) {
+                        if (cancelled) throw new IllegalStateException("cancelled");
+                        snapshot = new Snapshot(offer.tag, "test_downgrade", offer.size, offer.size);
+                        MBoxEventLog.event(app, "UPDATE_TEST_DOWNGRADE_BLOCKED");
+                        return; // finally deletes the verified but non-installable APK
+                    }
+                    throw new SecurityException("Wrong APK identity/version");
                 }
                 if (cancelled || !tmp.renameTo(apk)) throw new IllegalStateException("cancelled or rename");
                 snapshot = new Snapshot(offer.tag, "ready", offer.size, offer.size);

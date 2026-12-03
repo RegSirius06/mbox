@@ -27,8 +27,10 @@ def test_profiles_settings_diagnostics_keep_current_handlers():
     assert 'showSubscriptionEndpoints()' in ACTIVITY
     assert 'showSubscriptions()' in ACTIVITY
     assert 'showImportDialog()' in ACTIVITY
-    assert 'getConnectionAttempts()' in ACTIVITY
-    assert 'MBoxVpnService.getCoreDiagnostics()' in ACTIVITY
+    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    assert 'getConnectionAttempts()' in diagnostics
+    assert 'MBoxVpnService.getCoreDiagnostics()' in diagnostics
+    assert 'if (DiagnosticsPage.ENABLED) title.setOnClickListener' in ACTIVITY
 
 
 def test_new_diagnostics_are_read_only_and_bounded():

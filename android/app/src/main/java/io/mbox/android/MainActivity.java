@@ -34,10 +34,10 @@ public class MainActivity extends Activity {
     private static final int VPN_REQUEST = 1001;
     private static final int NOTIFICATION_REQUEST = 1002;
     private static final int LAB_PROFILE_FILE_REQUEST = 1003;
-    private static final int LAB_LOG_EXPORT_REQUEST = 1004;
+    static final int LAB_LOG_EXPORT_REQUEST = 1004;
     private static final int MAX_LAB_PROFILE_FILE = 64 * 1024;
 
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refreshTask = new Runnable() {
         @Override
         public void run() {
@@ -64,19 +64,18 @@ public class MainActivity extends Activity {
     private int diagnosticTaps;
 
     // MBOX_BETA43_NATIVE_SCREENS: screens are real Activity content, not dialog windows.
-    private enum Page { HOME, SETTINGS, PROFILES, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
+    enum Page { HOME, SETTINGS, PROFILES, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
     private Page currentPage = Page.HOME;
-    private TextView diagnosticsView;
+    private final DiagnosticsPage diagnostics = new DiagnosticsPage(this);
     private final UpdatePanel.DialogController updates = new UpdatePanel.DialogController(this);
-    private long lastDiagnosticsRedraw;
     private long firstEasterTapAt;
 
-    private String uiMessage = "";
+    String uiMessage = "";
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (state == null) ReleaseUpdates.beginTest(this);
+        if (UpdateTest.ENABLED && state == null) UpdateTest.begin(this);
         buildUi();
         maybeRequestNotificationPermission();
         ReleaseUpdates.dismiss(this);
@@ -131,11 +130,11 @@ public class MainActivity extends Activity {
     }
 
     // MBOX_BETA43_UX_LANGUAGE: preference is app-local, without VPN restart.
-    private String ui(String english) { return UiLanguage.text(this, english); }
+    String ui(String english) { return UiLanguage.text(this, english); }
 
     private void buildUi() {
         currentPage = Page.HOME;
-        diagnosticsView = null;
+        if (DiagnosticsPage.ENABLED) diagnostics.clear();
         // Debug and release must have the same user-facing home screen.
         // Laboratory actions, if available, live behind Settings.
         compactUi = true;
@@ -151,7 +150,7 @@ public class MainActivity extends Activity {
         title.setText(ui("MBox"));
         // Easter egg: seven taps on the logo within four seconds, no visible
         // diagnostics entry or accessibility hint revealing the trigger.
-        title.setOnClickListener(v -> {
+        if (DiagnosticsPage.ENABLED) title.setOnClickListener(v -> {
             long now = android.os.SystemClock.elapsedRealtime();
             if (diagnosticTaps == 0 || now - firstEasterTapAt > 4000) {
                 diagnosticTaps = 0;
@@ -374,9 +373,9 @@ public class MainActivity extends Activity {
 
 
     // MBOX_BETA43_NATIVE_SCREENS: no second Activity and no new privileged service.
-    private LinearLayout openPage(String heading, String subtitle, Page page) {
+    LinearLayout openPage(String heading, String subtitle, Page page) {
         currentPage = page;
-        diagnosticsView = null;
+        if (DiagnosticsPage.ENABLED) diagnostics.clear();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(getColor(R.color.mbox_bg));
@@ -432,7 +431,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 35) scroll.requestApplyInsets();
     }
 
-    private void addPageAction(LinearLayout content, String title, String subtitle,
+    void addPageAction(LinearLayout content, String title, String subtitle,
                                Runnable action) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -533,6 +532,7 @@ public class MainActivity extends Activity {
                 this::showLanguagePage);
         addPageAction(content, "Import a link", "Add an mbox:// profile or HTTPS subscription",
                 this::showImportDialog);
+        if (!DiagnosticsPage.ENABLED) UpdatePanel.addBetaToggle(this, content);
         // Subscription operations are in Profiles; lab tools
         // remain accessible only from the seven-tap diagnostics easter egg.
     }
@@ -657,125 +657,7 @@ public class MainActivity extends Activity {
         content.addView(delete, new LinearLayout.LayoutParams(-1, dp(56)));
     }
 
-    private String diagnosticsSnapshot() {
-        android.app.NotificationManager manager = (android.app.NotificationManager)
-                getSystemService(NOTIFICATION_SERVICE);
-        boolean notificationsAllowed = manager != null && manager.areNotificationsEnabled();
-        android.app.NotificationChannel channel = manager == null ? null
-                : manager.getNotificationChannel(MBoxVpnService.getNotificationChannelId());
-        String channelStatus = channel == null ? "missing (VPN service not started)" :
-                channel.getImportance() == android.app.NotificationManager.IMPORTANCE_NONE
-                ? "blocked by channel settings" :
-                channel.getImportance() <= android.app.NotificationManager.IMPORTANCE_LOW
-                ? "silent (importance " + channel.getImportance() + ")" :
-                "enabled (importance " + channel.getImportance() + ")";
-        boolean posted = false;
-        if (manager != null) {
-            for (android.service.notification.StatusBarNotification notification :
-                    manager.getActiveNotifications()) {
-                if (notification.getId() == MBoxVpnService.getNotificationId()) {
-                    posted = true;
-                    break;
-                }
-            }
-        }
-        return "State: " + MBoxVpnService.getState()
-                + "\nProtocol: " + MBoxVpnService.getActiveProtocol()
-                + "\nTransport: " + MBoxVpnService.getActiveTransport()
-                + "\nPhase: " + MBoxVpnService.getConnectionPhase()
-                + "\nConnection attempts: " + MBoxVpnService.getConnectionAttempts()
-                + "\nRecovery attempts: " + MBoxVpnService.getRecoveryAttempts()
-                + "\nConnected for: " + MBoxVpnService.getConnectedForSeconds() + " s"
-                + "\nNotifications allowed: " + notificationsAllowed
-                + "\nNotification channel: " + channelStatus
-                + "\nNotification posted by app: " + posted
-                + "\nLast error: " + MBoxVpnService.getLastError()
-                + "\nQUIC DATAGRAM: " + MBoxVpnService.getDatagramState()
-                + "\nEvent journal: " + MBoxEventLog.status()
-                + "\n" + MBoxVpnService.getCoreDiagnostics()
-                + "\n\nRead-only statistics since application process start.";
-    }
-
-    private void showDiagnostics() {
-        LinearLayout content = openPage("Diagnostics", "Connection status and advanced settings.",
-                Page.DIAGNOSTICS);
-        UpdatePanel.addBetaToggle(this, content);
-        if (ReleaseUpdates.production(this)) {
-            addPageAction(content,
-                    UiLanguage.text(this, "Test app update", "Тест обновления приложения"),
-                    UiLanguage.text(this, "Choose a release for the next launch only", "Выбрать релиз только для следующего запуска"),
-                    () -> ReleaseUpdates.chooseTest(this));
-        }
-        diagnosticsView = new TextView(this);
-        diagnosticsView.setTextSize(14);
-        diagnosticsView.setTextColor(getColor(R.color.mbox_text));
-        diagnosticsView.setTextIsSelectable(true);
-        diagnosticsView.setLineSpacing(dp(5), 1f);
-        diagnosticsView.setPadding(dp(22), dp(26), dp(22), dp(26));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(getColor(R.color.mbox_surface));
-        background.setCornerRadius(dp(18));
-        background.setStroke(dp(1), getColor(R.color.mbox_border));
-        diagnosticsView.setBackground(background);
-        diagnosticsView.setText(diagnosticsSnapshot());
-        LinearLayout.LayoutParams diagnosticsParams = new LinearLayout.LayoutParams(-1, -2);
-        diagnosticsParams.bottomMargin = dp(18);
-        content.addView(diagnosticsView, diagnosticsParams);
-        addPageAction(content, "Transport settings", "Available while VPN is stopped", () -> TransportSettings.show(this));
-        addPageAction(content, "UDP routing (developer)", "AUTO / STREAMS only / DATAGRAM only", () -> TransportSettings.showUdpMode(this));
-        addPageAction(content, "UDP Lab: STUN through VPN", "Check public UDP IP through active MBox VPN", this::runUdpProbe);
-        addPageAction(content, "Export event logs", "Save a private, bounded event journal", this::exportEventLogs);
-        addPageAction(content,
-                UiLanguage.text(this, "Recovery grace", "Время ожидания восстановления"),
-                MBoxVpnService.recoveryGraceMinutes(this) + " min",
-                this::showRecoveryGraceDialog);
-        addPageAction(content, "Clear event logs", "Delete this app's journal", this::confirmClearEventLogs);
-        lastDiagnosticsRedraw = android.os.SystemClock.elapsedRealtime();
-    }
-
-    private void showRecoveryGraceDialog() {
-        final int[] values = {1, 5, 15, 30};
-        final String[] options = {"1 min", "5 min", "15 min", "30 min"};
-        int current = MBoxVpnService.recoveryGraceMinutes(this);
-        int selected = 2;
-        for (int i = 0; i < values.length; i++) {
-            if (values[i] == current) selected = i;
-        }
-        new AlertDialog.Builder(this, R.style.MBoxDialog)
-                .setTitle(UiLanguage.text(this, "Recovery grace", "Ожидание восстановления"))
-                .setSingleChoiceItems(options, selected, (dialog, index) -> {
-                    MBoxVpnService.setRecoveryGraceMinutes(this, values[index]);
-                    dialog.dismiss();
-                    showDiagnostics();
-                })
-                .setNegativeButton(ui("Cancel"), null)
-                .show();
-    }
-
-    private void confirmClearEventLogs() {
-        new AlertDialog.Builder(this, R.style.MBoxDialog)
-                .setTitle(ui("Clear event logs"))
-                .setMessage(ui("Delete locally stored event logs?"))
-                .setNegativeButton(ui("Cancel"), null)
-                .setPositiveButton(ui("Clear"), (d, w) ->
-                        MBoxEventLog.clear(this, handler, () -> {
-                            uiMessage = "Event logs cleared";
-                            showDiagnostics();
-                        })).show();
-    }
-
-    private void exportEventLogs() {
-        Intent document = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        document.addCategory(Intent.CATEGORY_OPENABLE);
-        document.setType("text/plain");
-        document.putExtra(Intent.EXTRA_TITLE, "MBox-events-" +
-                java.time.LocalDate.now(java.time.ZoneOffset.UTC) + ".log");
-        try { startActivityForResult(document, LAB_LOG_EXPORT_REQUEST); }
-        catch (android.content.ActivityNotFoundException error) {
-            uiMessage = "Document picker unavailable";
-            refreshUi();
-        }
-    }
+    private void showDiagnostics() { if (DiagnosticsPage.ENABLED) diagnostics.show(); }
 
     private void showSubscriptionDialog() {
         EditText input = new EditText(this);
@@ -1026,7 +908,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(ui("Review"), (d, w) -> importLink(input.getText().toString()))
                 .show();
     }
-    private void runUdpProbe() {
+    void runUdpProbe() {
         if (MBoxVpnService.getState() != MBoxVpnService.State.CONNECTED) {
             return;
         }
@@ -1043,7 +925,7 @@ public class MainActivity extends Activity {
             });
         }, "MBox-udp-probe").start();
     }
-    private int dp(int value) {
+    int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
     private void importFromClipboard() {
@@ -1166,7 +1048,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == LAB_LOG_EXPORT_REQUEST) {
+        if (DiagnosticsPage.ENABLED && request == LAB_LOG_EXPORT_REQUEST) {
             if (result == RESULT_OK && data != null && data.getData() != null)
                 MBoxEventLog.export(this, data.getData(), handler,
                         () -> { uiMessage = "Event log exported"; refreshUi(); },
@@ -1220,17 +1102,11 @@ public class MainActivity extends Activity {
             refreshUi();
         }
     }
-    private void refreshUi() {
+    void refreshUi() {
         // Rate-limited release discovery on the physical network.
         ReleaseUpdates.maybeCheck(this);
         if (currentPage == Page.HOME) updates.refresh();
-        if (currentPage == Page.DIAGNOSTICS && diagnosticsView != null) {
-            long now = android.os.SystemClock.elapsedRealtime();
-            if (now - lastDiagnosticsRedraw >= 2000) {
-                lastDiagnosticsRedraw = now;
-                diagnosticsView.setText(diagnosticsSnapshot());
-            }
-        }
+        if (DiagnosticsPage.ENABLED && currentPage == Page.DIAGNOSTICS) diagnostics.refresh();
         boolean hasProfile = ProfileStore.hasProfile(this);
         profile.setText(SubscriptionStore.homeHeading(this, hasProfile ? ui("Profile: ") + ProfileStore.profileName(this) : ui("No profile")));
         subscriptionStatus.setText(SubscriptionStore.summary(this));
@@ -1252,8 +1128,12 @@ public class MainActivity extends Activity {
                 status.setText(ui("Waiting for physical network…"));
                 break;
             case CONNECTING:
-                status.setText(ui("Connecting via ") + MBoxVpnService.getActiveTransport() +
-                        "\n" + MBoxVpnService.getConnectionPhase());
+                String transport = MBoxVpnService.getActiveTransport();
+                String phase = MBoxVpnService.getConnectionPhase();
+                status.setText((transport.isEmpty()
+                        ? UiLanguage.text(this, "Connecting…", "Подключение…")
+                        : ui("Connecting via ") + transport)
+                        + (phase.isEmpty() ? "" : "\n" + phase));
                 break;
             case VERIFYING:
                 status.setText(ui("Verifying remote ") + MBoxVpnService.getActiveTransport() +

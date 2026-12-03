@@ -27,7 +27,9 @@ def test_release_has_15_minute_recovery_not_lab_only():
     assert 'if (isLab() && isScreenAsleep())' not in S
     assert 'if (!isLab() || labDeadlineExceeded())' not in S
     assert 'MBox: no connection' in S
-    assert 'Recovery grace' in U and 'showRecoveryGraceDialog' in U
+    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    assert 'Recovery grace' in diagnostics and 'showRecoveryGraceDialog' in diagnostics
+    assert 'if (DiagnosticsPage.ENABLED) diagnostics.show()' in U
 
 
 def test_release_signing_fail_closed():
