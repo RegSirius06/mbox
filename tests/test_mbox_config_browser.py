@@ -109,11 +109,17 @@ def test_apply_failure_rolls_back_config_and_route(tmp_path,monkeypatch):
         if args[:2]==['caddy','validate']:
             raise RuntimeError('mock validate failure')
     monkeypatch.setattr(config,'call',fail_after_update)
-    with pytest.raises(RuntimeError):
+    rollback_calls = []
+    monkeypatch.setattr(
+        config.subprocess, 'run',
+        lambda args, **kwargs: rollback_calls.append(args)
+    )
+    with pytest.raises(RuntimeError, match='mock validate failure'):
         config.apply(hashlib.sha256(CONFIG).hexdigest(),[
             {'section':'subscription','key':'public_url','value':'https://lupka.zalupka.fun/api/v2'}], 'APPLY')
     assert cp_path.read_bytes()==CONFIG
     assert caddy_path.read_text()==route
+    assert rollback_calls == [['systemctl','reload','caddy.service']]
 
 
 def test_apply_prevents_stale_revisions_and_unknown_keys(tmp_path,monkeypatch):
