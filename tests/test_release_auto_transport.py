@@ -47,3 +47,19 @@ def test_vpn_service_observes_effective_mode():
     assert 'QuicLabTransport.mode(this)' in service
     runtime = (ANDROID / "AppRuntime.java").read_text()
     assert 'ApplicationInfo.FLAG_DEBUGGABLE' in runtime
+
+
+def test_production_ignores_saved_diagnostics_transport_preferences():
+    settings = (ANDROID / "TransportSettings.java").read_text()
+    mode = settings.split('static TransportPolicy.Mode mode(Context c) {', 1)[1].split('static void setMode', 1)[0]
+    udp = settings.split('static UdpMode udpMode(Context c) {', 1)[1].split('// Capability and user selection', 1)[0]
+    failback = settings.split('static boolean mbd3Failback(Context c) {', 1)[1].split('\n    }', 1)[0]
+
+    assert 'if (!DiagnosticsPage.ENABLED) return TransportPolicy.Mode.AUTO;' in mode
+    assert 'if (!DiagnosticsPage.ENABLED) return UdpMode.AUTO;' in udp
+    assert 'return !DiagnosticsPage.ENABLED || prefs(c).getBoolean(FAILBACK, true);' in failback
+
+    normal = (ROOT / 'android/app/src/noDiagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    assert 'static final boolean ENABLED = false;' in normal
+    assert 'static final boolean ENABLED = true;' in diagnostics

@@ -13,7 +13,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Release-safe preferences, deliberately separate from old debug lab switches. */
+/** Diagnostic-only transport overrides, isolated from production defaults. */
 final class TransportSettings {
     private static final String PREFS = "mbox-transport-settings";
     private static final String MODE = "mode-v2";
@@ -24,6 +24,9 @@ final class TransportSettings {
     }
 
     static TransportPolicy.Mode mode(Context c) {
+        // A normal APK has no transport selector. Do not let a forced mode
+        // saved by an earlier diagnostics build survive an in-place upgrade.
+        if (!DiagnosticsPage.ENABLED) return TransportPolicy.Mode.AUTO;
         String value = prefs(c).getString(MODE, null);
         if (value == null) return null;
         try { return TransportPolicy.Mode.valueOf(value); }
@@ -41,6 +44,8 @@ final class TransportSettings {
     private static final String UDP_MODE = "udp-mode-v1";
 
     static UdpMode udpMode(Context c) {
+        // The UDP selector is diagnostics-only; production always uses AUTO.
+        if (!DiagnosticsPage.ENABLED) return UdpMode.AUTO;
         try { return UdpMode.valueOf(prefs(c).getString(UDP_MODE, UdpMode.AUTO.name())); }
         catch (IllegalArgumentException invalid) { return UdpMode.AUTO; }
     }
@@ -159,6 +164,10 @@ final class TransportSettings {
 
     private static String tr(Context c, String en, String ru) { return UiLanguage.text(c, en, ru); }
     private TransportSettings() {}
-    static boolean mbd3Failback(Context c) { return prefs(c).getBoolean(FAILBACK, true); }
+    static boolean mbd3Failback(Context c) {
+        // Production must retain automatic QUIC failback even if an old
+        // diagnostics build had disabled it.
+        return !DiagnosticsPage.ENABLED || prefs(c).getBoolean(FAILBACK, true);
+    }
 
 }
