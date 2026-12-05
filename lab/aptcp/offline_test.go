@@ -36,7 +36,7 @@ func TestAPTCPExplicitOfflineRestart(t *testing.T) {
 	}
 	connect := func() (*aptcp.Client, *aptcp.Socket) {
 		t.Helper()
-		client, err := aptcp.NewClient("127.0.0.1", local.Port(), timeout, nil)
+		client, err := aptcp.NewClientWithDial(local.DialContext, timeout)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func TestAPTCPBufferLimitCharacterization(t *testing.T) {
 	t.Cleanup(local.Close)
 	carrier := aptcpbridge.TCPDial(srv.Addr().String())
 	local.SetCarrier(carrier)
-	client, err := aptcp.NewClient("127.0.0.1", local.Port(), timeout, nil)
+	client, err := aptcp.NewClientWithDial(local.DialContext, timeout)
 	if err != nil {
 		t.Fatal(err)
 	}

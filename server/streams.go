@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"fmt"
 	flowctl "github.com/RegSirius06/mbox/common/flowctl"
@@ -238,16 +239,20 @@ func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 			_ = appendFrame(s, streamID, frameError, []byte("global stream quota exceeded"))
 			return nil
 		}
-		upstream := s.upstreamAddr
+		var conn net.Conn
+		var err error
 		if s.mbd3 != nil {
-			upstream = s.mbd3.addr
+			ctx, cancel := context.WithTimeout(s.mbd3.ctx, 5*time.Second)
+			conn, err = s.mbd3.pipe.DialContext(ctx)
+			cancel()
+		} else {
+			if s.upstreamAddr == "" {
+				totalStreams.Add(-1)
+				_ = appendFrame(s, streamID, frameError, []byte("egress not configured"))
+				return nil
+			}
+			conn, err = net.DialTimeout("tcp", s.upstreamAddr, 5*time.Second)
 		}
-		if upstream == "" {
-			totalStreams.Add(-1)
-			_ = appendFrame(s, streamID, frameError, []byte("egress not configured"))
-			return nil
-		}
-		conn, err := net.DialTimeout("tcp", upstream, 5*time.Second)
 		if err != nil {
 			totalStreams.Add(-1)
 			_ = appendFrame(s, streamID, frameError, []byte("connect upstream failed"))

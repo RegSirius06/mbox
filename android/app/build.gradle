@@ -65,3 +65,19 @@ dependencies {
     // cronet-embedded is deprecated as of 500.x; bundled is the direct artifact.
     implementation 'org.chromium.net:cronet-bundled:500.1.0'
 }
+
+// A stock HEV binary has no Unix-only client or peer UID check. Reject it
+// before any APK can be assembled, including direct Gradle invocations.
+def verifyPrivateHev = tasks.register('verifyPrivateHev') {
+    inputs.file(layout.projectDirectory.file('libs/hev-socks5-tunnel.aar'))
+    doLast {
+        new java.util.zip.ZipFile(file('libs/hev-socks5-tunnel.aar')).withCloseable { aar ->
+            def entry = aar.getEntry('jni/arm64-v8a/libhev-socks5-tunnel.so')
+            if (entry == null) throw new GradleException('Missing arm64 HEV library')
+            def nativeBytes = aar.getInputStream(entry).withCloseable { stream -> stream.bytes }
+            def markerPresent = new String(nativeBytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains('MBOX_HEV_PRIVATE_UNIX_V1')
+            if (!markerPresent) throw new GradleException('Private HEV required: run android/tools/build-hev-private.sh')
+        }
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn verifyPrivateHev }

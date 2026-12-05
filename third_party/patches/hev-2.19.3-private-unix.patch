@@ -1,0 +1,90 @@
+diff --git a/src/hev-socks5-client.c b/src/hev-socks5-client.c
+--- a/src/hev-socks5-client.c
++++ b/src/hev-socks5-client.c
+@@ -7,6 +7,15 @@
+  ============================================================================
+  */
+ 
++#ifdef __ANDROID__
++#ifndef _GNU_SOURCE
++#define _GNU_SOURCE
++#endif
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <poll.h>
++#endif
++
+ #include <string.h>
+ #include <unistd.h>
+ 
+@@ -267,9 +276,62 @@
+     return 0;
+ }
+ 
++#ifdef __ANDROID__
++/* MBox Android build: no IP SOCKS endpoint or DNS fallback. The peer must
++ * have the same kernel UID before any SOCKS greeting or payload is written. */
++__attribute__ ((used, visibility ("default")))
++const char mbox_hev_private_unix_v1[] = "MBOX_HEV_PRIVATE_UNIX_V1";
++
++static int
++mbox_connect_unix (HevSocks5Client *self, const char *path, int port)
++{
++    struct sockaddr_un addr = { 0 };
++    struct ucred peer;
++    socklen_t peer_len = sizeof (peer);
++    HevTask *task = hev_task_self ();
++    int fd, res;
++
++    if (!path || path[0] != '/' || strlen (path) >= sizeof (addr.sun_path) ||
++        port != 0 || HEV_SOCKS5 (self)->type == HEV_SOCKS5_TYPE_UDP_IN_UDP)
++        return -1;
++
++    addr.sun_family = AF_UNIX;
++    memcpy (addr.sun_path, path, strlen (path) + 1);
++    hev_socks5_set_timeout (HEV_SOCKS5 (self),
++                            hev_socks5_get_connect_timeout ());
++    fd = hev_task_io_socket_socket (AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
++    if (fd < 0)
++        return -1;
++
++    res = hev_task_add_fd (task, fd, POLLIN | POLLOUT);
++    if (res < 0 && hev_task_mod_fd (task, fd, POLLIN | POLLOUT) < 0) {
++        close (fd);
++        return -1;
++    }
++
++    res = hev_task_io_socket_connect (fd, (struct sockaddr *)&addr,
++                                      sizeof (addr), task_io_yielder, self);
++    if (res < 0 || getsockopt (fd, SOL_SOCKET, SO_PEERCRED, &peer, &peer_len) < 0 ||
++        peer_len != sizeof (peer) || peer.uid != getuid ()) {
++        hev_task_del_fd (task, fd);
++        close (fd);
++        return -1;
++    }
++
++    HEV_SOCKS5 (self)->fd = fd;
++    /* Preserve the previous IPv4 SOCKS endpoint's address-family setting.
++     * UDP-in-TCP still uses standard HEV SOCKS framing. */
++    hev_socks5_set_addr_family (HEV_SOCKS5 (self), HEV_SOCKS5_ADDR_FAMILY_IPV4);
++    return 0;
++}
++#endif
++
+ int
+ hev_socks5_client_connect (HevSocks5Client *self, const char *addr, int port)
+ {
++#ifdef __ANDROID__
++    return mbox_connect_unix (self, addr, port);
++#else
+     HevSocks5Class *klass;
+     struct sockaddr_in6 saddr;
+     struct sockaddr *sap;
+@@ -320,6 +382,7 @@
+     LOG_D ("%p socks5 client connect server fd %d", self, fd);
+ 
+     return 0;
++#endif
+ }
+ 
+ static int

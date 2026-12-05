@@ -4,14 +4,15 @@ import (
 	"context"
 	"io"
 	"net"
-	"strconv"
 	"testing"
 	"time"
 )
 
 func dialLocal(t *testing.T, b *Bridge) net.Conn {
 	t.Helper()
-	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(b.Port())), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	c, err := b.DialContext(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +27,7 @@ func TestBridgeSwitchAndOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.Close)
-	// Offline: local TCP accepts, then closes; no external dial.
+	// Offline: local pipe accepts, then closes; no external dial.
 	c := dialLocal(t, b)
 	if _, err := c.Read(make([]byte, 1)); err != io.EOF {
 		t.Fatalf("offline read: %v", err)

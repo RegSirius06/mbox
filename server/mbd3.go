@@ -8,6 +8,7 @@ import (
 	"time"
 
 	aptcp "github.com/Doctorgth/ptcp_go"
+	"github.com/RegSirius06/mbox/common/aptcpbridge"
 	"github.com/RegSirius06/mbox/common/mbd3"
 )
 
@@ -27,7 +28,7 @@ type mbd3Origin struct {
 	closed           bool
 	detachedAt       time.Time
 	srv              *aptcp.Server
-	addr             string
+	pipe             *aptcpbridge.PipeListener
 	logical          *session
 	reserved         int
 	ctx              context.Context
@@ -45,13 +46,15 @@ func newMBD3Origin(id string, s *session) (*mbd3Origin, error) {
 	if !reserveGlobalQueued(reserved) {
 		return nil, errors.New("MBD3 admission budget exhausted")
 	}
-	srv := aptcp.NewServer("127.0.0.1", 0, mbd3.SessionTimeout, nil)
-	if err := srv.Start(); err != nil {
+	ln := aptcpbridge.NewPipeListener()
+	srv := aptcp.NewServer("", 0, mbd3.SessionTimeout, nil)
+	if err := srv.StartListener(ln); err != nil {
+		_ = ln.Close()
 		releaseGlobalQueued(reserved)
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &mbd3Origin{rootID: id, srv: srv, addr: srv.Addr().String(), reserved: reserved, ctx: ctx, cancel: cancel,
+	m := &mbd3Origin{rootID: id, srv: srv, pipe: ln, reserved: reserved, ctx: ctx, cancel: cancel,
 		logical: &session{mbd3Logical: true, upstreamAddr: s.upstreamAddr, clientID: s.clientID, accountID: s.accountID, deviceID: s.deviceID, crypto: s.crypto, streams: make(map[uint32]*stream), downReady: make(chan struct{}, 1), done: make(chan struct{})}}
 	m.logical.mbd3UDPOrigin = m
 	return m, nil

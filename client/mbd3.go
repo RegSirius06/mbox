@@ -86,7 +86,7 @@ func newMBD3Tunnel(outer *tunnel, factory mbd3CarrierFactory, paths *mbd3PathMan
 	}
 	installMBD3Carrier(b, outer)
 
-	c, err := aptcp.NewClient("127.0.0.1", b.Port(), mbd3.SessionTimeout, nil)
+	c, err := aptcp.NewClientWithDial(b.DialContext, mbd3.SessionTimeout)
 	if err != nil {
 		b.Close()
 		return nil, err

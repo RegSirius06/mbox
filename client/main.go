@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -25,7 +24,7 @@ func main() {
 		logCoreFailure(coreFailure{"OPEN", err})
 	}
 
-	ln, err := net.Listen("tcp", listen)
+	ln, err := listenLocalSOCKS(listen)
 	if err != nil {
 		logCoreFailure(coreFailure{"LISTEN", err})
 	}
@@ -33,7 +32,7 @@ func main() {
 	log.Printf("NET stage=PROCESS code=CORE_PID pid=%d", os.Getpid())
 	log.Printf(
 		"MBox client SOCKS listening on %s session=%s",
-		listen,
+		ln.Addr().Network(),
 		redactedSessionID(t.sid),
 	)
 

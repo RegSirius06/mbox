@@ -23,11 +23,22 @@ final class AppRuntime {
                 android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
+    // Keep the persisted profile schema readable by old clients. Android core
+    // never binds this legacy TCP address; MBOX_HEV_UNIX is mandatory there.
     static String socksListen() {
         return SOCKS_HOST + ":" + SOCKS_PORT;
     }
 
-    static String hevConfig() {
+    static String socksSocket(android.content.Context context) throws Exception {
+        java.io.File dir = context.getDir("ipc", android.content.Context.MODE_PRIVATE);
+        android.system.Os.chmod(dir.getAbsolutePath(), 0700);
+        String path = new java.io.File(dir, "s").getAbsolutePath();
+        if (path.getBytes(java.nio.charset.StandardCharsets.UTF_8).length >= 108)
+            throw new java.io.IOException("Private SOCKS socket path too long");
+        return path;
+    }
+
+    static String hevConfig(String socket) {
         return "tunnel:\n" +
                 "  mtu: " + MTU + "\n" +
                 "  ipv4: " + TUN_IPV4 + "\n" +
@@ -35,8 +46,8 @@ final class AppRuntime {
                 "  icmp: 'off'\n" +
                 "\n" +
                 "socks5:\n" +
-                "  address: " + SOCKS_HOST + "\n" +
-                "  port: " + SOCKS_PORT + "\n" +
+                "  address: '" + socket.replace("'", "''") + "'\n" +
+                "  port: 0\n" +
                 // Fail closed: HEV must never open a physical UDP relay socket.
                 // TCP relay mode keeps UDP in the local HEV/SOCKS connection;
                 // production MBox UDP forwarding is authenticated and encrypted.

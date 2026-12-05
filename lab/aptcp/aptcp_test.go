@@ -57,10 +57,10 @@ func TestAPTCPLocalCarrierHandover(t *testing.T) {
 	}
 	t.Cleanup(local.Close)
 	route := func(x *aptcpbridge.Bridge) func(context.Context) (net.Conn, error) {
-		return aptcpbridge.TCPDial(x.Addr().String())
+		return x.DialContext
 	}
 	local.SetCarrier(route(a))
-	client, err := aptcp.NewClient("127.0.0.1", local.Port(), timeout, nil)
+	client, err := aptcp.NewClientWithDial(local.DialContext, timeout)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestAPTCPOfflineExpiry(t *testing.T) {
 	}
 	t.Cleanup(local.Close)
 	local.SetCarrier(aptcpbridge.TCPDial(srv.Addr().String()))
-	client, err := aptcp.NewClient("127.0.0.1", local.Port(), timeout, nil)
+	client, err := aptcp.NewClientWithDial(local.DialContext, timeout)
 	if err != nil {
 		t.Fatal(err)
 	}

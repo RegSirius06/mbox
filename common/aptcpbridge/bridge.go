@@ -7,11 +7,11 @@ import (
 	"sync"
 )
 
-// Bridge exposes one local TCP endpoint for one logical APTCP client.
+// Bridge exposes one in-process endpoint for one logical APTCP client.
 // A carrier dial must return an ordered full-duplex stream and honor ctx
 // during establishment. The Bridge does not retry, buffer or replay data.
 type Bridge struct {
-	ln     net.Listener
+	ln     *PipeListener
 	mu     sync.Mutex
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -21,17 +21,15 @@ type Bridge struct {
 }
 
 func New() (*Bridge, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
-	}
 	ctx, cancel := context.WithCancel(context.Background())
-	b := &Bridge{ln: ln, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	b := &Bridge{ln: NewPipeListener(), ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	go b.serve()
 	return b, nil
 }
 
-func (b *Bridge) Port() int { return b.ln.Addr().(*net.TCPAddr).Port }
+func (b *Bridge) DialContext(ctx context.Context) (net.Conn, error) {
+	return b.ln.DialContext(ctx)
+}
 
 // setCarrier invalidates the old physical connection, not the APTCP session.
 // nil means no external carrier may be dialed (offline or recovery pause).

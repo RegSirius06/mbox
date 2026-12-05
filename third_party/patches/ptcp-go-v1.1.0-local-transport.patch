@@ -1,0 +1,206 @@
+diff --git a/client.go b/client.go
+--- a/client.go
++++ b/client.go
+@@ -24,6 +24,8 @@
+ 	host      string
+ 	port      int
+ 	tlsConfig *tls.Config
++
++	dialTransport func(context.Context) (net.Conn, error)
+ 
+ 	dhPrivate *big.Int
+ 
+@@ -70,6 +72,22 @@
+ 	return c, nil
+ }
+ 
++// NewClientWithDial constructs a client using an application-owned stream dialer.
++// The dialer must honor ctx during connection establishment and return a fresh
++// full-duplex net.Conn for each attempt. It owns any transport TLS configuration.
++// SetAddr and SetPort do not affect a custom dialer.
++func NewClientWithDial(dial func(context.Context) (net.Conn, error), timeout time.Duration) (*Client, error) {
++	if dial == nil {
++		return nil, fmt.Errorf("aptcp: nil transport dialer")
++	}
++	c, err := NewClient("", 0, timeout, nil)
++	if err != nil {
++		return nil, err
++	}
++	c.dialTransport = dial
++	return c, nil
++}
++
+ // SetPort updates the target port used on subsequent reconnect attempts.
+ func (c *Client) SetPort(port int) {
+ 	c.addrMu.Lock()
+@@ -227,6 +245,21 @@
+ 	dialCtx, cancel := context.WithTimeout(c.ctx, timeout)
+ 	defer cancel()
+ 
++	if c.dialTransport != nil {
++		conn, err := c.dialTransport(dialCtx)
++		if err == nil {
++			err = dialCtx.Err()
++		}
++		if err == nil && conn == nil {
++			err = fmt.Errorf("aptcp: transport dialer returned nil connection")
++		}
++		if err != nil && conn != nil {
++			_ = conn.Close()
++			conn = nil
++		}
++		return conn, err
++	}
++
+ 	addr := c.getAddr()
+ 	var d net.Dialer
+ 	rawConn, err := d.DialContext(dialCtx, "tcp", addr)
+diff --git a/server.go b/server.go
+--- a/server.go
++++ b/server.go
+@@ -6,6 +6,7 @@
+ 	"crypto/rand"
+ 	"crypto/tls"
+ 	"encoding/binary"
++	"errors"
+ 	"io"
+ 	"log"
+ 	"net"
+@@ -56,17 +57,33 @@
+ 	if err != nil {
+ 		return err
+ 	}
+-	s.lnMu.Lock()
+-	select {
+-	case <-s.closedCh:
+-		s.lnMu.Unlock()
+-		_ = ln.Close()
+-		return ErrServerClosed
+-	default:
+-	}
+-	s.ln = ln
+-	s.lnMu.Unlock()
+-	log.Printf("PTCP: Server listening on %s", addr)
++	if err := s.StartListener(ln); err != nil {
++		_ = ln.Close()
++		return err
++	}
++	return nil
++}
++
++// StartListener starts the server on an application-owned listener.
++// Ownership transfers to the server only on success; Close closes the listener.
++func (s *Server) StartListener(ln net.Listener) error {
++	if ln == nil {
++		return errors.New("aptcp: nil listener")
++	}
++	s.lnMu.Lock()
++	select {
++	case <-s.closedCh:
++		s.lnMu.Unlock()
++		return ErrServerClosed
++	default:
++	}
++	if s.ln != nil {
++		s.lnMu.Unlock()
++		return errors.New("aptcp: server already started")
++	}
++	s.ln = ln
++	s.lnMu.Unlock()
++	log.Printf("PTCP: Server listening on %s", ln.Addr())
+ 
+ 	go s.acceptLoop(ln)
+ 	go s.garbageCollector()
+@@ -151,6 +168,9 @@
+ 	for {
+ 		rawConn, err := ln.Accept()
+ 		if err != nil {
++			if errors.Is(err, net.ErrClosed) {
++				return
++			}
+ 			select {
+ 			case <-s.closedCh:
+ 				return
+diff --git a/custom_transport_test.go b/custom_transport_test.go
+new file mode 100644
+--- /dev/null
++++ b/custom_transport_test.go
+@@ -0,0 +1,78 @@
++package aptcp
++
++import (
++	"context"
++	"io"
++	"net"
++	"testing"
++	"time"
++)
++
++func TestCustomTransport(t *testing.T) {
++	ln, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer ln.Close()
++	srv := NewServer("", 0, 10*time.Second, nil)
++	if err = srv.StartListener(ln); err != nil {
++		t.Fatal(err)
++	}
++	defer srv.Close()
++	dial := func(ctx context.Context) (net.Conn, error) {
++		return (&net.Dialer{}).DialContext(ctx, "tcp", ln.Addr().String())
++	}
++	client, err := NewClientWithDial(dial, 10*time.Second)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer client.Close()
++	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
++	defer cancel()
++	if err = client.ConnectContext(ctx); err != nil {
++		t.Fatal(err)
++	}
++	peer, err := srv.AcceptContext(ctx)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer peer.Close()
++	check := func(value byte) {
++		t.Helper()
++		if _, err := client.Write([]byte{value}); err != nil {
++			t.Fatal(err)
++		}
++		result := make(chan error, 1)
++		go func() {
++			var p [1]byte
++			_, err := io.ReadFull(peer, p[:])
++			if err == nil && p[0] != value {
++				err = io.ErrUnexpectedEOF
++			}
++			result <- err
++		}()
++		select {
++		case err := <-result:
++			if err != nil {
++				t.Fatal(err)
++			}
++		case <-ctx.Done():
++			t.Fatal(ctx.Err())
++		}
++	}
++	check(1)
++	client.SimulateDisconnect()
++	check(2)
++}
++
++func TestCustomTransportRejectsNil(t *testing.T) {
++	if c, err := NewClientWithDial(nil, time.Second); err == nil {
++		c.Close()
++		t.Fatal("nil dialer accepted")
++	}
++	srv := NewServer("", 0, time.Second, nil)
++	defer srv.Close()
++	if err := srv.StartListener(nil); err == nil {
++		t.Fatal("nil listener accepted")
++	}
++}

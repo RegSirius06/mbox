@@ -855,6 +855,7 @@ public class MBoxVpnService extends VpnService {
                 processBuilder.environment().put("MBOX_CONNECT_IP", endpointAddresses.get(0));
             }
             processBuilder.environment().put("MBOX_UDP_MODE", TransportSettings.udpMode(this).name().toLowerCase(java.util.Locale.ROOT));
+            processBuilder.environment().put("MBOX_HEV_UNIX", AppRuntime.socksSocket(this));
             processBuilder.environment().put("MBOX_DEVICE_ID", ProfileStore.installationDeviceId(this));
             processBuilder.environment().put("MBOX_MBD3_CARRIERS", mbd3Carriers.path());
             if (TransportSettings.datagramsEnabled(this)) processBuilder.environment().put("MBOX_DATAGRAM", "1");
@@ -1068,7 +1069,7 @@ public class MBoxVpnService extends VpnService {
 
         File hevConfig = new File(getFilesDir(), "hev.yml");
         try (FileOutputStream out = new FileOutputStream(hevConfig, false)) {
-            out.write(AppRuntime.hevConfig().getBytes(StandardCharsets.UTF_8));
+            out.write(AppRuntime.hevConfig(AppRuntime.socksSocket(this)).getBytes(StandardCharsets.UTF_8));
             out.getFD().sync();
         }
         if (!TProxyService.TProxyIsRunning() && !TProxyService.TProxyStartService(hevConfig.getAbsolutePath(), tun.getFd())) {
