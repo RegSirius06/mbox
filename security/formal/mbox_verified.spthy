@@ -1,0 +1,216 @@
+theory MBox_RC1_Full_Sources_V06
+begin
+
+/* Symbolic model verified on 2026-12-05; see RESULTS.md. Active network, independently provisioned
+   PSKs with shared Origin static keys. Both long-term secrets may be revealed.
+   Public DH elements, symbolic AEAD and KDF; no ephemeral/session compromise.
+   Server acceptance/activation means fresh transport-key confirmation, NOT
+   acceptance of replayable OPEN. RESUME is modeled in its actual early
+   payload, with an authenticated new ephemeral and a fresh responder key.
+   Abstracts route policy, HTTP framing, UDP and APTCP lifecycle. */
+
+builtins: diffie-hellman, symmetric-encryption, hashing
+functions: mix/2, pskhash/2, expand/2, mac/2
+
+rule ProvisionOrigin:
+  [ Fr(~s) ] --> [ !Origin(~s), Out('g'^~s) ]
+
+rule Provision:
+  [ !Origin(s), Fr(~c), Fr(~p) ]
+  --[ Profile(~c,'g'^s) ]-> [ !Cred(~c,s,~p), Out(<~c,'g'^s>) ]
+
+rule RevealPSK:
+  [ !Cred(c,s,p) ] --[ RevealPSK(c) ]-> [ Out(p) ]
+
+rule RevealStatic:
+  [ !Origin(s) ] --[ RevealStatic('g'^s) ]-> [ Out(s) ]
+
+rule ClientOpen:
+  let rs = 'g'^s
+      xpub = 'g'^~x
+      h0 = h(<h(<'protocol-v2',c>),rs>)
+      hpsk = h(<h0,pskhash('protocol',p)>)
+      h1 = h(<hpsk,xpub>)
+      ck1 = mix(mix(mix('protocol',p),xpub),rs^~x)
+      ct1 = senc(<<'OPEN',~opening>,h1>,expand(ck1,'handshake'))
+      after1 = h(<h1,ct1>)
+  in
+  [ !Cred(c,s,p), Fr(~x), Fr(~opening) ]
+  --[ EarlyOpen(c,~opening) ]->
+  [ IState(c,~x,xpub,ck1,after1), Out(<c,xpub,ct1>) ]
+
+rule ServerReply:
+  let rs = 'g'^s
+      h0 = h(<h(<'protocol-v2',c>),rs>)
+      hpsk = h(<h0,pskhash('protocol',p)>)
+      h1 = h(<hpsk,xpub>)
+      ck1 = mix(mix(mix('protocol',p),xpub),xpub^s)
+      ct1 = senc(<<'OPEN',opening>,h1>,expand(ck1,'handshake'))
+      ypub = 'g'^~y
+      h2 = h(<h(<h1,ct1>),ypub>)
+      ck2 = mix(mix(ck1,ypub),xpub^~y)
+      ct2 = senc(<<'MBD3',~sid>,h2>,expand(ck2,'handshake'))
+      hf = h(<h2,ct2>)
+      ku = expand(ck2,'up')
+      kd = expand(ck2,'down')
+      kc = mac(mac(ck2,'control-export'),<'ctrl-v2',hf,~sid>)
+  in
+  [ !Cred(c,s,p), In(<c,xpub,ct1>), Fr(~y), Fr(~sid) ]
+  --[ ServerCandidate(c,~sid,xpub,ypub,kc,ku,kd), SentSessionId(~sid,ct2) ]->
+  [ SState(c,~sid,xpub,ypub,kc,ku,kd), Out(<c,ypub,ct2>) ]
+
+rule ClientComplete:
+  let h2 = h(<after1,ypub>)
+      ck2 = mix(mix(ck1,ypub),ypub^x)
+      ct2 = senc(<<'MBD3',sid>,h2>,expand(ck2,'handshake'))
+      hf = h(<h2,ct2>)
+      ku = expand(ck2,'up')
+      kd = expand(ck2,'down')
+      kc = mac(mac(ck2,'control-export'),<'ctrl-v2',hf,sid>)
+  in
+  [ IState(c,x,xpub,ck1,after1), In(<c,ypub,ct2>) ]
+  --[ ClientComplete(c,sid,xpub,ypub,kc,ku,kd), RecvSessionId(sid,ct2) ]->
+  [ !ClientEstablished(c,sid,kc,ku,kd), Out(<sid,senc(<'confirm',sid>,ku)>) ]
+
+rule ServerConfirm:
+  [ SState(c,sid,xpub,ypub,kc,ku,kd), In(<sid,senc(<'confirm',sid>,ku)>) ]
+  --[ ServerAccept(c,sid,xpub,ypub,kc,ku,kd) ]->
+  [ !ServerEstablished(c,sid,kc,ku,kd) ]
+
+rule ClientResumeOpen:
+  let rs = 'g'^s
+      xpub = 'g'^~rx
+      h0 = h(<h(<'protocol-v2',c>),rs>)
+      hpsk = h(<h0,pskhash('protocol',p)>)
+      h1 = h(<hpsk,xpub>)
+      ck1 = mix(mix(mix('protocol',p),xpub),rs^~rx)
+      resumeTag = mac(rootkc,<'resume-v2',root,xpub>)
+      ct1 = senc(<<'RESUME',root,resumeTag>,h1>,expand(ck1,'handshake'))
+      after1 = h(<h1,ct1>)
+  in
+  [ !Cred(c,s,p), !ClientEstablished(c,root,rootkc,rootku,rootkd), Fr(~rx) ]
+  --[ ResumeIssued(c,root,xpub) ]->
+  [ IResume(c,root,~rx,xpub,ck1,after1), Out(<c,xpub,ct1>) ]
+
+rule ServerResumeReply:
+  let rs = 'g'^s
+      h0 = h(<h(<'protocol-v2',c>),rs>)
+      hpsk = h(<h0,pskhash('protocol',p)>)
+      h1 = h(<hpsk,xpub>)
+      ck1 = mix(mix(mix('protocol',p),xpub),xpub^s)
+      resumeTag = mac(rootkc,<'resume-v2',root,xpub>)
+      ct1 = senc(<<'RESUME',root,resumeTag>,h1>,expand(ck1,'handshake'))
+      ypub = 'g'^~ry
+      h2 = h(<h(<h1,ct1>),ypub>)
+      ck2 = mix(mix(ck1,ypub),xpub^~ry)
+      ct2 = senc(<<'MBD3',~sid>,h2>,expand(ck2,'handshake'))
+      hf = h(<h2,ct2>)
+      ku = expand(ck2,'up')
+      kd = expand(ck2,'down')
+      kc = mac(mac(ck2,'control-export'),<'ctrl-v2',hf,~sid>)
+  in
+  [ !Cred(c,s,p), !ServerEstablished(c,root,rootkc,rootku,rootkd),
+    In(<c,xpub,ct1>), Fr(~ry), Fr(~sid) ]
+  --[ ResumeAuthorized(c,root,xpub), ResumeCandidate(c,root,~sid,xpub,ypub,kc,ku,kd), SentSessionId(~sid,ct2) ]->
+  [ SResume(c,root,~sid,xpub,ypub,kc,ku,kd), Out(<c,ypub,ct2>) ]
+
+rule ClientResumeComplete:
+  let h2 = h(<after1,ypub>)
+      ck2 = mix(mix(ck1,ypub),ypub^x)
+      ct2 = senc(<<'MBD3',sid>,h2>,expand(ck2,'handshake'))
+      hf = h(<h2,ct2>)
+      ku = expand(ck2,'up')
+      kd = expand(ck2,'down')
+      kc = mac(mac(ck2,'control-export'),<'ctrl-v2',hf,sid>)
+  in
+  [ IResume(c,root,x,xpub,ck1,after1), In(<c,ypub,ct2>) ]
+  --[ ClientResumeComplete(c,root,sid,xpub,ypub,kc,ku,kd), RecvSessionId(sid,ct2) ]->
+  [ Out(<sid,senc(<'confirm',sid>,ku)>) ]
+
+rule ServerResumeConfirm:
+  [ SResume(c,root,sid,xpub,ypub,kc,ku,kd), In(<sid,senc(<'confirm',sid>,ku)>) ]
+  --[ ResumeActivated(c,root,sid,xpub,ypub,kc,ku,kd) ]-> [ ]
+
+/* Independently verified source lemma. Prove with raw sources first.
+   The KU alternative deliberately allows attacker-chosen session identifiers.
+   Never count a downstream proof as complete unless this lemma is verified. */
+lemma received_sid_sources [sources]:
+  "All sid ct #i. RecvSessionId(sid,ct)@i ==>
+     (Ex #j. KU(sid)@j & #j < #i)
+     | (Ex #j. SentSessionId(sid,ct)@j & #j < #i)"
+
+lemma honest_handshake_reachable:
+  exists-trace
+  "Ex c sid x y kc ku kd #i #j.
+    ClientComplete(c,sid,x,y,kc,ku,kd)@i & ServerAccept(c,sid,x,y,kc,ku,kd)@j & #i < #j"
+
+/* Non-vacuity: exercise resume authorization, not only OPEN. */
+lemma honest_resume_reachable:
+  exists-trace
+  "Ex c root x y kc ku kd ep y2 sid2 kc2 ku2 kd2 #i #j #r #k #a.
+    ClientComplete(c,root,x,y,kc,ku,kd)@i & ServerAccept(c,root,x,y,kc,ku,kd)@j
+    & ResumeIssued(c,root,ep)@r & ResumeAuthorized(c,root,ep)@k
+    & ResumeActivated(c,root,sid2,ep,y2,kc2,ku2,kd2)@a
+    & #i < #j & #j < #r & #r < #k & #k < #a"
+
+/* The matching-session secrecy lemma must cover actual post-handshake
+   disclosure of both credentials, rather than a model that forbids it. */
+lemma late_compromise_reachable:
+  exists-trace
+  "Ex c pk sid x y kc ku kd #p #i #j #r #s.
+    Profile(c,pk)@p & ClientComplete(c,sid,x,y,kc,ku,kd)@i & ServerAccept(c,sid,x,y,kc,ku,kd)@j
+    & RevealPSK(c)@r & RevealStatic(pk)@s
+    & #p < #i & #i < #j & #j < #r & #j < #s"
+
+lemma client_agreement_or_compromise:
+  "All c sid x y kc ku kd #i.
+    ClientComplete(c,sid,x,y,kc,ku,kd)@i ==>
+      (Ex #j. ServerCandidate(c,sid,x,y,kc,ku,kd)@j & #j < #i)
+      | (Ex #r. RevealPSK(c)@r & #r < #i)
+      | (Ex pk #p #r. Profile(c,pk)@p & RevealStatic(pk)@r & #r < #i)"
+
+lemma server_agreement_or_compromise:
+  "All c sid x y kc ku kd #i.
+    ServerAccept(c,sid,x,y,kc,ku,kd)@i ==>
+      (Ex #j. ClientComplete(c,sid,x,y,kc,ku,kd)@j & #j < #i)
+      | (Ex #r. RevealPSK(c)@r & #r < #i)"
+
+lemma server_accept_unique:
+  "All c sid x1 y1 kc1 ku1 kd1 x2 y2 kc2 ku2 kd2 #i #j.
+    ServerAccept(c,sid,x1,y1,kc1,ku1,kd1)@i & ServerAccept(c,sid,x2,y2,kc2,ku2,kd2)@j ==> #i = #j"
+
+lemma matching_honest_session_secrecy:
+  "All c sid x y kc ku kd #i #j.
+    ClientComplete(c,sid,x,y,kc,ku,kd)@i & ServerCandidate(c,sid,x,y,kc,ku,kd)@j
+      ==> (not (Ex #k. K(kc)@k) & not (Ex #l. K(ku)@l) & not (Ex #m. K(kd)@m))"
+
+lemma matching_root_resume_tag_origin:
+  "All c sid x y kc ku kd ep #i #j #k.
+    ClientComplete(c,sid,x,y,kc,ku,kd)@i & ServerAccept(c,sid,x,y,kc,ku,kd)@j & ResumeAuthorized(c,sid,ep)@k
+      ==> (Ex #r. ResumeIssued(c,sid,ep)@r & #r < #k)"
+
+/* Proof origin alone is not activation: even if a historical proof leaks
+   with both credentials, a replay must complete a fresh transport key. */
+lemma matching_root_resume_activation_agreement:
+  "All c root x y kc ku kd sid2 ep y2 kc2 ku2 kd2 #i #j #a.
+    ClientComplete(c,root,x,y,kc,ku,kd)@i & ServerAccept(c,root,x,y,kc,ku,kd)@j
+    & ResumeActivated(c,root,sid2,ep,y2,kc2,ku2,kd2)@a
+      ==> (Ex #r. ClientResumeComplete(c,root,sid2,ep,y2,kc2,ku2,kd2)@r & #r < #a)"
+
+lemma matching_resume_session_secrecy:
+  "All c root sid x y kc ku kd #i #j.
+    ClientResumeComplete(c,root,sid,x,y,kc,ku,kd)@i & ResumeCandidate(c,root,sid,x,y,kc,ku,kd)@j
+      ==> (not (Ex #k. K(kc)@k) & not (Ex #l. K(ku)@l) & not (Ex #m. K(kd)@m))"
+
+lemma resume_activation_unique:
+  "All c root sid x1 y1 kc1 ku1 kd1 x2 y2 kc2 ku2 kd2 #i #j.
+    ResumeActivated(c,root,sid,x1,y1,kc1,ku1,kd1)@i
+    & ResumeActivated(c,root,sid,x2,y2,kc2,ku2,kd2)@j ==> #i = #j"
+
+lemma early_open_not_forward_secret:
+  exists-trace
+  "Ex c pk m #p #i #r #s #j. Profile(c,pk)@p & EarlyOpen(c,m)@i
+    & RevealPSK(c)@r & RevealStatic(pk)@s & K(m)@j
+    & #p < #i & #i < #r & #i < #s & #r < #j & #s < #j"
+
+end

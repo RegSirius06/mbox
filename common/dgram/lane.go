@@ -124,6 +124,9 @@ func (l *Lane) Run(parent <-chan struct{}, deliver func([]byte)) {
 		}
 		received++
 		plain, err := l.rx.Open(packet)
+		if errors.Is(err, ErrKeyExhausted) {
+			return
+		}
 		if err != nil {
 			continue
 		}

@@ -7,7 +7,7 @@ import (
 )
 
 func TestControlMACPreventsFrontendTampering(t *testing.T) {
-	key, err := Derive(bytes.Repeat([]byte{3}, 32), bytes.Repeat([]byte{7}, 32), strings.Repeat("a", 32))
+	key, err := derive(bytes.Repeat([]byte{3}, 32), bytes.Repeat([]byte{7}, 32), strings.Repeat("a", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,14 +38,14 @@ func TestControlMACPreventsFrontendTampering(t *testing.T) {
 			t.Fatal("invalid tag accepted")
 		}
 	}
-	other, err := Derive(bytes.Repeat([]byte{3}, 32), bytes.Repeat([]byte{8}, 32), strings.Repeat("a", 32))
+	other, err := derive(bytes.Repeat([]byte{3}, 32), bytes.Repeat([]byte{8}, 32), strings.Repeat("a", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if Verify(other, method, path, 17, 4, "12288", tag) {
 		t.Fatal("cross-session tag accepted")
 	}
-	if _, err := Derive(nil, nil, ""); err == nil {
+	if _, err := derive(nil, nil, ""); err == nil {
 		t.Fatal("short inputs accepted")
 	}
 }
@@ -53,7 +53,7 @@ func TestControlMACPreventsFrontendTampering(t *testing.T) {
 // Public frontend may be /relay.fcgi/mbox/sync while the origin sees
 // /mbox/sync. The logical purpose remains the same across that rewrite.
 func TestControlMACSurvivesRelayPathRewrite(t *testing.T) {
-	key, err := Derive(bytes.Repeat([]byte{0x19}, 32), bytes.Repeat([]byte{0x39}, 32), strings.Repeat("1", 32))
+	key, err := derive(bytes.Repeat([]byte{0x19}, 32), bytes.Repeat([]byte{0x39}, 32), strings.Repeat("1", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
