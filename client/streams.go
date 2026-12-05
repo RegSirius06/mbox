@@ -23,6 +23,20 @@ func frame(streamID uint32, typ byte, payload []byte) []byte {
 	return b
 }
 
+// Stream and UDP flow IDs share one namespace. Saturate instead of wrapping:
+// a delayed frame must never be routed to a later owner of the same ID.
+func (t *tunnel) allocateStreamID() uint32 {
+	for {
+		id := t.nextID.Load()
+		if id == ^uint32(0) {
+			return 0
+		}
+		if t.nextID.CompareAndSwap(id, id+1) {
+			return id + 1
+		}
+	}
+}
+
 func (t *tunnel) grantPeerCredit(id uint32, st *localStream, n int) error {
 	if err := st.grantPeerAllowance(n); err != nil {
 		return err
@@ -232,7 +246,12 @@ func (t *tunnel) handleLocalStream(conn net.Conn, raw bool) {
 		_ = conn.Close()
 		return
 	}
-	id := t.nextID.Add(1)
+	id := t.allocateStreamID()
+	if id == 0 {
+		t.streamsMu.Unlock()
+		_ = conn.Close()
+		return
+	}
 	st := &localStream{conn: conn, writeQ: flowctl.NewByteQueue(streamWriteQueueMaxBytes), creditWake: make(chan struct{}, 1), writerDone: make(chan struct{})}
 	wasIdle := len(t.streams) == 0 && len(t.udpFlows) == 0
 	t.streams[id] = st

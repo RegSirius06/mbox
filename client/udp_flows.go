@@ -104,20 +104,18 @@ func (t *tunnel) handoffToUDP(oldID uint32, st *localStream, conn net.Conn) {
 		_ = conn.Close()
 		return
 	}
-	delete(t.streams, oldID)
 	if len(t.udpFlows) >= maxClientUDPFlows {
 		t.streamsMu.Unlock()
-		_ = conn.Close()
-		_ = t.queue(oldID, frameClose, nil)
+		t.closeLocal(oldID, true)
 		return
 	}
-	id := t.nextID.Add(1)
+	id := t.allocateStreamID()
 	if id == 0 {
 		t.streamsMu.Unlock()
-		_ = conn.Close()
-		_ = t.queue(oldID, frameClose, nil)
+		t.closeLocal(oldID, true)
 		return
 	}
+	delete(t.streams, oldID)
 	f := &localUDPFlow{conn: conn, ready: make(chan struct{}), writeQ: flowctl.NewByteQueue(streamWriteQueueMaxBytes)}
 	if t.udpFlows == nil {
 		t.udpFlows = make(map[uint32]*localUDPFlow)
