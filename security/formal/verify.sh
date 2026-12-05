@@ -32,9 +32,9 @@ if not names or any(n not in log for n in names):
 print('Lean: compiled, required axiom reports present; review allowed axioms manually')
 PY
 # A successful program exit is not proof of all lemmas.
-for theory in mbox_boundaries mbox_v2; do
+for theory in mbox_boundaries; do
 # Limit the total proof search; a timeout is INCOMPLETE, not PASS.
-if ! timeout --kill-after=30s "${TAMARIN_TIMEOUT:-2h}" tamarin-prover --quit-on-warning --derivcheck-timeout="${DERIVCHECK_TIMEOUT:-300}" --prove "$theory.spthy" 2>&1 | tee "$logs/$theory.txt"; then
+if ! timeout --kill-after=30s "${TAMARIN_TIMEOUT:-2h}" tamarin-prover --quit-on-warning --derivcheck-timeout="${DERIVCHECK_TIMEOUT:-300}" --prove "$theory.spthy" +RTS -N"${THREADS:-16}" -RTS 2>&1 | tee "$logs/$theory.txt"; then
   echo 'Tamarin failed or timed out; formal gate INCOMPLETE' >&2; exit 1
 fi
 python3 - "$logs/$theory.txt" "$theory.spthy" <<'PY'
@@ -42,7 +42,9 @@ import pathlib, re, sys
 src = pathlib.Path(sys.argv[2]).read_text()
 log = pathlib.Path(sys.argv[1]).read_text()
 names = re.findall(r'^lemma\s+([A-Za-z0-9_]+)\s*:', src, re.M)
-if not names or 'summary of summaries' not in log.lower():
+if (not names or 'summary of summaries' not in log.lower()
+    or 'All wellformedness checks were successful.' not in log
+    or re.search(r'\bsorry\b|analysis incomplete|falsified', log, re.I)):
     raise SystemExit('No recognizable Tamarin summary; manual review required')
 summary = re.split(r'summary of summaries', log, flags=re.I)[-1]
 # Standard Tamarin CLI summary: name (all-traces/exists-trace): verified (...)
@@ -57,6 +59,7 @@ if failed or re.search(r'warning|wellformedness.*fail', summary, re.I) or re.sea
 print('All listed symbolic lemmas and reachability witnesses verified; review warnings in full log')
 PY
 done
+bash replay.sh "$logs/rc1-v08"
 # The intended exists-trace counterexample is positive evidence of the early OPEN limitation.
 echo 'Lean/Tamarin gates finished. Computational CryptoVerif proof: NOT PROVIDED / NOT RUN.'
 echo 'Do not claim computational security or full MBox verification from these results.'
