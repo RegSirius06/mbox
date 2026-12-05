@@ -151,7 +151,8 @@ theorem budget_bounded {cap used : Nat} (h : used ≤ cap) : reserve cap used �
 theorem budget_saturates (cap : Nat) : reserve cap cap = cap := by
   simp [reserve]
 
--- Trusted delivery is an explicit assumption, not a theorem about HTTPS.
+-- Direct QR and subscription URL are distinct trust roots. The TLS case
+-- uses an explicit ideal authenticated-response contract; it does NOT prove TLS.
 structure Profile where
   client : Nat
   originPublic : Nat
@@ -159,15 +160,71 @@ structure Profile where
   route : Nat
   deriving DecidableEq
 
-inductive Provisioned (issued : Profile → Prop) : Profile → Prop where
-  | direct {p} : issued p → Provisioned issued p
-  | subscription {p} : issued p → Provisioned issued p
+inductive ImportSource where
+  | direct
+  | subscriptionTLS (url : Nat)
+  | subscriptionUnverified (url : Nat)
 
-theorem provisioned_is_issued {issued : Profile → Prop} {p : Profile}
-    (h : Provisioned issued p) : issued p := by
+-- issuedAt is the trusted issuer's profile set for this exact URL, not a
+-- predicate supplied by the received JSON. Unverified delivery can be arbitrary.
+inductive Imported (directIssued : Profile → Prop)
+    (issuedAt : Nat → Profile → Prop) (trustedURL : Nat → Prop) :
+    ImportSource → Profile → Prop where
+  | direct {p} : directIssued p → Imported directIssued issuedAt trustedURL .direct p
+  | tls {u p} : trustedURL u → issuedAt u p →
+      Imported directIssued issuedAt trustedURL (.subscriptionTLS u) p
+  | unverified {u p} : trustedURL u →
+      Imported directIssued issuedAt trustedURL (.subscriptionUnverified u) p
+
+theorem direct_import_authentic {d : Profile → Prop} {i : Nat → Profile → Prop}
+    {t : Nat → Prop} {p : Profile} (h : Imported d i t .direct p) : d p := by
   cases h with
-  | direct hi => exact hi
-  | subscription hi => exact hi
+  | direct hd => exact hd
+
+theorem tls_import_authentic {d : Profile → Prop} {i : Nat → Profile → Prop}
+    {t : Nat → Prop} {u : Nat} {p : Profile}
+    (h : Imported d i t (.subscriptionTLS u) p) : i u p := by
+  cases h with
+  | tls _ hi => exact hi
+
+-- A genuine URL alone is insufficient if response authenticity is lost.
+def demoIssued (u : Nat) (p : Profile) : Prop := u = 1 ∧ p = ⟨1, 2, 3, 4⟩
+
+theorem trusted_url_not_sufficient : ∃ p : Profile,
+    Imported (fun _ => False) demoIssued (fun u => u = 1)
+      (.subscriptionUnverified 1) p ∧ ¬ demoIssued 1 p := by
+  refine ⟨⟨1, 99, 3, 4⟩, Imported.unverified rfl, ?_⟩
+  intro h
+  have hk : (99 : Nat) = 2 := congrArg Profile.originPublic h.2
+  omega
+
+-- SubscriptionStore.checkIdentity pins clientID and Origin public key,
+-- not the PSK or routes. This is continuity, not response authentication.
+def SameIdentity (old new : Profile) : Prop :=
+  old.client = new.client ∧ old.originPublic = new.originPublic
+
+theorem refresh_identity_does_not_pin_psk : ∃ old new : Profile,
+    SameIdentity old new ∧ old.psk ≠ new.psk := by
+  exact ⟨⟨1, 2, 3, 4⟩, ⟨1, 2, 5, 4⟩, ⟨rfl, rfl⟩, by decide⟩
+
+-- A proof about ciphertext secrecy alone cannot prove secrecy before Seal
+-- or after Open. These predicates represent independently tested capabilities,
+-- not a claim that arbitrary apps can sniff loopback TCP.
+inductive PlainBoundary where
+  | clientSOCKS | clientAPTCP | originAPTCP | originSOCKS | egress
+
+def WholePathSecret (wireSecret : Prop) (readable : PlainBoundary → Prop) : Prop :=
+  wireSecret ∧ ∀ b, ¬ readable b
+
+theorem origin_plain_read_breaks_whole_path {w : Prop} {r : PlainBoundary → Prop}
+    (h : r .originSOCKS) : ¬ WholePathSecret w r := by
+  intro safe
+  exact safe.2 .originSOCKS h
+
+theorem client_plain_read_breaks_whole_path {w : Prop} {r : PlainBoundary → Prop}
+    (h : r .clientAPTCP) : ¬ WholePathSecret w r := by
+  intro safe
+  exact safe.2 .clientAPTCP h
 
 -- Ideal knowledge for a specific pair of honestly completed sessions. Both
 -- long-term credentials have leaked, but neither ephemeral secret has leaked.
@@ -239,3 +296,13 @@ end MBox
 #print axioms MBox.udp_advance_good
 #print axioms MBox.control_v2_secret
 #print axioms MBox.resume_new_scope_unforgeable
+
+#print axioms MBox.udp_reachable_no_replay
+#print axioms MBox.generation_monotone
+#print axioms MBox.budget_bounded
+#print axioms MBox.direct_import_authentic
+#print axioms MBox.tls_import_authentic
+#print axioms MBox.trusted_url_not_sufficient
+#print axioms MBox.refresh_identity_does_not_pin_psk
+#print axioms MBox.origin_plain_read_breaks_whole_path
+#print axioms MBox.client_plain_read_breaks_whole_path

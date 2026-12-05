@@ -1,0 +1,103 @@
+theory MBox_Trust_Boundaries
+begin
+
+/* Separate compositional contract model, not an implementation of TLS,
+   Noise, SOCKS, Android or APTCP. Public network/relay is always hostile.
+   QR import of the exact URL is private; successful TLS is modeled as an
+   authenticated private response. A TLS compromise allows arbitrary response
+   substitution and disclosure. Local read/write capabilities are explicit
+   optional events, NOT assertions about unprivileged Android apps. */
+
+builtins: symmetric-encryption
+
+rule IssueSubscription:
+  [ Fr(~url), Fr(~profile) ]
+  --[ Issued(~url,~profile), TrustedURL(~url) ]->
+  [ !Issuer(~url,~profile), !ImportedURL(~url) ]
+
+rule Fetch:
+  [ !ImportedURL(url), Fr(~request) ]
+  --[ Requested(url,~request) ]->
+  [ Pending(url,~request), !Request(url,~request), Out(~request) ]
+
+rule AuthenticTLSResponse:
+  [ Pending(url,r), !Issuer(url,p) ]
+  --[ Accepted(url,r,p) ]-> [ ]
+
+rule CompromiseTLS:
+  [ !Request(url,r), !Issuer(url,p) ]
+  --[ TLSBroken(url,r) ]-> [ !Broken(url,r), Out(<url,p>) ]
+
+rule UntrustedTLSResponse:
+  [ Pending(url,r), !Broken(url,r), In(p) ]
+  --[ Accepted(url,r,p) ]-> [ ]
+
+lemma authentic_fetch_reachable:
+  exists-trace
+  "Ex url r p #i #j. Issued(url,p)@i & Accepted(url,r,p)@j & #i < #j
+    & not (Ex #b. TLSBroken(url,r)@b)"
+
+lemma subscription_authentic_or_tls_broken:
+  "All url r p #i. Accepted(url,r,p)@i ==>
+    (Ex #j. Issued(url,p)@j & #j < #i)
+    | (Ex #b. TLSBroken(url,r)@b & #b < #i)"
+
+lemma trusted_url_alone_insufficient:
+  exists-trace
+  "Ex url r #i #b #j. TrustedURL(url)@i & TLSBroken(url,r)@b
+    & Accepted(url,r,'foreign-profile')@j & #i < #b & #b < #j
+    & not (Ex #a. Issued(url,'foreign-profile')@a)"
+
+lemma bearer_url_secret_or_tls_broken:
+  "All url #i #j. TrustedURL(url)@i & K(url)@j ==>
+    (Ex r #b. TLSBroken(url,r)@b & #b < #j)"
+
+/* One ideal established transport with a secret key. The network/relay can
+   see arbitrary ciphertext, not the private facts. This does not re-prove
+   key establishment; that is the separate mbox_v2 theory. */
+rule ClientPayload:
+  [ Fr(~m), Fr(~k) ]
+  --[ Payload(~m) ]-> [ !ClientPlain(~m), !Transport(~m,~k), Out(senc(~m,~k)) ]
+
+rule OriginDecrypt:
+  [ !Transport(m,k), In(senc(m,k)) ]
+  --[ OriginPlain(m) ]-> [ !OriginDecoded(m) ]
+
+rule ClientLocalRead:
+  [ !ClientPlain(m) ]
+  --[ ClientPlainRead(m) ]-> [ Out(m) ]
+
+rule OriginLocalRead:
+  [ !OriginDecoded(m) ]
+  --[ OriginPlainRead(m) ]-> [ Out(m) ]
+
+rule EgressRead:
+  [ !OriginDecoded(m) ]
+  --[ EgressPlainRead(m) ]-> [ Out(m) ]
+
+lemma relay_confidentiality_unless_plain_boundary_read:
+  "All m #i #j. Payload(m)@i & K(m)@j ==>
+    (Ex #b. ClientPlainRead(m)@b & #b < #j)
+    | (Ex #b. OriginPlainRead(m)@b & #b < #j)
+    | (Ex #b. EgressPlainRead(m)@b & #b < #j)"
+
+lemma origin_delivery_reachable:
+  exists-trace
+  "Ex m #i #j. Payload(m)@i & OriginPlain(m)@j & #i < #j"
+
+lemma local_client_read_counterexample:
+  exists-trace
+  "Ex m #i #b #j. Payload(m)@i & ClientPlainRead(m)@b & K(m)@j
+    & #i < #b & #b < #j"
+
+lemma local_origin_read_counterexample:
+  exists-trace
+  "Ex m #i #d #b #j. Payload(m)@i & OriginPlain(m)@d & OriginPlainRead(m)@b
+    & K(m)@j & #i < #d & #d < #b & #b < #j"
+
+lemma egress_read_counterexample:
+  exists-trace
+  "Ex m #i #d #b #j. Payload(m)@i & OriginPlain(m)@d & EgressPlainRead(m)@b
+    & K(m)@j & #i < #d & #d < #b & #b < #j"
+
+end

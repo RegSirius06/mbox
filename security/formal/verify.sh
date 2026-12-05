@@ -10,6 +10,9 @@ for cmd in lean tamarin-prover python3 timeout; do
 done
 lean --version | tee "$logs/lean-version.txt"
 tamarin-prover --version 2>&1 | tee "$logs/tamarin-version.txt"
+if grep -Eiq 'unsupported version|Maude version .*unsupported' "$logs/tamarin-version.txt"; then
+  echo 'Unsupported Maude: install a supported version; gate NOT RUN' >&2; exit 1
+fi
 if ! lean MBox.lean 2>&1 | tee "$logs/lean.txt"; then
   echo 'Lean gate FAIL' >&2; exit 1
 fi
@@ -29,13 +32,14 @@ if not names or any(n not in log for n in names):
 print('Lean: compiled, required axiom reports present; review allowed axioms manually')
 PY
 # A successful program exit is not proof of all lemmas.
+for theory in mbox_boundaries mbox_v2; do
 # Limit the total proof search; a timeout is INCOMPLETE, not PASS.
-if ! timeout --kill-after=30s "${TAMARIN_TIMEOUT:-2h}" tamarin-prover --quit-on-warning --prove mbox_v2.spthy 2>&1 | tee "$logs/tamarin.txt"; then
+if ! timeout --kill-after=30s "${TAMARIN_TIMEOUT:-2h}" tamarin-prover --quit-on-warning --derivcheck-timeout="${DERIVCHECK_TIMEOUT:-300}" --prove "$theory.spthy" 2>&1 | tee "$logs/$theory.txt"; then
   echo 'Tamarin failed or timed out; formal gate INCOMPLETE' >&2; exit 1
 fi
-python3 - "$logs/tamarin.txt" <<'PY'
+python3 - "$logs/$theory.txt" "$theory.spthy" <<'PY'
 import pathlib, re, sys
-src = pathlib.Path('mbox_v2.spthy').read_text()
+src = pathlib.Path(sys.argv[2]).read_text()
 log = pathlib.Path(sys.argv[1]).read_text()
 names = re.findall(r'^lemma\s+([A-Za-z0-9_]+)\s*:', src, re.M)
 if not names or 'summary of summaries' not in log.lower():
@@ -52,6 +56,7 @@ if failed or re.search(r'warning|wellformedness.*fail', summary, re.I) or re.sea
     raise SystemExit('Tamarin gate INCOMPLETE/FAIL; inspect full log')
 print('All listed symbolic lemmas and reachability witnesses verified; review warnings in full log')
 PY
+done
 # The intended exists-trace counterexample is positive evidence of the early OPEN limitation.
 echo 'Lean/Tamarin gates finished. Computational CryptoVerif proof: NOT PROVIDED / NOT RUN.'
 echo 'Do not claim computational security or full MBox verification from these results.'

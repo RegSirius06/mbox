@@ -34,9 +34,13 @@ per-key encryption/verification budgets, L the per-message block bound and
 sigma the total number of processed blocks. Let A be a probabilistic
 polynomial-time active adversary with Send, Execute, RevealPSK, RevealStatic,
 RevealSession, and Test oracles. Send allows arbitrary carrier switching,
-replays, delay, modification, and chosen inputs. Provisioning is authenticated
-and confidential, for direct profiles AND for the subscription URL and every
-subsequent authenticated retrieval. Profiles with the same PSK are one
+replays, delay, modification, and chosen inputs. Direct-profile and URL delivery are authenticated and confidential separately.
+Subsequent subscription retrieval is over a hostile network; the AKE game is
+conditional on authenticated confidential TLS to the trusted issuer and a correct
+response. Model compromised response/issuer as a separate credential-provisioning
+failure game, not as impossible. See BOUNDARIES.md. The AKE privacy game covers
+only Seal-to-Open; local SOCKS/APTCP and Origin-to-sing-box IPC, egress and
+endpoint memory are distinct read/write compromise or isolation obligations. Profiles with the same PSK are one
 credential identity; the public device ID is not a second factor.
 
 - **AKE key indistinguishability:** choose a fresh, accepted target session;
