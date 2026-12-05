@@ -1,0 +1,148 @@
+theory MBox_RC1_Local_Relay
+begin
+
+/* Post-handshake symbolic contract, separate from the verified DH theory.
+   The kernel-enforced local authority is an abstract private fact/term,
+   NOT a credential transmitted by HEV or an extra wire protocol.
+   Fresh directional keys stand for matching uncompromised Noise records.
+   All public messages are available to the active relay/network adversary.
+   This theory deliberately leaves record replay/order to the existing
+   invariant model and code refinement. No trace restrictions. */
+builtins: symmetric-encryption
+
+rule Established:
+  [ Fr(~sid), Fr(~up), Fr(~down), Fr(~authority) ]
+  --[ Established(~sid) ]->
+  [ !TrafficKey(~sid,'up',~up), !TrafficKey(~sid,'down',~down),
+    !LocalAuthority(~sid,~authority), Out(~sid) ]
+
+/* Honest private HEV endpoint, authenticated by the trusted OS. */
+rule HEVSubmit:
+  [ !LocalAuthority(sid,a), Fr(~n), Fr(~m) ]
+  --[ FreshPayload(sid,'up',~m), HEVSubmitted(sid,~n,~m) ]->
+  [ LocalUp(sid,a,~n,~m), !ClientPlain(sid,~m) ]
+
+/* Other-UID requests are rejected, without granting local authority. */
+rule ForeignUIDAttempt:
+  [ !LocalAuthority(sid,a), In(sid) ]
+  --[ ForeignUIDRejected(sid) ]-> [ ]
+
+/* The following capabilities are explicit, not properties of normal apps.
+   They represent failure of the local trust contract, including same-UID
+   malicious code or an OS isolation failure. */
+rule BreakClientIPC:
+  [ !LocalAuthority(sid,a) ]
+  --[ ClientIPCBroken(sid) ]-> [ !BrokenClient(sid), Out(a) ]
+
+rule ForeignSubmit:
+  [ !LocalAuthority(sid,a), In(<sid,a,n,m>) ]
+  --[ ForeignSubmitted(sid,n,m) ]-> [ LocalUp(sid,a,n,m) ]
+
+rule ForeignDeliver:
+  [ !LocalAuthority(sid,a), In(<sid,a,n,m>) ]
+  --[ ForeignDelivered(sid,n,m) ]-> [ LocalDown(sid,a,n,m) ]
+
+rule CoreSealUp:
+  [ LocalUp(sid,a,n,m), !LocalAuthority(sid,a), !TrafficKey(sid,'up',k) ]
+  --[ CoreAccepted(sid,n,m), Sealed(sid,'up',n,m) ]->
+  [ Out(<sid,'up',n,senc(<sid,'up',n,m>,k)>) ]
+
+rule OriginOpenUp:
+  [ !TrafficKey(sid,'up',k), In(<sid,'up',n,senc(<sid,'up',n,m>,k)>) ]
+  --[ Opened(sid,'up',n,m) ]-> [ !OriginPlain(sid,m) ]
+
+rule OriginSealDown:
+  [ !TrafficKey(sid,'down',k), Fr(~n), Fr(~m) ]
+  --[ FreshPayload(sid,'down',~m), Sealed(sid,'down',~n,~m) ]->
+  [ !OriginPlain(sid,~m), Out(<sid,'down',~n,senc(<sid,'down',~n,~m>,k)>) ]
+
+rule CoreOpenDown:
+  [ !TrafficKey(sid,'down',k), !LocalAuthority(sid,a),
+    In(<sid,'down',n,senc(<sid,'down',n,m>,k)>) ]
+  --[ Opened(sid,'down',n,m), CoreForwarded(sid,n,m) ]->
+  [ LocalDown(sid,a,n,m), !ClientPlain(sid,m) ]
+
+rule HEVReceive:
+  [ LocalDown(sid,a,n,m), !LocalAuthority(sid,a) ]
+  --[ HEVReceived(sid,n,m) ]-> [ ]
+
+rule ReadClientPlain:
+  [ !BrokenClient(sid), !ClientPlain(sid,m) ]
+  --[ ClientPlainRead(sid,m) ]-> [ Out(m) ]
+
+/* Origin and local egress are trusted in the RC.1 deployment contract.
+   Keep the explicit failure cases rather than deleting them. */
+rule BreakOrigin:
+  [ !TrafficKey(sid,'up',k) ]
+  --[ OriginBroken(sid) ]-> [ !BrokenOrigin(sid) ]
+
+rule ReadOriginPlain:
+  [ !BrokenOrigin(sid), !OriginPlain(sid,m) ]
+  --[ OriginPlainRead(sid,m) ]-> [ Out(m) ]
+
+/* Separate runtime key exposure, not the long-term reveal analyzed in DH. */
+rule RevealTrafficKey:
+  [ !TrafficKey(sid,d,k) ]
+  --[ TrafficKeyRevealed(sid,d) ]-> [ Out(k) ]
+
+lemma local_uplink_authentic:
+  "All sid n m #i. CoreAccepted(sid,n,m)@i ==>
+    (Ex #j. HEVSubmitted(sid,n,m)@j & #j < #i)
+    | (Ex #b. ClientIPCBroken(sid)@b & #b < #i)"
+
+lemma local_downlink_authentic:
+  "All sid n m #i. HEVReceived(sid,n,m)@i ==>
+    (Ex #j. CoreForwarded(sid,n,m)@j & #j < #i)
+    | (Ex #b. ClientIPCBroken(sid)@b & #b < #i)"
+
+lemma relay_record_origin_or_key_reveal:
+  "All sid d n m #i. Opened(sid,d,n,m)@i ==>
+    (Ex #j. Sealed(sid,d,n,m)@j & #j < #i)
+    | (Ex #b. TrafficKeyRevealed(sid,d)@b & #b < #i)"
+
+lemma relay_payload_confidentiality_unless_compromise:
+  "All sid d m #i #j. FreshPayload(sid,d,m)@i & K(m)@j ==>
+    (Ex #b. ClientIPCBroken(sid)@b & #b < #j)
+    | (Ex #b. OriginBroken(sid)@b & #b < #j)
+    | (Ex #b. TrafficKeyRevealed(sid,d)@b & #b < #j)"
+
+lemma honest_bidirectional_reachable:
+  exists-trace
+  "Ex sid n1 n2 m1 m2 #i #j #k #l.
+     HEVSubmitted(sid,n1,m1)@i & Opened(sid,'up',n1,m1)@j
+     & Sealed(sid,'down',n2,m2)@k & HEVReceived(sid,n2,m2)@l
+     & #i < #j & #k < #l
+     & not (Ex #b. ClientIPCBroken(sid)@b)
+     & not (Ex #b. OriginBroken(sid)@b)
+     & not (Ex d #b. TrafficKeyRevealed(sid,d)@b)"
+
+lemma foreign_uid_rejection_reachable:
+  exists-trace
+  "Ex sid #i #j. Established(sid)@i & ForeignUIDRejected(sid)@j
+     & #i < #j & not (Ex #b. ClientIPCBroken(sid)@b)"
+
+lemma client_ipc_break_injection_reachable:
+  exists-trace
+  "Ex sid n #b #f #i. ClientIPCBroken(sid)@b
+     & ForeignSubmitted(sid,n,'foreign-data')@f
+     & CoreAccepted(sid,n,'foreign-data')@i & #b < #f & #f < #i
+     & not (Ex #h. HEVSubmitted(sid,n,'foreign-data')@h)"
+
+lemma origin_break_plaintext_reachable:
+  exists-trace
+  "Ex sid m #i #b #r #j. FreshPayload(sid,'down',m)@i
+     & OriginBroken(sid)@b & OriginPlainRead(sid,m)@r & K(m)@j
+     & #i < #r & #b < #r & #r < #j
+     & not (Ex #c. ClientIPCBroken(sid)@c)
+     & not (Ex d #c. TrafficKeyRevealed(sid,d)@c)"
+
+/* Replay is deliberately possible in this contract. The original record
+   invariants and the concrete receiver state must rule it out separately. */
+lemma abstract_record_replay_reachable:
+  exists-trace
+  "Ex sid n m #s #i #j. Sealed(sid,'up',n,m)@s
+     & Opened(sid,'up',n,m)@i & Opened(sid,'up',n,m)@j
+     & #s < #i & #i < #j
+     & not (Ex d #b. TrafficKeyRevealed(sid,d)@b)"
+
+end
