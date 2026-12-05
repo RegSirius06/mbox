@@ -154,7 +154,21 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 	write(pubPath, []byte(hex.EncodeToString(keys.Public)))
 	mux := http.NewServeMux()
 	registerHTTPHandlers(mux)
-	hs := httptest.NewServer(mux)
+	var hs *httptest.Server
+	var relayMarker []byte
+	if os.Getenv("MBOX_MBD3_HOSTILE_RELAY") == "1" {
+		if os.Getenv("MBOX_MBD3_GATEWAYS") == "1" {
+			t.Fatal("run relay and gateway-double tests separately")
+		}
+		var random [32]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			t.Fatal(err)
+		}
+		relayMarker = []byte(hex.EncodeToString(random[:]))
+		hs = newMBD3TestHostileRelay(t, mux, dir, relayMarker)
+	} else {
+		hs = httptest.NewServer(mux)
+	}
 	defer func() {
 		hs.Close()
 		closeAllSessions()
@@ -269,6 +283,7 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 		for _, c := range []net.Conn{c2, c3} {
 			_ = c.SetDeadline(time.Now().Add(15 * time.Second))
 			want := bytes.Repeat([]byte(fmt.Sprintf("mbd3-coexist-%d-", i)), 2048)
+			want = append(want, bytes.Repeat(relayMarker, 32)...)
 			if _, e := c.Write(want); e != nil {
 				t.Fatal(e)
 			}
@@ -329,7 +344,7 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		resp, e := http.Post(hs.URL+basePath+camouflage.OpenPath, camouflage.ContentType, bytes.NewReader(envelope))
+		resp, e := hs.Client().Post(hs.URL+basePath+camouflage.OpenPath, camouflage.ContentType, bytes.NewReader(envelope))
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -379,6 +394,54 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 			mbd3WaitDatagram(t, origin)
 			mbd3UDPExchange(t, udpConn, udpReader, "initial-datagram")
 		}
+	}
+	// Optional sustained traffic through both existing logical sessions before
+	// the normal recovery/teardown assertions. Bound the offered load and use
+	// fresh synthetic bytes; no external endpoints or production credentials.
+	if os.Getenv("MBOX_MBD3_SOAK") == "1" {
+		if !udpTest {
+			t.Fatal("soak requires MBOX_MBD3_UDP=1")
+		}
+		started := time.Now()
+		until := started.Add(5 * time.Minute)
+		nextUDP := started
+		want, got := make([]byte, 32<<10), make([]byte, 32<<10)
+		var rounds, udpRounds int
+		var echoed uint64
+		for time.Now().Before(until) {
+			for _, c := range []net.Conn{c2, c3} {
+				if _, err := rand.Read(want); err != nil {
+					t.Fatal(err)
+				}
+				if err := c.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				if n, err := c.Write(want); err != nil || n != len(want) {
+					t.Fatalf("soak write: %d bytes: %v", n, err)
+				}
+				if _, err := io.ReadFull(c, got); err != nil || !bytes.Equal(got, want) {
+					t.Fatalf("soak echo mismatch: %v", err)
+				}
+				echoed += uint64(len(got))
+			}
+			rounds++
+			if !time.Now().Before(nextUDP) {
+				mbd3UDPExchange(t, udpConn, udpReader, fmt.Sprintf("soak-udp-%d", udpRounds))
+				udpRounds++
+				nextUDP = time.Now().Add(time.Second)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if rounds < 100 || udpRounds < 100 {
+			t.Fatalf("insufficient soak traffic: rounds=%d UDP=%d", rounds, udpRounds)
+		}
+		origin.logical.mu.Lock()
+		sameUDP := origin.logical.udpFlows[udpID] == originalUDP
+		origin.logical.mu.Unlock()
+		if !sameUDP || originalUDP.closed.Load() || peer.State() != aptcp.StateEstablished {
+			t.Fatal("logical association changed during soak")
+		}
+		t.Logf("MBD3 soak passed: elapsed=%s TCP rounds=%d echoed_bytes=%d UDP exchanges=%d", time.Since(started), rounds, echoed, udpRounds)
 	}
 	// Android removes the materialized files after initial authentication.
 	// Prove the existing application TCP stream survives two new Noise carriers.
@@ -494,7 +557,11 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 }
 func serveMBD3TestSOCKS(c net.Conn) {
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(3 * time.Minute))
+	lifetime := 3 * time.Minute
+	if os.Getenv("MBOX_MBD3_SOAK") == "1" {
+		lifetime = 10 * time.Minute
+	}
+	_ = c.SetDeadline(time.Now().Add(lifetime))
 	var hello [3]byte
 	if _, e := io.ReadFull(c, hello[:]); e != nil || hello != [3]byte{5, 1, 0} {
 		return

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/RegSirius06/mbox/common/aptcpbridge"
@@ -64,6 +65,16 @@ func TestMBD3RefinementAuthenticatedPromotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	tag := controlmeta.Tag(s.crypto.controlKey, http.MethodPost, "UP", 1, 0, "")
+	var handler http.Handler = http.HandlerFunc(handleUp)
+	var relaySecret []byte
+	admitted := 0
+	if os.Getenv("MBOX_MBD3_HOSTILE_RELAY") == "1" {
+		relaySecret = installMBD3TestRelaySecret(t)
+		handler = originAuthMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			admitted++
+			handleUp(w, r)
+		}))
+	}
 	request := func(record []byte, tag string) int {
 		t.Helper()
 		body, err := wire.EncodeHTTPEnvelope(record)
@@ -72,7 +83,17 @@ func TestMBD3RefinementAuthenticatedPromotion(t *testing.T) {
 		}
 		url := fmt.Sprintf("https://relay.invalid%s%s%s?seq=1&ack=0&cmac=%s", basePath, camouflage.UpPath, sid, tag)
 		w := httptest.NewRecorder()
-		handleUp(w, httptest.NewRequest(http.MethodPost, url, bytes.NewReader(body)))
+		r := httptest.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+		if relaySecret != nil {
+			if err := signMBD3TestRelayRequest(r, relaySecret, body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := admitted
+		handler.ServeHTTP(w, r)
+		if relaySecret != nil && admitted != before+1 {
+			t.Fatal("request rejected before reaching the inner authentication gate")
+		}
 		return w.Code
 	}
 	assertState := func(g uint64, id string, counter uint64) {
