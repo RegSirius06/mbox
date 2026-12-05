@@ -53,7 +53,7 @@ func TestServerNoiseOnlyHandshakeInteroperatesMBD3(t *testing.T) {
 	if string(payload) != "MBD3"+sid {
 		t.Fatalf("authenticated sid=%q", payload)
 	}
-	key, err := controlmeta.Derive(psk, init.ChannelBinding(), sid)
+	key, err := controlmeta.Derive(init, sid)
 	if err != nil {
 		t.Fatal(err)
 	}

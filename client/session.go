@@ -20,11 +20,11 @@ func newTunnelState() *tunnel {
 	}
 }
 
-func openTunnel(ctx context.Context, build func() ([]byte, *noise.Handshake, []byte, error)) (*tunnel, error) {
+func openTunnel(ctx context.Context, build func() ([]byte, *noise.Handshake, error)) (*tunnel, error) {
 	return openTunnelHTTP(ctx, build, nil)
 }
 
-func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake, []byte, error), httpClient *http.Client) (*tunnel, error) {
+func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake, error), httpClient *http.Client) (*tunnel, error) {
 	t := newTunnelState()
 	t.httpCtx, t.httpCancel = context.WithCancel(context.Background())
 	opened := false
@@ -45,7 +45,7 @@ func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake,
 		return nil, fmt.Errorf("HTTP transport: %w", err)
 	}
 
-	openBody, noiseHS, openPSK, err := build()
+	openBody, noiseHS, err := build()
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake,
 	}
 	log.Printf("NET stage=MBOX_OPEN code=MBOX_OPEN_OK")
 
-	t.crypto, t.sid, err = finishClientHandshake(noiseHS, data, openPSK)
+	t.crypto, t.sid, err = finishClientHandshake(noiseHS, data)
 	if err != nil {
 		log.Printf("NET stage=NOISE code=ERR_NOISE_AUTH error=%q", safeErr(err))
 		return nil, fmt.Errorf("Noise handshake: %w", err)

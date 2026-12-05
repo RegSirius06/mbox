@@ -39,12 +39,8 @@ func newConfiguredTunnel() (*tunnel, error) {
 		return nil, errors.New("Android MBD3 requires protected carrier descriptor")
 	}
 	factory := func(ctx context.Context, root string, key [32]byte) (*tunnel, error) {
-		var resume []byte
-		if root != "" {
-			resume = append([]byte(root), mbd3.Proof(key, []byte(root), "carrier-resume")...)
-		}
-		build := func() ([]byte, *noise.Handshake, []byte, error) {
-			return buildOpenRequestWithKeys(deviceID, psk, pub, resume)
+		build := func() ([]byte, *noise.Handshake, error) {
+			return buildOpenRequestWithKeys(deviceID, psk, pub, root, key, false)
 		}
 		if paths == nil {
 			return openTunnel(ctx, build)

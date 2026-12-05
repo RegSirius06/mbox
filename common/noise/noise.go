@@ -17,11 +17,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 )
 
 const (
 	ProtocolName = "Noise_NKpsk0_25519_AESGCM_SHA256"
 	MaxMsgLen    = 65535
+	// Operational per-direction transport budgets; not a full AEAD risk proof.
+	MaxTransportInvocations  = uint64(1 << 20)
+	MaxTransportOpenAttempts = 2 * MaxTransportInvocations
 )
 
 var (
@@ -220,8 +224,10 @@ func (s *symmetricState) split() (*CipherState, *CipherState, error) {
 }
 
 type CipherState struct {
-	key  [32]byte
-	aead cipher.AEAD
+	key          [32]byte
+	aead         cipher.AEAD
+	openMu       sync.Mutex
+	openAttempts uint64
 }
 
 func NewCipherState(key []byte) (*CipherState, error) {
@@ -250,15 +256,29 @@ func (c *CipherState) DatagramSecret() [32]byte {
 
 func (c *CipherState) Overhead() int { return c.aead.Overhead() }
 func (c *CipherState) Seal(n uint64, ad, plain []byte) ([]byte, error) {
+	if n >= MaxTransportInvocations {
+		return nil, errors.New("noise: transport key exhausted")
+	}
 	if len(plain)+c.aead.Overhead() > MaxMsgLen {
 		return nil, fmt.Errorf("noise: transport message too large: %d", len(plain)+c.aead.Overhead())
 	}
 	return c.aead.Seal(nil, nonce(n), plain, ad), nil
 }
 func (c *CipherState) Open(n uint64, ad, ct []byte) ([]byte, error) {
+	if n >= MaxTransportInvocations {
+		return nil, errors.New("noise: transport key exhausted")
+	}
 	if len(ct) > MaxMsgLen || len(ct) < c.aead.Overhead() {
 		return nil, errors.New("noise: invalid transport ciphertext length")
 	}
+	// Count every actual GCM verification, including failed attempts.
+	c.openMu.Lock()
+	if c.openAttempts >= MaxTransportOpenAttempts {
+		c.openMu.Unlock()
+		return nil, errors.New("noise: transport verification budget exhausted")
+	}
+	c.openAttempts++
+	c.openMu.Unlock()
 	return c.aead.Open(nil, nonce(n), ct, ad)
 }
 
@@ -299,6 +319,19 @@ func NewResponder(psk, responderStaticPriv, prologue []byte, rng io.Reader) (*Ha
 }
 
 func (h *Handshake) WriteMessage(payload []byte) ([]byte, *CipherState, *CipherState, error) {
+	return h.writeMessage(payload, nil)
+}
+
+// WriteInitiatorMessage binds an application payload to the fresh public
+// ephemeral of message one. The callback never receives the private key.
+func (h *Handshake) WriteInitiatorMessage(build func([]byte) []byte) ([]byte, *CipherState, *CipherState, error) {
+	if !h.initiator || h.step != 0 || build == nil {
+		return nil, nil, nil, ErrWrongTurn
+	}
+	return h.writeMessage(nil, build)
+}
+
+func (h *Handshake) writeMessage(payload []byte, build func([]byte) []byte) ([]byte, *CipherState, *CipherState, error) {
 	if len(payload) > MaxMsgLen {
 		return nil, nil, nil, errors.New("noise: handshake payload too large")
 	}
@@ -314,6 +347,12 @@ func (h *Handshake) WriteMessage(payload []byte) ([]byte, *CipherState, *CipherS
 			return nil, nil, nil, err
 		}
 		h.e = e
+		if build != nil {
+			payload = build(append([]byte(nil), e.Public...))
+			if len(payload) > MaxMsgLen {
+				return nil, nil, nil, errors.New("noise: handshake payload too large")
+			}
+		}
 		out := append([]byte(nil), e.Public...)
 		h.ss.mixHash(e.Public)
 		if err := h.ss.mixKey(e.Public); err != nil { // PSK modifier mixes every e.
@@ -426,6 +465,19 @@ func (h *Handshake) ReadMessage(message []byte) ([]byte, *CipherState, *CipherSt
 	}
 	h.step = 1
 	return payload, nil, nil, nil
+}
+
+// ControlSecret exports a domain-separated application secret after Noise Split.
+// The final chaining key includes the ephemeral DH secret.
+func (h *Handshake) ControlSecret() ([32]byte, error) {
+	var secret [32]byte
+	if h == nil || h.step != 2 {
+		return secret, errors.New("noise: control export requires completed handshake")
+	}
+	mac := hmac.New(sha256.New, h.ss.ck)
+	mac.Write([]byte("MBOX-NOISE-CONTROL-EXPORT-V1\x00"))
+	copy(secret[:], mac.Sum(nil))
+	return secret, nil
 }
 
 func (h *Handshake) ChannelBinding() []byte { return append([]byte(nil), h.ss.h...) }

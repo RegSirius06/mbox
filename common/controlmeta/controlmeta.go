@@ -1,6 +1,6 @@
 // Package controlmeta authenticates HTTP control metadata with a session-scoped
-// key derived from the shared Noise PSK and the authenticated handshake
-// transcript. The HTTP frontend never receives that key.
+// key derived from a completed Noise handshake's secret exporter and transcript.
+// The HTTP frontend never receives that key.
 package controlmeta
 
 import (
@@ -9,18 +9,28 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+
+	"github.com/RegSirius06/mbox/common/noise"
 )
 
-const domain = "MBOX-HTTP-CONTROL-V1\x00"
+const domain = "MBOX-HTTP-CONTROL-V2\x00"
 
 // Derive binds the control authentication key to one successfully negotiated
 // Noise session; binding is the Noise channel binding after handshake split.
-func Derive(psk, binding []byte, sid string) ([32]byte, error) {
+func Derive(hs *noise.Handshake, sid string) ([32]byte, error) {
+	secret, err := hs.ControlSecret()
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return derive(secret[:], hs.ChannelBinding(), sid)
+}
+
+func derive(secret, binding []byte, sid string) ([32]byte, error) {
 	var key [32]byte
-	if len(psk) != 32 || len(binding) != 32 || len(sid) != 32 {
+	if len(secret) != 32 || len(binding) != 32 || len(sid) != 32 {
 		return key, errors.New("invalid control key derivation inputs")
 	}
-	mac := hmac.New(sha256.New, psk)
+	mac := hmac.New(sha256.New, secret)
 	_, _ = mac.Write([]byte(domain + "KEY\x00"))
 	_, _ = mac.Write(binding)
 	_, _ = mac.Write([]byte(sid))

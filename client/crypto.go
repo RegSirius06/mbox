@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
+	"github.com/RegSirius06/mbox/common/mbd3"
 	noise "github.com/RegSirius06/mbox/common/noise"
 )
 
@@ -36,42 +37,48 @@ func validDeviceID(id string) bool {
 	return err == nil
 }
 
-func buildOpenRequestWithKeys(openDeviceID string, psk, serverPub, resume []byte) ([]byte, *noise.Handshake, []byte, error) {
+func buildOpenRequestWithKeys(openDeviceID string, psk, serverPub []byte, root string, rootKey [32]byte, probe bool) ([]byte, *noise.Handshake, error) {
 	if !mboxwire.ValidClientID(clientID) {
-		return nil, nil, nil, fmt.Errorf("Noise-only MBox requires valid client_id")
+		return nil, nil, fmt.Errorf("Noise-only MBox requires valid client_id")
 	}
 	if !validDeviceID(openDeviceID) || !mboxwire.ValidEgressID(egressID) {
-		return nil, nil, nil, errors.New("explicit device ID and egress ID are required")
+		return nil, nil, errors.New("explicit device ID and egress ID are required")
 	}
 	hs, err := noise.NewInitiator(psk, serverPub, mboxwire.NoisePrologue(clientID), rand.Reader)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	deviceRaw, err := hex.DecodeString(openDeviceID)
 	if err != nil {
-		return nil, nil, nil, errors.New("invalid device ID")
+		return nil, nil, errors.New("invalid device ID")
 	}
 	payload := append([]byte("MBD3"), deviceRaw...)
 	payload = append(payload, byte(len(egressID)))
 	payload = append(payload, []byte(egressID)...)
-	if len(resume) != 0 {
-		if len(resume) != 64 && string(resume) != "P" {
-			return nil, nil, nil, errors.New("invalid carrier resume")
-		}
-		payload = append(payload, resume...)
+	if (root != "" && probe) || (root != "" && !validDeviceID(root)) {
+		return nil, nil, errors.New("invalid carrier resume")
 	}
-	msg1, _, _, err := hs.WriteMessage(payload)
+	if probe {
+		payload = append(payload, 'P')
+	}
+	msg1, _, _, err := hs.WriteInitiatorMessage(func(ephemeral []byte) []byte {
+		if root != "" {
+			payload = append(payload, root...)
+			payload = append(payload, mbd3.ResumeProof(rootKey, root, ephemeral)...)
+		}
+		return payload
+	})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	body := make([]byte, 1+len(clientID)+len(msg1))
 	body[0] = byte(len(clientID))
 	copy(body[1:], clientID)
 	copy(body[1+len(clientID):], msg1)
-	return body, hs, psk, nil
+	return body, hs, nil
 }
 
-func finishClientHandshake(hs *noise.Handshake, response []byte, psk []byte) (*cryptoState, string, error) {
+func finishClientHandshake(hs *noise.Handshake, response []byte) (*cryptoState, string, error) {
 	payload, send, recv, err := hs.ReadMessage(response)
 	if err != nil {
 		return nil, "", fmt.Errorf("Noise NKpsk0 response: %w", err)
@@ -90,7 +97,7 @@ func finishClientHandshake(hs *noise.Handshake, response []byte, psk []byte) (*c
 	if _, err := hex.DecodeString(sid); err != nil {
 		return nil, "", errors.New("invalid authenticated session id")
 	}
-	key, err := controlmeta.Derive(psk, hs.ChannelBinding(), sid)
+	key, err := controlmeta.Derive(hs, sid)
 	if err != nil {
 		return nil, "", err
 	}

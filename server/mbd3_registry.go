@@ -55,7 +55,7 @@ func findMBD3Resume(s *session) *mbd3Origin {
 		root.authPSKHash != s.crypto.authPSKHash || m.logical.upstreamAddr != s.upstreamAddr {
 		return nil
 	}
-	if !hmac.Equal(s.crypto.resumeProof[:], mbd3.Proof(root.controlKey, []byte(m.rootID), "carrier-resume")) {
+	if !hmac.Equal(s.crypto.resumeProof[:], mbd3.ResumeProof(root.controlKey, m.rootID, s.crypto.resumeEphemeral[:])) {
 		return nil
 	}
 	return m

@@ -84,6 +84,16 @@ func Proof(key [32]byte, sid []byte, role string) []byte {
 	return h.Sum(nil)
 }
 
+// ResumeProof binds the root capability to the exact initiator ephemeral
+// encoding. A disclosed proof for one OPEN cannot authorize another key.
+func ResumeProof(key [32]byte, root string, ephemeral []byte) []byte {
+	if len(root) != 32 || len(ephemeral) != 32 {
+		return nil
+	}
+	binding := append([]byte(root), ephemeral...)
+	return Proof(key, binding, "carrier-resume-v2")
+}
+
 // The caller bounds this exchange by closing the APTCP socket on timeout.
 func Bind(rw io.ReadWriter, key [32]byte, sid []byte, client bool) error {
 	if len(sid) != 16 {

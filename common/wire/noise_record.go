@@ -56,7 +56,8 @@ func ValidClientID(id string) bool {
 }
 
 func NoisePrologue(id string) []byte {
-	p := []byte("MBOX3-NOISE\x00")
+	// Reject old peers during authenticated OPEN rather than at control MAC use.
+	p := []byte("MBOX3-NOISE-CTRL2-RESUME2\x00")
 	p = append(p, []byte(id)...)
 	return p
 }
@@ -131,8 +132,8 @@ func SealNoiseRecord(c *noise.CipherState, sid string, direction byte, bundleCou
 	if err != nil {
 		return nil, 0, err
 	}
-	if firstNonce > ^uint64(0)-uint64(len(chunks)) {
-		return nil, 0, errors.New("Noise nonce exhausted")
+	if uint64(len(chunks)) > noise.MaxTransportInvocations || firstNonce > noise.MaxTransportInvocations-uint64(len(chunks)) {
+		return nil, 0, errors.New("Noise transport key exhausted")
 	}
 	header := make([]byte, NoiseRecordHeader)
 	header[0] = NoiseRecordVersion
@@ -176,8 +177,8 @@ func OpenNoiseRecord(c *noise.CipherState, sid string, direction byte, record []
 	if count < 1 || count > MaxNoiseChunks {
 		return 0, nil, errors.New("invalid Noise chunk count")
 	}
-	if firstNonce > ^uint64(0)-uint64(count) {
-		return 0, nil, errors.New("Noise nonce range overflow")
+	if uint64(count) > noise.MaxTransportInvocations || firstNonce > noise.MaxTransportInvocations-uint64(count) {
+		return 0, nil, errors.New("Noise nonce range exceeds key budget")
 	}
 	off := NoiseRecordHeader
 	var plain []byte

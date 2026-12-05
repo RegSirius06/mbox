@@ -389,11 +389,16 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	originalID := append([]byte(nil), peer.SessionID()...)
+	keyExhaustion := os.Getenv("MBOX_MBD3_KEY_EXHAUSTION") == "1"
+	if keyExhaustion && gateways != nil {
+		t.Fatal("run forced key exhaustion separately from gateway switching")
+	}
 	for round := 0; round < 2; round++ {
 		sessionsMu.Lock()
 		oldID := origin.activeID
+		oldCarrier := sessions[oldID]
 		sessionsMu.Unlock()
-		if oldID == "" {
+		if oldID == "" || oldCarrier == nil {
 			t.Fatal("active carrier missing")
 		}
 		if gateways != nil {
@@ -403,7 +408,17 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 			}
 			gateways.selectPath(t, path)
 		}
-		closeSession(oldID)
+		if keyExhaustion && round == 0 {
+			// Simulate reaching the send budget without encrypting many GiB.
+			// The next nonempty DOWN must fail closed and drive normal recovery.
+			// Keep the logical APTCP session and application TCP alive.
+			oldCarrier.crypto.mu.Lock()
+			oldCarrier.crypto.downNonce = noise.MaxTransportInvocations
+			oldCarrier.crypto.mu.Unlock()
+			t.Log("forced DOWN key exhaustion; waiting for normal carrier recovery")
+		} else {
+			closeSession(oldID)
+		}
 		// Force pending traffic, but do not reconnect the application's SOCKS TCP.
 		if err := c3.SetDeadline(time.Now().Add(45 * time.Second)); err != nil {
 			t.Fatal(err)

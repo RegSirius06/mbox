@@ -110,7 +110,7 @@ func (d mbd3Descriptor) candidates() ([]mbd3Candidate, error) {
 // Noise preflight uses a fresh ephemeral handshake. The Origin validates the
 // account and route but registers no session. Only the winner opens a carrier.
 func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) error {
-	body, hs, psk, err := buildOpenRequestWithKeys(deviceID, m.psk, m.pub, []byte("P"))
+	body, hs, err := buildOpenRequestWithKeys(deviceID, m.psk, m.pub, "", [32]byte{}, true)
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) error {
 	if err != nil || status != http.StatusOK {
 		return errors.New("MBD3 candidate unavailable")
 	}
-	_, _, err = finishClientHandshake(hs, reply, psk)
+	_, _, err = finishClientHandshake(hs, reply)
 	return err
 }
 

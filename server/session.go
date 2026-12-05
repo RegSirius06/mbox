@@ -113,6 +113,11 @@ func registerSession(id string, s *session) bool {
 		}
 	}
 	m := s.mbd3
+	// Do not overwrite another live carrier or wrap its generation number.
+	if sessions[id] != nil || m.nextGeneration == ^uint64(0) {
+		sessionsMu.Unlock()
+		return false
+	}
 	if m.closed || (newLogical && mbd3Origins[m.rootID] != nil) || (!newLogical && (mbd3Origins[m.rootID] != m || !m.bound)) {
 		sessionsMu.Unlock()
 		return false

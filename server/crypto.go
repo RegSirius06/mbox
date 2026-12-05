@@ -20,12 +20,13 @@ var (
 )
 
 type cryptoState struct {
-	probeOnly   bool
-	resumeRoot  string
-	resumeProof [32]byte
-	controlKey  [32]byte
-	up          *noise.CipherState // receive: client -> server
-	down        *noise.CipherState // send: server -> client
+	probeOnly       bool
+	resumeRoot      string
+	resumeProof     [32]byte
+	resumeEphemeral [32]byte
+	controlKey      [32]byte
+	up              *noise.CipherState // receive: client -> server
+	down            *noise.CipherState // send: server -> client
 
 	clientID    string
 	accountID   string
@@ -91,7 +92,7 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 	}
 	var probeOnly bool
 	var resumeRoot string
-	var resumeProof [32]byte
+	var resumeProof, resumeEphemeral [32]byte
 	routeEnd := 21 + int(payload[20])
 	if len(payload) == routeEnd+1 && payload[routeEnd] == 'P' {
 		probeOnly = true
@@ -102,6 +103,7 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 			return nil, nil, errors.New("invalid resume identity")
 		}
 		copy(resumeProof[:], payload[routeEnd+32:])
+		copy(resumeEphemeral[:], openBody[1+idLen:1+idLen+32])
 		payload = payload[:routeEnd]
 	}
 	deviceID, egressID, err := parseNoiseRoutePayload(payload)
@@ -116,11 +118,11 @@ func serverHandshake(openBody []byte, sid string) (*cryptoState, []byte, error) 
 	if send == nil || recv == nil {
 		return nil, nil, errors.New("Noise handshake did not split")
 	}
-	key, err := controlmeta.Derive(policy.PSK, hs.ChannelBinding(), sid)
+	key, err := controlmeta.Derive(hs, sid)
 	if err != nil {
 		return nil, nil, err
 	}
-	return &cryptoState{probeOnly: probeOnly, resumeRoot: resumeRoot, resumeProof: resumeProof, controlKey: key, up: recv, down: send, clientID: clientID, accountID: policy.AccountID, deviceID: deviceID, egressID: egressID, authPSKHash: sha256.Sum256(policy.PSK)}, msg2, nil
+	return &cryptoState{probeOnly: probeOnly, resumeRoot: resumeRoot, resumeProof: resumeProof, resumeEphemeral: resumeEphemeral, controlKey: key, up: recv, down: send, clientID: clientID, accountID: policy.AccountID, deviceID: deviceID, egressID: egressID, authPSKHash: sha256.Sum256(policy.PSK)}, msg2, nil
 }
 
 func (c *cryptoState) openUp(sid string, record []byte) ([]byte, error) {

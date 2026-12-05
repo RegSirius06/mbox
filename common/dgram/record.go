@@ -17,16 +17,18 @@ import (
 )
 
 const (
-	Protocol   = "mbox-datagram-v1"
-	MaxPacket  = 1000 // conservative cap, including nonce counter and GCM tag
-	MaxPlain   = MaxPacket - 8 - 16
-	AttachSize = 64 // ASCII session ID (32) and HMAC (32)
-	ProofSize  = 32
-	MaxEpoch   = uint32(4096)      // bound authenticated reconnects per Noise session
-	maxCounter = uint64(1<<32 - 1) // conservative per-key GCM message cap
+	Protocol        = "mbox-datagram-v1"
+	MaxPacket       = 1000 // conservative cap, including nonce counter and GCM tag
+	MaxPlain        = MaxPacket - 8 - 16
+	AttachSize      = 64 // ASCII session ID (32) and HMAC (32)
+	ProofSize       = 32
+	MaxEpoch        = uint32(4096)    // bound authenticated reconnects per Noise session
+	maxCounter      = uint64(1 << 24) // per-direction, per-epoch GCM message cap
+	maxOpenAttempts = 2 * maxCounter
 )
 
 var ErrRecord = errors.New("invalid or replayed datagram record")
+var ErrKeyExhausted = errors.New("datagram key budget exhausted")
 
 func derive(seed [32]byte, sid, purpose string) [32]byte {
 	h := hmac.New(sha256.New, seed[:])
@@ -92,6 +94,7 @@ type Record struct {
 	aad              []byte
 	mu               sync.Mutex
 	next, high, seen uint64
+	openAttempts     uint64
 }
 
 // Pass only an exporter of the directional Noise split secret.
@@ -121,7 +124,7 @@ func (r *Record) Seal(plain []byte) ([]byte, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.next >= maxCounter {
-		return nil, ErrRecord
+		return nil, ErrKeyExhausted
 	}
 	r.next++
 	var nonce [12]byte
@@ -144,6 +147,10 @@ func (r *Record) Open(packet []byte) ([]byte, error) {
 	if n <= r.high && (r.high-n >= 64 || r.seen&(uint64(1)<<(r.high-n)) != 0) {
 		return nil, ErrRecord
 	}
+	if r.openAttempts >= maxOpenAttempts {
+		return nil, ErrKeyExhausted
+	}
+	r.openAttempts++
 	var nonce [12]byte
 	copy(nonce[4:], packet[:8])
 	plain, err := r.aead.Open(nil, nonce[:], packet[8:], r.aad)
