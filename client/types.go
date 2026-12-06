@@ -90,8 +90,11 @@ type tunnel struct {
 	failOnce sync.Once
 	fatalErr chan error
 
-	healthMu    sync.Mutex
-	healthNonce [16]byte
-	healthReply chan struct{}
-	healthWake  chan struct{}
+	healthMu       sync.Mutex
+	healthNonce    [16]byte
+	healthReply    chan struct{}
+	healthWake     chan struct{}
+	forceReconnect atomic.Bool
+	demandWake     atomic.Bool
+	probePaths     atomic.Bool
 }

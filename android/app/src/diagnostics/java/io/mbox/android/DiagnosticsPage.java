@@ -28,12 +28,12 @@ final class DiagnosticsPage {
         boolean notificationsAllowed = manager != null && manager.areNotificationsEnabled();
         android.app.NotificationChannel channel = manager == null ? null
                 : manager.getNotificationChannel(MBoxVpnService.getNotificationChannelId());
-        String channelStatus = channel == null ? "missing (VPN service not started)" :
+        String channelStatus = channel == null ? a.ui("missing (VPN service not started)") :
                 channel.getImportance() == android.app.NotificationManager.IMPORTANCE_NONE
-                ? "blocked by channel settings" :
+                ? a.ui("blocked by channel settings") :
                 channel.getImportance() <= android.app.NotificationManager.IMPORTANCE_LOW
-                ? "silent (importance " + channel.getImportance() + ")" :
-                "enabled (importance " + channel.getImportance() + ")";
+                ? a.ui("silent (importance ") + channel.getImportance() + ")" :
+                a.ui("enabled (importance ") + channel.getImportance() + ")";
         boolean posted = false;
         if (manager != null) {
             for (android.service.notification.StatusBarNotification notification :
@@ -44,21 +44,23 @@ final class DiagnosticsPage {
                 }
             }
         }
-        return "State: " + MBoxVpnService.getState()
-                + "\nProtocol: " + MBoxVpnService.getActiveProtocol()
-                + "\nTransport: " + MBoxVpnService.getActiveTransport()
-                + "\nPhase: " + MBoxVpnService.getConnectionPhase()
-                + "\nConnection attempts: " + MBoxVpnService.getConnectionAttempts()
-                + "\nRecovery attempts: " + MBoxVpnService.getRecoveryAttempts()
-                + "\nConnected for: " + MBoxVpnService.getConnectedForSeconds() + " s"
-                + "\nNotifications allowed: " + notificationsAllowed
-                + "\nNotification channel: " + channelStatus
-                + "\nNotification posted by app: " + posted
-                + "\nLast error: " + MBoxVpnService.getLastError()
-                + "\nQUIC DATAGRAM: " + MBoxVpnService.getDatagramState()
-                + "\nEvent journal: " + MBoxEventLog.status()
-                + "\n" + MBoxVpnService.getCoreDiagnostics()
-                + "\n\nRead-only statistics since application process start.";
+        return a.ui("State: ") + a.ui(MBoxVpnService.getState().name())
+                + "\n" + a.ui("Maintenance: ") + StabilitySettings.description(a)
+                + "\n" + a.ui("Preflight RTT (last test): ") + MBoxVpnService.pathRtt()
+                + "\n" + a.ui("Protocol: ") + MBoxVpnService.getActiveProtocol()
+                + "\n" + a.ui("Transport: ") + MBoxVpnService.getActiveTransport()
+                + "\n" + a.ui("Phase: ") + UiLanguage.message(a, MBoxVpnService.getConnectionPhase())
+                + "\n" + a.ui("Connection attempts: ") + MBoxVpnService.getConnectionAttempts()
+                + "\n" + a.ui("Recovery attempts: ") + MBoxVpnService.getRecoveryAttempts()
+                + "\n" + a.ui("Connected for: ") + MBoxVpnService.getConnectedForSeconds() + UiLanguage.text(a, " s", " с")
+                + "\n" + a.ui("Notifications allowed: ") + a.ui(Boolean.toString(notificationsAllowed))
+                + "\n" + a.ui("Notification channel: ") + channelStatus
+                + "\n" + a.ui("Notification posted by app: ") + a.ui(Boolean.toString(posted))
+                + "\n" + a.ui("Last error: ") + UiLanguage.message(a, MBoxVpnService.getLastError())
+                + "\n" + a.ui("QUIC DATAGRAM: ") + a.ui(MBoxVpnService.getDatagramState())
+                + "\n" + a.ui("Event journal: ") + a.ui(MBoxEventLog.status())
+                + "\n" + UiLanguage.coreStatistics(a, MBoxVpnService.getCoreDiagnostics())
+                + "\n\n" + a.ui("Read-only statistics since application process start.");
     }
 
     void show() {
@@ -88,10 +90,19 @@ final class DiagnosticsPage {
         a.addPageAction(content, "Transport settings", "Available while VPN is stopped", () -> TransportSettings.show(a));
         a.addPageAction(content, "UDP routing (developer)", "AUTO / STREAMS only / DATAGRAM only", () -> TransportSettings.showUdpMode(a));
         a.addPageAction(content, "UDP Lab: STUN through VPN", "Check public UDP IP through active MBox VPN", a::runUdpProbe);
+        a.addPageAction(content, UiLanguage.text(a,"Measure QUIC / HTTPS","Проверить QUIC / HTTPS"),
+                UiLanguage.text(a,
+                        "Check the current connection. Results appear under Preflight RTT (last test) in the information panel above.",
+                        "Проверить текущее подключение. Результаты появятся в строке «RTT проверки (последний тест)» в информационной панели выше."), () -> {
+                    if (!MBoxVpnService.requestPathProbe()) android.widget.Toast.makeText(a,
+                            UiLanguage.text(a,"Connect first","Сначала подключитесь"),android.widget.Toast.LENGTH_SHORT).show();
+                });
+        a.addPageAction(content, UiLanguage.text(a,"Test stability notification","Тест уведомления о нестабильности"),
+                UiLanguage.text(a,"Post a local test notification","Показать локальное тестовое уведомление"), () -> StabilitySettings.notifyOffer(a,true));
         a.addPageAction(content, "Export event logs", "Save a local event journal for support", a::exportEventLogs);
         a.addPageAction(content,
                 UiLanguage.text(a, "Recovery grace", "Время ожидания восстановления"),
-                MBoxVpnService.recoveryGraceMinutes(a) + " min",
+                MBoxVpnService.recoveryGraceMinutes(a) + UiLanguage.text(a, " min", " мин"),
                 this::showRecoveryGraceDialog);
         a.addPageAction(content, "Clear event logs", "Delete a app's journal", this::confirmClearEventLogs);
         lastDiagnosticsRedraw = android.os.SystemClock.elapsedRealtime();
@@ -99,7 +110,8 @@ final class DiagnosticsPage {
 
     private void showRecoveryGraceDialog() {
         final int[] values = {1, 5, 15, 30};
-        final String[] options = {"1 min", "5 min", "15 min", "30 min"};
+        final String[] options = new String[values.length];
+        for (int i = 0; i < values.length; i++) options[i] = values[i] + UiLanguage.text(a, " min", " мин");
         int current = MBoxVpnService.recoveryGraceMinutes(a);
         int selected = 2;
         for (int i = 0; i < values.length; i++) {

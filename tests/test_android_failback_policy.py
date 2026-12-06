@@ -18,7 +18,7 @@ def test_recovery_races_despite_failback_cooldown():
     paths = (ROOT / "client/mbd3_paths.go").read_text()
     choose = paths.split('func (m *mbd3PathManager) choose(', 1)[1].split('func (m *mbd3PathManager) quicFailed(', 1)[0]
     assert 'm.nextProbe' not in choose
-    assert 'return raceMBD3Candidates(ctx, cs, m.probe)' in choose
+    assert 'return raceMBD3Preferred(ctx, cs, m.probe, m.previous)' in choose
     failback = paths.split('func (m *mbd3PathManager) shouldReplace(', 1)[1]
     assert 'mbd3WallNow().Before(m.nextProbe)' in failback
     assert '!d.Failback' in failback

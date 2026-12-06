@@ -9,13 +9,14 @@ def test_event_export_shared_by_both_variants():
     main = (SRC / 'main' / JAVA / 'MainActivity.java').read_text()
     settings = main.split('private void showSettingsHome()', 1)[1].split('private void showAdvancedSettings()', 1)[0]
     assert 'this::showAdvancedSettings' in settings
-    assert 'UpdatePanel.addBetaToggle' not in settings
+    assert 'UpdatePanel.addBetaToggle(this, content)' in settings
     advanced = main.split('private void showAdvancedSettings()', 1)[1].split('void exportEventLogs()', 1)[0]
     assert 'Page.ADVANCED' in advanced
     assert 'this::exportEventLogs' in advanced
     assert 'DiagnosticsPage.ENABLED' not in advanced
     assert 'MBoxEventLog.clear' not in advanced
-    assert advanced.index('content.addView(instructions)') < advanced.index('UpdatePanel.addBetaToggle(this, content)')
+    assert 'content.addView(instructions)' in advanced
+    assert 'UpdatePanel.addBetaToggle' not in advanced
     assert main.count('UpdatePanel.addBetaToggle(this, content)') == 1
     picker = main.split('void exportEventLogs()', 1)[1].split('private void eventExportMessage(', 1)[0]
     assert 'Intent.ACTION_CREATE_DOCUMENT' in picker

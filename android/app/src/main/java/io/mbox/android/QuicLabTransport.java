@@ -84,14 +84,18 @@ final class QuicLabTransport implements Closeable {
     boolean isAlive() { return process.isAlive(); }
 
     QuicLabTransport(Context context, Network network, long deadline) throws Exception {
-        if (!configured(context)) throw new IllegalStateException("QUIC not configured in profile");
+        this(context,network,deadline,null,null);
+    }
+    QuicLabTransport(Context context, Network network, long deadline, ProfileStore.QuicConfig explicit, File config) throws Exception {
+        boolean probe=config!=null;
+        if (probe ? explicit==null : !configured(context)) throw new IllegalStateException("QUIC not configured in profile");
         workDir = Files.createTempDirectory(context.getCacheDir().toPath(), "mbox-quic-").toFile();
         socketFile = new File(workDir, "http.sock");
         QuicSocketProtector broker = null;
         Process child = null;
         try {
             File ca = new File(workDir, "ca.pem");
-            ProfileStore.QuicConfig profileQuic = ProfileStore.quicConfig(context);
+            ProfileStore.QuicConfig profileQuic = probe ? explicit : ProfileStore.quicConfig(context);
             String remote;
             if (profileQuic != null) {
                 // Public certificate and destination come from the imported profile,
@@ -119,7 +123,7 @@ final class QuicLabTransport implements Closeable {
             }
             ProfileStore.validateQuicURL(remote);
             // Public routing metadata only; never give the QUIC gateway MBox keys.
-            JSONObject original = new JSONObject(new String(Files.readAllBytes(ProfileStore.configFile(context).toPath()), StandardCharsets.UTF_8));
+            JSONObject original = new JSONObject(new String(Files.readAllBytes((probe ? config : ProfileStore.configFile(context)).toPath()), StandardCharsets.UTF_8));
             JSONObject routes = new JSONObject();
             JSONObject t = new JSONObject();
             t.put("base_path", new URI(original.getJSONObject("transport").getString("url")).getRawPath());
@@ -141,9 +145,11 @@ final class QuicLabTransport implements Closeable {
                     "--server-config", routesFile.getAbsolutePath(),
                     "--protect-socket", broker.socketAddress(),
                     "--protect-token", broker.token());
-            if (TransportSettings.datagrams(context)) {
-                if (TransportSettings.udpMode(context) != TransportSettings.UdpMode.STREAMS) {
-                    builder.command().add("--datagrams");
+            if (!probe) {
+                if (TransportSettings.datagrams(context)) {
+                    if (TransportSettings.udpMode(context) != TransportSettings.UdpMode.STREAMS) {
+                        builder.command().add("--datagrams");
+                    }
                 }
             }
             child = builder.redirectErrorStream(true).start();
@@ -156,7 +162,7 @@ final class QuicLabTransport implements Closeable {
                         Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
                     }
                 } catch (Exception ignored) { }
-                finally { MBoxEventLog.event(context, "QUIC_GATEWAY_LOG_END"); }
+                finally { if (!probe) MBoxEventLog.event(context, "QUIC_GATEWAY_LOG_END"); }
             }, "MBox-quic-log").start();
             while (!socketFile.exists() && child.isAlive()
                     && android.os.SystemClock.elapsedRealtime() < deadline) {
@@ -167,7 +173,7 @@ final class QuicLabTransport implements Closeable {
             protector = broker;
             process = child;
             Log.i("MBox", "QUIC Android gateway ready");
-            MBoxEventLog.event(context, "QUIC_GATEWAY_READY");
+            if (!probe) MBoxEventLog.event(context, "QUIC_GATEWAY_READY");
         } catch (Exception failure) {
             if (child != null) child.destroyForcibly();
             if (broker != null) broker.close();

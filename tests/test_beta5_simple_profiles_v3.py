@@ -25,8 +25,13 @@ def test_simple_profile_page():
     assert 'MBOX_BETA5_SIMPLE_PROFILE_HUB' in MAIN
     assert '"Change location"' in hub and 'this::chooseLocationFromHome' in hub
     assert '"Add connection"' in hub and 'this::showImportDialog' in hub
-    assert '"My subscriptions"' in hub and 'this::showSubscriptions' in hub
-    assert hub.count('addPageAction(content,') == 4
+    assert '"My subscriptions"' in hub and 'SubscriptionStore.ids(this)' in hub
+    assert 'showSubscriptionActions(id)' in hub
+    assert '"Import from clipboard"' in hub and 'this::importFromClipboard' in hub
+    assert '"More options"' in hub and 'this::showProfileExtras' in hub
+    assert 'getPackageName().equals("io.mbox.android.lab")' in hub
+    assert 'this::pickLabProfileFile' in hub
+    assert 'No subscriptions saved yet.' in hub
     assert '"Manage all subscriptions"' not in hub
     assert '"Add HTTPS subscription"' not in hub
     assert 'ProfileStore.profileName(this)' in hub

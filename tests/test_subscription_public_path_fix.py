@@ -49,11 +49,17 @@ def test_failed_subscription_preflight_rolls_back_before_caddy(tmp_path,monkeypa
     conf=tmp_path/'mbox.conf';conf.write_bytes(CONF)
     caddy=tmp_path/'Caddyfile';caddy.write_bytes(ROUTE)
     monkeypatch.setattr(cfg,'CONFIG',conf);monkeypatch.setattr(cfg,'CADDY',caddy);monkeypatch.setattr(cfg,'BACKUPS',tmp_path/'backups')
+    calls=[]
     def call(cmd):
+        calls.append(cmd)
         if cmd[:2]==['/usr/local/bin/mbox-subscription','check']:
             raise RuntimeError('Cannot apply changes: subscription config validation failed; previous config restored')
     monkeypatch.setattr(cfg,'call',call)
+    def reject_real_process(*args, **kwargs):
+        pytest.fail('A unit test must never call a real service')
+    monkeypatch.setattr(cfg.subprocess,'run',reject_real_process)
     with pytest.raises(RuntimeError,match='subscription config validation'):
         cfg.apply(hashlib.sha256(CONF).hexdigest(),[{'section':'subscription','key':'public_url','value':'https://vpn.example/api/v2'}],'APPLY')
     assert conf.read_bytes()==CONF
     assert caddy.read_bytes()==ROUTE
+    assert calls == [['/usr/local/bin/mboxctl','config','validate'], ['/usr/local/bin/mbox-subscription','check']]

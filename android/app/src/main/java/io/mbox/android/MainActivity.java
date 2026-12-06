@@ -12,6 +12,11 @@ import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Typeface;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
@@ -26,6 +31,8 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -64,8 +71,18 @@ public class MainActivity extends Activity {
     private int diagnosticTaps;
 
     // MBOX_BETA43_NATIVE_SCREENS: screens are real Activity content, not dialog windows.
-    enum Page { HOME, SETTINGS, ADVANCED, PROFILES, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
+    enum Page { HOME, SETTINGS, ADVANCED, PROFILES, PROFILE_PICKER, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
     private Page currentPage = Page.HOME;
+    private Page pickerReturnPage = Page.HOME;
+    private ProfileLatency.Job profilePickerJob;
+    private android.widget.ExpandableListView profilePickerList;
+
+    private View homeChooseProfileTarget, homeProfilesTarget, homeSettingsTarget;
+    private View profileSubscriptionsTarget, profileLocationTarget, profileClipboardTarget, profileAddTarget;
+    private View settingsMaintenanceTarget;
+    private boolean guideVisible;
+    private int guideStep, guideFocus;
+    private FrameLayout guideOverlay;
     private final DiagnosticsPage diagnostics = new DiagnosticsPage(this);
     private final UpdatePanel.DialogController updates = new UpdatePanel.DialogController(this);
     private long firstEasterTapAt;
@@ -77,13 +94,19 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         if (UpdateTest.ENABLED && state == null) UpdateTest.begin(this);
         buildUi();
-        maybeRequestNotificationPermission();
         ReleaseUpdates.dismiss(this);
-        if (getIntent() != null && MBoxTileService.ACTION_CONNECT_FROM_TILE.equals(getIntent().getAction())) {
+        Intent incoming = getIntent();
+        if (incoming != null && StabilitySettings.ACTION_OFFER.equals(incoming.getAction())) {
+            StabilitySettings.choose(this, this::buildUi);
+        } else if (incoming != null && MBoxTileService.ACTION_CONNECT_FROM_TILE.equals(incoming.getAction())) {
             requestVpn();
         } else {
-            handleIntent(getIntent());
+            handleIntent(incoming);
+            if (incoming == null || Intent.ACTION_MAIN.equals(incoming.getAction())) {
+                if (shouldOfferGuide()) { showGuide(); return; }
+            }
         }
+        maybeRequestNotificationPermission();
     }
 
     @Override
@@ -95,7 +118,13 @@ public class MainActivity extends Activity {
             if (MBoxVpnService.getState() == MBoxVpnService.State.STOPPED) requestVpn();
             return;
         }
-        if (intent != null && MBoxVpnService.ACTION_OPEN_STATUS.equals(intent.getAction())) {
+        if (intent != null && StabilitySettings.ACTION_OFFER.equals(intent.getAction())) {
+            buildUi();
+            StabilitySettings.choose(this, this::buildUi);
+            return;
+        }
+        if (intent != null && (MBoxVpnService.ACTION_OPEN_STATUS.equals(intent.getAction())
+                || "android.service.quicksettings.action.QS_TILE_PREFERENCES".equals(intent.getAction()))) {
             buildUi();
             return;
         }
@@ -129,11 +158,331 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    @Override
+    protected void onDestroy() {
+        cancelProfilePickerMeasurement();
+        super.onDestroy();
+    }
+
     // MBOX_BETA43_UX_LANGUAGE: preference is app-local, without VPN restart.
     String ui(String english) { return UiLanguage.text(this, english); }
 
+    private boolean shouldOfferGuide() {
+        android.content.SharedPreferences p = getSharedPreferences("mbox-guide", MODE_PRIVATE);
+        if (p.getBoolean("seen", false)) return false;
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (info.firstInstallTime != info.lastUpdateTime || ProfileStore.hasProfile(this)) {
+                p.edit().putBoolean("seen", true).apply();
+                return false;
+            }
+        } catch (PackageManager.NameNotFoundException impossible) { return false; }
+        return true;
+    }
+
+    private void finishGuide() {
+        guideVisible = false;
+        guideOverlay = null;
+        getSharedPreferences("mbox-guide", MODE_PRIVATE).edit().putBoolean("seen", true).apply();
+        buildUi();
+        maybeRequestNotificationPermission();
+    }
+
+    private void showGuide() {
+        guideStep = 0;
+        guideFocus = 0;
+        guideVisible = true;
+        renderGuide();
+    }
+
+    private void renderGuide() {
+        if (!guideVisible || isFinishing() || isDestroyed()) return;
+        View target = null;
+        String title;
+        String body;
+        if (guideStep == 0) {
+            buildUi();
+            title = UiLanguage.text(this, "1/5 · Welcome to MBox", "1/5 · Добро пожаловать в MBox");
+            body = UiLanguage.text(this,
+                    "This short tour introduces the real MBox screens. You can skip it now and reopen it later in Settings.",
+                    "Это короткое знакомство с настоящими экранами MBox. Его можно пропустить и повторно открыть в настройках.");
+        } else if (guideStep == 1) {
+            buildUi();
+            title = UiLanguage.text(this, "2/5 · Participation in testing", "2/5 · Участие в тестировании");
+            body = UiLanguage.text(this,
+                    "Alpha, Beta and RC releases may contain bugs. When enabled, MBox includes prereleases in update checks. When disabled, stable releases are preferred; prereleases may still be offered if no stable release exists.",
+                    "В Alpha, Beta и RC возможны ошибки. При включении MBox учитывает предварительные версии. При выключении предпочтение отдаётся стабильным, но предварительные версии всё ещё могут предлагаться, если стабильных нет.");
+        } else if (guideStep == 2) {
+            buildUi();
+            title = UiLanguage.text(this, "3/5 · Connection maintenance", "3/5 · Поддержание соединения");
+            body = UiLanguage.text(this,
+                    "Passive checks run on demand. Active maintenance performs periodic authenticated checks and background recovery, but may use more battery and mobile data.",
+                    "Пассивный режим проверяет соединение по запросу. Активный периодически выполняет аутентифицированные проверки и фоновое восстановление, но может расходовать больше батареи и мобильного трафика.");
+        } else if (guideStep == 3) {
+            buildUi();
+            View[] targets = {connectButton, homeChooseProfileTarget, homeProfilesTarget, homeSettingsTarget};
+            String[] descriptions = {
+                    UiLanguage.text(this, "Connect starts the VPN. The status below reports whether it is ready, connecting or recovering.", "Подключиться запускает VPN. Статус ниже показывает готовность, подключение или восстановление."),
+                    UiLanguage.text(this, "Choose profile opens the saved connections. Select a location first; the VPN is not started by this guide.", "Выбрать профиль открывает сохранённые подключения. Сначала выберите локацию; этот экран сам VPN не запускает."),
+                    UiLanguage.text(this, "Profiles opens subscriptions, saved locations and import actions.", "Профили открывает подписки, сохранённые локации и импорт."),
+                    UiLanguage.text(this, "Settings contains connection maintenance, update preferences, language and bug reporting.", "В настройках находятся поддержание соединения, обновления, язык и отправка отчёта об ошибке.")
+            };
+            target = targets[Math.min(guideFocus, targets.length - 1)];
+            title = UiLanguage.text(this, guideFocus == 0 ? "4/5 · Home screen" : "Home screen",
+                    guideFocus == 0 ? "4/5 · Главный экран" : "Главный экран");
+            body = descriptions[Math.min(guideFocus, descriptions.length - 1)];
+        } else {
+            if (guideFocus == 4) {
+                showSettingsHome();
+                target = settingsMaintenanceTarget;
+                body = UiLanguage.text(this,
+                        "Connection maintenance, testing preferences, language and bug reporting are managed here.",
+                        "Здесь находятся поддержание соединения, участие в тестировании, язык и отправка отчётов об ошибках.");
+            } else {
+                showProfileHub();
+                View[] targets = {profileSubscriptionsTarget, profileLocationTarget,
+                        profileClipboardTarget, profileAddTarget};
+                String[] descriptions = {
+                        UiLanguage.text(this, "Each subscription groups the locations provided by one server. Tap it to choose a location, refresh it or remove it from this device.", "Каждая подписка объединяет локации одного сервера. Откройте её, чтобы выбрать локацию, обновить подписку или удалить её с устройства."),
+                        UiLanguage.text(this, "Change location opens the full list of saved connections. You can expand subscriptions and measure QUIC / HTTPS response time.", "Сменить локацию открывает полный список подключений. Подписки можно раскрывать, а для профилей — измерять время ответа QUIC / HTTPS."),
+                        UiLanguage.text(this, "Import from clipboard reads a copied mbox:// profile or HTTPS subscription link.", "Импорт из буфера читает скопированную ссылку профиля mbox:// или HTTPS-подписки."),
+                        UiLanguage.text(this, "Add connection lets you paste a profile link or a subscription URL. Importing is separate from selecting a saved connection.", "Добавить подключение позволяет вставить ссылку профиля или URL подписки. Импорт не смешан с выбором уже сохранённого подключения.")
+                };
+                target = targets[Math.min(guideFocus, targets.length - 1)];
+                body = descriptions[Math.min(guideFocus, descriptions.length - 1)];
+            }
+            title = UiLanguage.text(this, guideFocus == 0 ? "5/5 · Profiles & settings" : "Profiles & settings",
+                    guideFocus == 0 ? "5/5 · Профили и настройки" : "Профили и настройки");
+        }
+        final View focus = target;
+        final String cardTitle = title;
+        final String cardBody = body;
+        View content = findViewById(android.R.id.content);
+        if (content != null) content.post(() -> {
+            if (guideVisible && !isFinishing() && !isDestroyed())
+                installGuideOverlay(focus, cardTitle, cardBody);
+        });
+    }
+
+    private void guideNext() {
+        if (guideStep < 3) {
+            guideStep++;
+            guideFocus = 0;
+        } else if (guideStep == 3 && guideFocus < 3) {
+            guideFocus++;
+        } else if (guideStep == 3) {
+            guideStep = 4;
+            guideFocus = 0;
+        } else if (guideFocus < 4) {
+            guideFocus++;
+        } else {
+            finishGuide();
+            return;
+        }
+        renderGuide();
+    }
+
+    private void guideBack() {
+        if (guideStep == 0) {
+            finishGuide();
+            return;
+        }
+        if (guideFocus > 0) {
+            guideFocus--;
+        } else if (guideStep == 4) {
+            guideStep = 3;
+            guideFocus = 3;
+        } else {
+            guideStep--;
+            guideFocus = 0;
+        }
+        renderGuide();
+    }
+
+    private void installGuideOverlay(View target, String title, String body) {
+        ViewGroup content = findViewById(android.R.id.content);
+        if (content == null || content.getChildCount() == 0) return;
+        View page = content.getChildAt(0);
+        content.removeView(page);
+
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(getColor(R.color.mbox_bg));
+        frame.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        GuideScrim scrim = new GuideScrim(target);
+        frame.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout card = guideCard(title, body);
+        FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2);
+        cardParams.leftMargin = dp(18);
+        cardParams.rightMargin = dp(18);
+        cardParams.topMargin = dp(56);
+        cardParams.bottomMargin = dp(30);
+        cardParams.gravity = target == null ? Gravity.CENTER : Gravity.BOTTOM;
+        frame.addView(card, cardParams);
+        content.addView(frame, new ViewGroup.LayoutParams(-1, -1));
+        guideOverlay = frame;
+
+        frame.post(() -> {
+            if (guideOverlay != frame || target == null) return;
+            target.requestRectangleOnScreen(new android.graphics.Rect(0, 0, target.getWidth(), target.getHeight()));
+            RectF focus = scrim.focusRect();
+            if (focus != null) {
+                cardParams.gravity = focus.centerY() < frame.getHeight() / 2f ? Gravity.BOTTOM : Gravity.TOP;
+                card.setLayoutParams(cardParams);
+                scrim.invalidate();
+            }
+        });
+    }
+
+    private LinearLayout guideCard(String title, String body) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(18), dp(18), dp(14));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(getColor(R.color.mbox_surface));
+        background.setCornerRadius(dp(20));
+        background.setStroke(dp(1), getColor(R.color.mbox_accent));
+        card.setBackground(background);
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextSize(17);
+        heading.setTypeface(null, Typeface.BOLD);
+        heading.setTextColor(getColor(R.color.mbox_text));
+        card.addView(heading);
+        TextView explanation = new TextView(this);
+        explanation.setText(body);
+        explanation.setTextSize(14);
+        explanation.setLineSpacing(dp(3), 1f);
+        explanation.setTextColor(getColor(R.color.mbox_muted));
+        LinearLayout.LayoutParams explanationParams = new LinearLayout.LayoutParams(-1, -2);
+        explanationParams.topMargin = dp(8);
+        card.addView(explanation, explanationParams);
+
+        if (guideStep == 1) {
+            if (ReleaseUpdates.production(this)) {
+                LinearLayout choices = new LinearLayout(this);
+                choices.setOrientation(LinearLayout.HORIZONTAL);
+                Button stable = guideChoiceButton(UiLanguage.text(this, "Stable preferred", "Стабильные"), !ReleaseUpdates.beta(this));
+                stable.setOnClickListener(v -> { ReleaseUpdates.setBeta(this, false); renderGuide(); });
+                Button prerelease = guideChoiceButton(UiLanguage.text(this, "Include prereleases", "Предварительные"), ReleaseUpdates.beta(this));
+                prerelease.setOnClickListener(v -> { ReleaseUpdates.setBeta(this, true); renderGuide(); });
+                choices.addView(stable, new LinearLayout.LayoutParams(0, dp(46), 1f));
+                LinearLayout.LayoutParams choiceParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+                choiceParams.leftMargin = dp(8);
+                choices.addView(prerelease, choiceParams);
+                LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, -2);
+                choicesParams.topMargin = dp(14);
+                card.addView(choices, choicesParams);
+            } else {
+                TextView unavailable = guideHint(UiLanguage.text(this, "Update channel selection is available in the production app.", "Выбор канала обновлений доступен в production-сборке."));
+                card.addView(unavailable);
+            }
+        } else if (guideStep == 2) {
+            LinearLayout choices = new LinearLayout(this);
+            choices.setOrientation(LinearLayout.HORIZONTAL);
+            Button passive = guideChoiceButton(UiLanguage.text(this, "Passive", "Пассивный"), !StabilitySettings.active(this));
+            passive.setOnClickListener(v -> StabilitySettings.set(this, false, this::renderGuide));
+            Button active = guideChoiceButton(UiLanguage.text(this, "Active", "Активный"), StabilitySettings.active(this));
+            active.setOnClickListener(v -> StabilitySettings.set(this, true, this::renderGuide));
+            choices.addView(passive, new LinearLayout.LayoutParams(0, dp(46), 1f));
+            LinearLayout.LayoutParams activeParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            activeParams.leftMargin = dp(8);
+            choices.addView(active, activeParams);
+            LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, -2);
+            choicesParams.topMargin = dp(14);
+            card.addView(choices, choicesParams);
+        }
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button back = guideActionButton(UiLanguage.text(this, "Back", "Назад"), false);
+        back.setEnabled(guideStep > 0);
+        back.setOnClickListener(v -> guideBack());
+        Button skip = guideActionButton(UiLanguage.text(this, "Skip", "Пропустить"), false);
+        skip.setOnClickListener(v -> finishGuide());
+        boolean last = guideStep == 4 && guideFocus == 4;
+        Button next = guideActionButton(UiLanguage.text(this, last ? "Done" : "Next", last ? "Готово" : "Далее"), true);
+        next.setOnClickListener(v -> guideNext());
+        actions.addView(back, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams skipParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        skipParams.leftMargin = dp(6);
+        actions.addView(skip, skipParams);
+        LinearLayout.LayoutParams nextParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        nextParams.leftMargin = dp(6);
+        actions.addView(next, nextParams);
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, -2);
+        actionsParams.topMargin = dp(16);
+        card.addView(actions, actionsParams);
+        return card;
+    }
+
+    private TextView guideHint(String value) {
+        TextView hint = new TextView(this);
+        hint.setText(value);
+        hint.setTextSize(13);
+        hint.setTextColor(getColor(R.color.mbox_muted));
+        hint.setPadding(0, dp(12), 0, 0);
+        return hint;
+    }
+
+    private Button guideChoiceButton(String label, boolean selected) {
+        Button button = guideActionButton(label, selected);
+        button.setTextSize(12);
+        return button;
+    }
+
+    private Button guideActionButton(String label, boolean primary) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(13);
+        button.setTextColor(getColor(primary ? R.color.mbox_on_primary_bg : R.color.mbox_text));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(getColor(primary ? R.color.mbox_primary_bg : R.color.mbox_surface_alt));
+        background.setCornerRadius(dp(13));
+        if (!primary) background.setStroke(dp(1), getColor(R.color.mbox_border));
+        button.setBackground(background);
+        button.setBackgroundTintList(null);
+        return button;
+    }
+
+    private final class GuideScrim extends View {
+        private final View target;
+        private final Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
+        GuideScrim(View target) {
+            super(MainActivity.this);
+            this.target = target;
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            setClickable(true);
+            clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+            outline.setColor(getColor(R.color.mbox_accent));
+            outline.setStyle(Paint.Style.STROKE);
+            outline.setStrokeWidth(dp(2));
+        }
+        RectF focusRect() {
+            if (target == null || target.getWidth() == 0 || target.getHeight() == 0) return null;
+            int[] view = new int[2], host = new int[2];
+            target.getLocationOnScreen(view);
+            getLocationOnScreen(host);
+            float pad = dp(7);
+            return new RectF(view[0] - host[0] - pad, view[1] - host[1] - pad,
+                    view[0] - host[0] + target.getWidth() + pad,
+                    view[1] - host[1] + target.getHeight() + pad);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            int layer = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
+            canvas.drawColor(0xC9000000);
+            RectF focus = focusRect();
+            if (focus != null) canvas.drawRoundRect(focus, dp(15), dp(15), clear);
+            canvas.restoreToCount(layer);
+            if (focus != null) canvas.drawRoundRect(focus, dp(15), dp(15), outline);
+        }
+    }
+
     private void buildUi() {
         currentPage = Page.HOME;
+        homeChooseProfileTarget = homeProfilesTarget = homeSettingsTarget = null;
         if (DiagnosticsPage.ENABLED) diagnostics.clear();
         // Debug and release must have the same user-facing home screen.
         // Laboratory actions, if available, live behind Settings.
@@ -164,7 +513,7 @@ public class MainActivity extends Activity {
         title.setTextSize(28);
 
         profile = new TextView(this);
-        profile.setContentDescription("Open profiles and subscriptions");
+        profile.setContentDescription(ui("Open profiles and subscriptions"));
         profile.setOnClickListener(v -> showProfileHub());
         status = new TextView(this);
         subscriptionStatus = new TextView(this);
@@ -261,6 +610,7 @@ public class MainActivity extends Activity {
             chooseLocation.setText(ui("Choose profile"));
             chooseLocation.setContentDescription(ui("Choose profile"));
             chooseLocation.setOnClickListener(v -> chooseLocationFromHome());
+            homeChooseProfileTarget = chooseLocation;
             GradientDrawable locationBackground = new GradientDrawable();
             locationBackground.setColor(getColor(R.color.mbox_surface_alt));
             locationBackground.setCornerRadius(dp(16));
@@ -298,12 +648,21 @@ public class MainActivity extends Activity {
             disconnectButton.setTextSize(17);
             root.addView(connectButton, new LinearLayout.LayoutParams(-1, dp(60)));
             root.addView(disconnectButton, new LinearLayout.LayoutParams(-1, dp(60)));
+            animatePress(connectButton);
+            animatePress(disconnectButton);
+            animatePress(chooseLocation);
 
+            Button profiles = new Button(this);
+            profiles.setText(ui("Profiles"));
+            profiles.setOnClickListener(v -> showProfileHub());
+            homeProfilesTarget = profiles;
             Button settings = new Button(this);
-            settings.setText(ui("Profiles & settings"));
+            settings.setText(ui("Settings"));
             settings.setOnClickListener(v -> showSettingsHome());
-            // Exactly three home actions: connect/stop, update/import, settings.
-            for (Button secondary : new Button[]{updateProfileButton, settings}) {
+            homeSettingsTarget = settings;
+            LinearLayout navigation = new LinearLayout(this);
+            navigation.setOrientation(LinearLayout.HORIZONTAL);
+            for (Button secondary : new Button[]{updateProfileButton, profiles, settings}) {
                 secondary.setAllCaps(false);
                 secondary.setTextSize(15);
                 secondary.setTextColor(getColor(R.color.mbox_text));
@@ -313,10 +672,21 @@ public class MainActivity extends Activity {
                 background.setStroke(dp(1), getColor(R.color.mbox_border));
                 secondary.setBackground(background);
                 secondary.setBackgroundTintList(null);
-                LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(54));
-                layout.topMargin = dp(12);
-                root.addView(secondary, layout);
+                animatePress(secondary);
+                if (secondary == updateProfileButton) {
+                    LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(54));
+                    layout.topMargin = dp(12);
+                    root.addView(secondary, layout);
+                } else {
+                    LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(0, -1, 1f);
+                    if (secondary == profiles) layout.rightMargin = dp(6);
+                    else layout.leftMargin = dp(6);
+                    navigation.addView(secondary, layout);
+                }
             }
+            LinearLayout.LayoutParams navLayout = new LinearLayout.LayoutParams(-1, dp(54));
+            navLayout.topMargin = dp(12);
+            root.addView(navigation, navLayout);
 
             View footerSpace = new View(this);
             root.addView(footerSpace, new LinearLayout.LayoutParams(1, 0, 1f));
@@ -389,7 +759,7 @@ public class MainActivity extends Activity {
 
         TextView back = new TextView(this);
         back.setText(ui("‹  Back"));
-        back.setContentDescription("Back to MBox");
+        back.setContentDescription(ui("Back to MBox"));
         back.setTextSize(16);
         back.setTextColor(getColor(R.color.mbox_accent));
         back.setPadding(0, dp(8), 0, dp(24));
@@ -431,7 +801,36 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 35) scroll.requestApplyInsets();
     }
 
-    void addPageAction(LinearLayout content, String title, String subtitle,
+    private void showFullPage(View page) {
+        if (Build.VERSION.SDK_INT >= 35) {
+            page.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets safe = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.displayCutout()
+                                | android.view.WindowInsets.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return insets;
+            });
+        }
+        setContentView(page);
+        if (Build.VERSION.SDK_INT >= 35) page.requestApplyInsets();
+    }
+
+    private static void animatePress(View view) {
+        android.animation.StateListAnimator states = new android.animation.StateListAnimator();
+        for (boolean pressed : new boolean[]{true, false}) {
+            float scale = pressed ? 0.96f : 1f;
+            android.animation.ObjectAnimator animation = android.animation.ObjectAnimator.ofPropertyValuesHolder(view,
+                    android.animation.PropertyValuesHolder.ofFloat("scaleX", scale),
+                    android.animation.PropertyValuesHolder.ofFloat("scaleY", scale));
+            animation.setDuration(120);
+            states.addState(pressed ? new int[]{android.R.attr.state_enabled, android.R.attr.state_pressed}
+                    : new int[0], animation);
+        }
+        view.setStateListAnimator(states);
+    }
+
+    LinearLayout addPageAction(LinearLayout content, String title, String subtitle,
                                Runnable action) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -444,8 +843,10 @@ public class MainActivity extends Activity {
         card.setClickable(true);
         card.setFocusable(true);
         card.setOnClickListener(v -> action.run());
+        animatePress(card);
         TextView name = new TextView(this);
-        name.setText(ui(title.replace("  ✓", "")) + (title.endsWith("  ✓") ? "  ✓" : "") + "  ›");
+        String label = ui(title.replace("  ✓", "")) + (title.endsWith("  ✓") ? "  ✓" : "") + "  ›";
+        name.setText(pickerLabel(label));
         name.setTypeface(null, Typeface.BOLD);
         name.setTextColor(getColor(R.color.mbox_text));
         name.setTextSize(16);
@@ -461,14 +862,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(12);
         content.addView(card, lp);
+        return card;
     }
 
     private void navigateBack() {
         if (currentPage == Page.HOME) {
             super.onBackPressed();
+        } else if (currentPage == Page.PROFILE_PICKER) {
+            cancelProfilePickerMeasurement();
+            if (pickerReturnPage == Page.PROFILES) showProfileHub(); else buildUi();
         } else if (currentPage == Page.DELETE_PROFILE || currentPage == Page.SUBSCRIPTIONS) {
             showProfileHub();
-        } else if (currentPage == Page.LANGUAGE || currentPage == Page.PROFILES || currentPage == Page.ADVANCED) {
+        } else if (currentPage == Page.LANGUAGE || currentPage == Page.ADVANCED) {
             showSettingsHome();
         } else {
             buildUi();
@@ -478,6 +883,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (guideVisible) { guideBack(); return; }
         navigateBack();
     }
 
@@ -515,27 +921,20 @@ public class MainActivity extends Activity {
     }
 
     private void showSettingsHome() {
+        settingsMaintenanceTarget = null;
         LinearLayout content = openPage("Settings", "Everything you need, in one place.",
                 Page.SETTINGS);
-        // MBOX_BETA43_RELEASE_UPDATES_FINAL: clipboard is two taps from home.
-        addPageAction(content, "Import from clipboard", "Read a link from your clipboard",
-                this::importFromClipboard);
-        if (getPackageName().equals("io.mbox.android.lab")) {
-            addPageAction(content,
-                    UiLanguage.text(this, "Import .mbox file (Lab)", "Импорт .mbox-файла (Lab)"),
-                    UiLanguage.text(this, "Choose a local test profile", "Выбрать локальный тестовый профиль"),
-                    this::pickLabProfileFile);
-        }
-        addPageAction(content, "Profiles & subscriptions", "Manage accounts and endpoints",
-                this::showProfileHub);
+        settingsMaintenanceTarget = addPageAction(content,
+                UiLanguage.text(this, "Connection maintenance", "Поддержание соединения"),
+                StabilitySettings.description(this), () -> StabilitySettings.choose(this, this::showSettingsHome));
+        UpdatePanel.addBetaToggle(this, content);
         addPageAction(content, "Language", "Use device language or choose manually",
                 this::showLanguagePage);
-        addPageAction(content, "Import a link", "Add an mbox:// profile or HTTPS subscription",
-                this::showImportDialog);
         addPageAction(content, "Bug reporting", "Report a problem and attach an event log",
                 this::showAdvancedSettings);
-        // Subscription operations are in Profiles; lab tools
-        // remain accessible only from the seven-tap diagnostics easter egg.
+        addPageAction(content, UiLanguage.text(this, "Getting started", "Знакомство с интерфейсом"),
+                UiLanguage.text(this, "Explore the MBox screens", "Познакомиться с экранами MBox"), () -> showGuide());
+        // Profile operations have their own entry point on Home.
     }
 
     private void showAdvancedSettings() {
@@ -559,7 +958,6 @@ public class MainActivity extends Activity {
         instructions.setLineSpacing(dp(5), 1f);
         instructions.setPadding(dp(4), dp(8), dp(4), dp(12));
         content.addView(instructions);
-        UpdatePanel.addBetaToggle(this, content);
     }
 
     void exportEventLogs() {
@@ -581,6 +979,7 @@ public class MainActivity extends Activity {
 
     // MBOX_BETA5_SIMPLE_PROFILE_HUB: three everyday actions; maintenance is secondary.
     private void showProfileHub() {
+        profileSubscriptionsTarget = profileLocationTarget = profileClipboardTarget = profileAddTarget = null;
         LinearLayout content = openPage("Profiles & subscriptions",
                 "Choose a connection or add a new one.", Page.PROFILES);
         TextView active = new TextView(this);
@@ -599,12 +998,43 @@ public class MainActivity extends Activity {
         params.bottomMargin = dp(18);
         content.addView(active, params);
 
-        addPageAction(content, "Change location", "Choose a saved location, even while connected",
+        profileLocationTarget = addPageAction(content, "Change location", "Choose a saved location, even while connected",
                 this::chooseLocationFromHome);
-        addPageAction(content, "Add connection", "Paste a profile link or subscription URL",
+        profileClipboardTarget = addPageAction(content, "Import from clipboard", "Read a link from your clipboard",
+                this::importFromClipboard);
+        profileAddTarget = addPageAction(content, "Add connection", "Paste a profile link or subscription URL",
                 this::showImportDialog);
-        addPageAction(content, "My subscriptions", "View and update saved subscriptions",
-                this::showSubscriptions);
+        if (getPackageName().equals("io.mbox.android.lab")) {
+            addPageAction(content,
+                    UiLanguage.text(this, "Import .mbox file (Lab)", "Импорт .mbox-файла (Lab)"),
+                    UiLanguage.text(this, "Choose a local test profile", "Выбрать локальный тестовый профиль"),
+                    this::pickLabProfileFile);
+        }
+        TextView subscriptionsHeading = new TextView(this);
+        subscriptionsHeading.setText(ui("My subscriptions"));
+        subscriptionsHeading.setTextColor(getColor(R.color.mbox_muted));
+        subscriptionsHeading.setTextSize(14);
+        subscriptionsHeading.setPadding(0, dp(8), 0, dp(12));
+        content.addView(subscriptionsHeading);
+        try {
+            java.util.List<String> ids = SubscriptionStore.ids(this);
+            for (String id : ids) {
+                LinearLayout subscription = addPageAction(content, SubscriptionStore.subscriptionLabel(this, id),
+                        "Choose location, update or remove", () -> showSubscriptionActions(id));
+                if (profileSubscriptionsTarget == null) profileSubscriptionsTarget = subscription;
+            }
+            if (ids.isEmpty()) {
+                TextView empty = new TextView(this);
+                empty.setText(ui("No subscriptions saved yet."));
+                empty.setTextColor(getColor(R.color.mbox_muted));
+                empty.setPadding(0, 0, 0, dp(12));
+                content.addView(empty);
+                profileSubscriptionsTarget = subscriptionsHeading;
+            }
+        } catch (Exception error) {
+            if (profileSubscriptionsTarget == null) profileSubscriptionsTarget = subscriptionsHeading;
+            showImportError(new Exception("Cannot read saved subscriptions"));
+        }
 
         addPageAction(content, "More options", "Update all or manage a saved direct profile",
                 this::showProfileExtras);
@@ -659,6 +1089,8 @@ public class MainActivity extends Activity {
     private void selectLanguage(String code) {
         if (!UiLanguage.set(this, code)) {
             uiMessage = "Failed to save language preference";
+        } else {
+            MBoxVpnService.refreshNotificationLanguage();
         }
         showSettingsHome(); // Redraw only the UI. Do not restart the tunnel.
     }
@@ -767,14 +1199,17 @@ public class MainActivity extends Activity {
     }
     private void showSubscriptionActions(String id) {
         final String[] choices = {ui("Choose location"), ui("Use subscription"),
-                ui("Refresh subscription"), ui("Remove locally")};
-        new AlertDialog.Builder(this, R.style.MBoxDialog).setTitle(ui("Subscription"))
+                ui("Refresh subscription"), UiLanguage.text(this,"Remove from device","Удалить с устройства")};
+        String title;
+        try { title = SubscriptionStore.subscriptionLabel(this,id); }
+        catch (Exception ignored) { title = ui("Subscription"); }
+        new AlertDialog.Builder(this, R.style.MBoxDialog).setTitle(pickerLabel(title))
                 .setItems(choices, (dialog, which) -> {
                     switch (which) {
                         case 0: showSubscriptionEndpoints(id); break;
                         case 1:
                             if (!vpnStopped()) { showStopVpnForEditing(); return; }
-                            try { SubscriptionStore.activate(this, id); uiMessage = "Subscription selected"; refreshUi(); }
+                            try { SubscriptionStore.activate(this, id); uiMessage = "Subscription selected"; refreshUi(); showProfileHub(); }
                             catch (Exception error) { showImportError(error); }
                             break;
                         case 2:
@@ -784,10 +1219,10 @@ public class MainActivity extends Activity {
                             if (!vpnStopped()) { showStopVpnForEditing(); return; }
                             new AlertDialog.Builder(this, R.style.MBoxDialog)
                                     .setTitle(ui("Remove subscription?"))
-                                    .setMessage(ui("The local subscription will be removed. This does not revoke the server link or delete your last active VPN profile."))
+                                    .setMessage(UiLanguage.text(this,"Remove this subscription and its profiles from this device? If it is active, the current profile will also be cleared. The server link remains valid.","Удалить подписку и её профили с этого устройства? Если она активна, текущий профиль также будет очищен. Ссылка на сервере останется действительной."))
                                     .setNegativeButton(ui("Cancel"), null)
                                     .setPositiveButton(ui("Remove"), (d, w) -> {
-                                        try { SubscriptionStore.remove(this, id); uiMessage = "Subscription removed"; showSubscriptions(); }
+                                        try { SubscriptionStore.remove(this, id); uiMessage = "Subscription removed"; showProfileHub(); }
                                         catch (Exception error) { showImportError(error); }
                                     }).show();
                             break;
@@ -798,42 +1233,248 @@ public class MainActivity extends Activity {
     // Local imports are a virtual offline subscription in the same picker.
     private void chooseLocationFromHome() { chooseProfiles(false); }
     private void showDirectProfiles() { chooseProfiles(true); }
-    private void chooseProfiles(boolean localOnly) {
+    private void chooseProfiles(boolean localOnly) { chooseProfiles(localOnly, null); }
+
+    private void chooseProfiles(boolean localOnly, String focusSubscription) {
+        final Page originPage = currentPage;
+        final Page returnTo = originPage == Page.PROFILES ? Page.PROFILES
+                : originPage == Page.PROFILE_PICKER ? pickerReturnPage : Page.HOME;
         new Thread(() -> {
             try {
-                final java.util.List<String> labels = new java.util.ArrayList<>();
-                final java.util.List<Runnable> selections = new java.util.ArrayList<>();
-                // Listing may migrate old direct-profile filenames and selected ID.
-                // Read the active marker only after that migration is complete.
+                java.util.List<String> groups = new java.util.ArrayList<>();
+                java.util.List<String> groupIds = new java.util.ArrayList<>();
+                java.util.List<java.util.List<String>> labels = new java.util.ArrayList<>();
+                java.util.List<java.util.List<Runnable>> selections = new java.util.ArrayList<>();
                 java.util.List<DirectProfiles.Entry> localEntries = DirectProfiles.list(this);
+                String activeSubscription = SubscriptionStore.activeId(this);
                 String active = DirectProfiles.active(this);
-                for (DirectProfiles.Entry item : localEntries) {
-                    labels.add((item.id.equals(active) ? "● " : "") + ProfileFlag.label(item.name) + " · local");
-                    selections.add(() -> selectDirectProfile(item.id));
-                }
-                if (!localOnly) for (String id : SubscriptionStore.ids(this)) {
-                    String[] endpoints = SubscriptionStore.labels(this, id);
-                    for (int index = 0; index < endpoints.length; index++) {
-                        final int selected = index;
-                        labels.add(endpoints[index] + " · subscription");
-                        selections.add(() -> selectSubscriptionProfile(id, selected));
+                int expanded = -1;
+                if (!localOnly) {
+                    java.util.List<String> ids = SubscriptionStore.ids(this);
+                    for (String id : ids) {
+                        if (id.equals(focusSubscription == null ? activeSubscription : focusSubscription)) expanded = groups.size();
+                        groupIds.add(id);
+                        groups.add(SubscriptionStore.subscriptionLabel(this, id, false));
+                        java.util.List<String> names = new java.util.ArrayList<>(java.util.Arrays.asList(SubscriptionStore.labels(this, id)));
+                        labels.add(names);
+                        java.util.List<Runnable> actions = new java.util.ArrayList<>();
+                        for (int i = 0; i < names.size(); i++) {
+                            final int selected = i;
+                            actions.add(() -> selectSubscriptionProfile(id, selected));
+                        }
+                        names.add(UiLanguage.text(this, "Measure QUIC / HTTPS", "Проверить QUIC / HTTPS"));
+                        actions.add(null);
+                        selections.add(actions);
                     }
                 }
-                labels.add(ui("Import another profile"));
-                selections.add(this::showImportDialog);
-                handler.post(() -> new AlertDialog.Builder(this, R.style.MBoxDialog)
-                        .setTitle(ui(localOnly ? "Local profiles" : "Choose profile"))
-                        .setItems(ProfilePickerLabels.color(this, labels.toArray(new String[0])), (d, which) -> selections.get(which).run())
-                        .setNegativeButton(ui("Cancel"), null).show());
+                if (!localEntries.isEmpty()) {
+                    groupIds.add(null);
+                    if (activeSubscription.isEmpty() && !active.isEmpty()) expanded = groups.size();
+                    groups.add(ui("Local profiles"));
+                    java.util.List<String> names = new java.util.ArrayList<>();
+                    java.util.List<Runnable> actions = new java.util.ArrayList<>();
+                    for (DirectProfiles.Entry item : localEntries) {
+                        names.add((activeSubscription.isEmpty() && item.id.equals(active)
+                                ? ProfilePickerLabels.SELECTED : "") + ProfileFlag.label(item.name));
+                        actions.add(() -> selectDirectProfile(item.id));
+                    }
+                    labels.add(names);
+                    selections.add(actions);
+                }
+                final int selectedGroup = expanded;
+                handler.post(() -> {
+                    if (isFinishing() || isDestroyed() || currentPage != originPage) return;
+                    if (groups.isEmpty()) { showImportDialog(); return; }
+                    showProfilePickerPage(groups, groupIds, labels, selections, selectedGroup, returnTo);
+                });
             } catch (Exception error) {
                 handler.post(() -> showImportError(new Exception("Cannot read saved profiles")));
             }
         }, "MBox-profile-list").start();
     }
+
+    private void showProfilePickerPage(java.util.List<String> groups, java.util.List<String> groupIds,
+                                       java.util.List<java.util.List<String>> labels,
+                                       java.util.List<java.util.List<Runnable>> selections,
+                                       int selectedGroup, Page returnTo) {
+        cancelProfilePickerMeasurement();
+        pickerReturnPage = returnTo;
+        currentPage = Page.PROFILE_PICKER;
+        if (DiagnosticsPage.ENABLED) diagnostics.clear();
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(getColor(R.color.mbox_bg));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(22), dp(18), dp(22), dp(12));
+        TextView back = new TextView(this);
+        back.setText(ui("‹  Back"));
+        back.setTextSize(16);
+        back.setTextColor(getColor(R.color.mbox_accent));
+        back.setPadding(0, dp(8), 0, dp(22));
+        back.setOnClickListener(v -> navigateBack());
+        header.addView(back);
+        TextView heading = new TextView(this);
+        heading.setText(ui("Choose profile"));
+        heading.setTextSize(30);
+        heading.setTypeface(null, Typeface.BOLD);
+        heading.setTextColor(getColor(R.color.mbox_text));
+        header.addView(heading);
+        TextView subtitle = new TextView(this);
+        subtitle.setText(ui("Expand a subscription to select a location or measure its QUIC / HTTPS response time."));
+        subtitle.setTextSize(14);
+        subtitle.setTextColor(getColor(R.color.mbox_muted));
+        subtitle.setPadding(0, dp(10), 0, dp(12));
+        header.addView(subtitle);
+        root.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+        java.util.Map<Integer, java.util.Map<Integer, String>> latency = new java.util.HashMap<>();
+        java.util.Map<Integer, String> measureStatus = new java.util.HashMap<>();
+        android.widget.ExpandableListView list = new android.widget.ExpandableListView(this);
+        profilePickerList = list;
+        list.setGroupIndicator(null);
+        list.setBackgroundColor(getColor(R.color.mbox_bg));
+        list.setDividerHeight(dp(6));
+        list.setDivider(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        list.setSelector(android.R.color.transparent);
+        list.setPadding(dp(18), dp(2), dp(18), dp(8));
+        list.setClipToPadding(false);
+        android.widget.BaseExpandableListAdapter adapter = new android.widget.BaseExpandableListAdapter() {
+            @Override public int getGroupCount() { return groups.size(); }
+            @Override public int getChildrenCount(int group) { return labels.get(group).size(); }
+            @Override public Object getGroup(int group) { return groups.get(group); }
+            @Override public Object getChild(int group, int child) { return labels.get(group).get(child); }
+            @Override public long getGroupId(int group) { return group; }
+            @Override public long getChildId(int group, int child) { return child; }
+            @Override public boolean hasStableIds() { return false; }
+            @Override public boolean isChildSelectable(int group, int child) { return true; }
+
+            private TextView row(CharSequence value, boolean group) {
+                TextView text = new TextView(MainActivity.this);
+                text.setText(value);
+                text.setTextSize(group ? 16 : 15);
+                text.setTextColor(getColor(R.color.mbox_text));
+                text.setGravity(Gravity.CENTER_VERTICAL);
+                text.setLineSpacing(dp(2), 1f);
+                text.setPadding(dp(group ? 18 : 30), dp(group ? 16 : 13), dp(18), dp(group ? 16 : 13));
+                GradientDrawable background = new GradientDrawable();
+                background.setColor(getColor(group ? R.color.mbox_surface : R.color.mbox_surface_alt));
+                background.setCornerRadius(dp(group ? 14 : 11));
+                if (group) background.setStroke(dp(1), getColor(R.color.mbox_border));
+                text.setBackground(background);
+                return text;
+            }
+
+            @Override public View getGroupView(int group, boolean expanded, View old, android.view.ViewGroup parent) {
+                String title = groups.get(group) + (expanded ? "  ▾" : "  ›");
+                return row(pickerLabel(title), true);
+            }
+
+            @Override public View getChildView(int group, int child, boolean last, View old, android.view.ViewGroup parent) {
+                String name = labels.get(group).get(child);
+                boolean measureAction = selections.get(group).get(child) == null;
+                String detail = measureAction ? measureStatus.get(group)
+                        : latency.getOrDefault(group, java.util.Collections.emptyMap()).get(child);
+                CharSequence styled = pickerLabel(name);
+                if (detail != null && !detail.isEmpty()) {
+                    android.text.SpannableStringBuilder value = new android.text.SpannableStringBuilder(styled);
+                    value.append("\n").append(detail);
+                    styled = value;
+                }
+                return row(styled, false);
+            }
+        };
+        list.setAdapter(adapter);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        Button importButton = new Button(this);
+        importButton.setText(ui("Import another profile"));
+        importButton.setAllCaps(false);
+        importButton.setTextSize(15);
+        importButton.setTextColor(getColor(R.color.mbox_text));
+        GradientDrawable importBackground = new GradientDrawable();
+        importBackground.setColor(getColor(R.color.mbox_surface));
+        importBackground.setCornerRadius(dp(15));
+        importBackground.setStroke(dp(1), getColor(R.color.mbox_border));
+        importButton.setBackground(importBackground);
+        importButton.setBackgroundTintList(null);
+        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(-1, dp(52));
+        importParams.setMargins(dp(22), dp(8), dp(22), dp(18));
+        root.addView(importButton, importParams);
+        importButton.setOnClickListener(v -> showImportDialog());
+
+        list.setOnChildClickListener((parent, view, group, child, rowId) -> {
+            Runnable selection = selections.get(group).get(child);
+            if (selection != null) {
+                selection.run();
+                return true;
+            }
+            if (profilePickerJob != null) {
+                measureStatus.put(group, UiLanguage.text(this, "A check is already running", "Проверка уже выполняется"));
+                adapter.notifyDataSetChanged();
+                return true;
+            }
+            if (MBoxVpnService.updateLockdownEnabled()) {
+                measureStatus.put(group, UiLanguage.text(this, "Unavailable with Android Lockdown", "Недоступно при Lockdown Android"));
+                adapter.notifyDataSetChanged();
+                return true;
+            }
+            java.util.Map<Integer, String> values = new java.util.HashMap<>();
+            latency.put(group, values);
+            measureStatus.put(group, UiLanguage.text(this, "Measuring…", "Измерение…"));
+            for (int i = 0; i < labels.get(group).size() - 1; i++)
+                values.put(i, UiLanguage.text(this, "Waiting…", "Ожидание…"));
+            ProfileLatency.Job job = ProfileLatency.measure(this, groupIds.get(group), (index, result) -> {
+                if (currentPage != Page.PROFILE_PICKER || profilePickerList != list || index < 0 || index >= labels.get(group).size() - 1) return;
+                values.put(index, result);
+                adapter.notifyDataSetChanged();
+            }, message -> {
+                profilePickerJob = null;
+                if (currentPage != Page.PROFILE_PICKER || profilePickerList != list) return;
+                for (int i = 0; i < labels.get(group).size() - 1; i++) {
+                    if (UiLanguage.text(this, "Waiting…", "Ожидание…").equals(values.get(i)))
+                        values.put(i, UiLanguage.text(this, "Not measured", "Не измерено"));
+                }
+                measureStatus.put(group, message);
+                adapter.notifyDataSetChanged();
+            });
+            profilePickerJob = job;
+            if (job == null) {
+                latency.remove(group);
+                measureStatus.put(group, UiLanguage.text(this, "Another check is running; retry shortly", "Выполняется другая проверка; повторите позже"));
+            }
+            adapter.notifyDataSetChanged();
+            return true;
+        });
+
+        showFullPage(root);
+        if (selectedGroup >= 0) {
+            list.expandGroup(selectedGroup);
+            list.post(() -> list.setSelectedGroup(selectedGroup));
+        } else if (groups.size() == 1) list.expandGroup(0);
+    }
+
+    private CharSequence pickerLabel(String value) {
+        return ProfilePickerLabels.color(this, new String[]{value})[0];
+    }
+
+    private void cancelProfilePickerMeasurement() {
+        ProfileLatency.Job job = profilePickerJob;
+        profilePickerJob = null;
+        profilePickerList = null;
+        if (job != null) job.cancel();
+    }
+
     private void selectDirectProfile(String id) {
+        cancelProfilePickerMeasurement();
+        buildUi();
         requestProfileSelection(MBoxVpnService.ACTION_SWITCH_DIRECT, id, -1);
     }
     private void selectSubscriptionProfile(String id, int index) {
+        cancelProfilePickerMeasurement();
+        buildUi();
         requestProfileSelection(MBoxVpnService.ACTION_SWITCH_SUBSCRIPTION, id, index);
     }
     private void requestProfileSelection(String action, String id, int index) {
@@ -877,17 +1518,7 @@ public class MainActivity extends Activity {
         showSubscriptionEndpoints(id);
     }
     private void showSubscriptionEndpoints(String id) {
-        new Thread(() -> {
-            try {
-                String[] items = SubscriptionStore.labels(this, id);
-                handler.post(() -> new AlertDialog.Builder(this, R.style.MBoxDialog)
-                        .setTitle(ui("Choose profile"))
-                        .setItems(ProfilePickerLabels.color(this, items), (d, index) -> selectSubscriptionProfile(id, index))
-                        .setNegativeButton(ui("Cancel"), null).show());
-            } catch (Exception ex) {
-                handler.post(() -> showImportError(new Exception("Could not load subscription endpoints")));
-            }
-        }, "MBox-sub-profile-list").start();
+        chooseProfiles(false, id);
     }
     private void refreshOneSubscription(String id) {
         if (!vpnStopped() || subscriptionConnecting) return;
@@ -925,7 +1556,8 @@ public class MainActivity extends Activity {
                     SubscriptionStore.applySelected(this);
                     handler.post(() -> {
                         subscriptionConnecting=false;
-                        uiMessage = "Updated " + result[0] + ", failed " + result[1];
+                        uiMessage = UiLanguage.text(this, "Updated " + result[0] + ", failed " + result[1],
+                                "Обновлено: " + result[0] + ", ошибок: " + result[1]);
                         refreshUi();
                     });
                 }
@@ -961,7 +1593,7 @@ public class MainActivity extends Activity {
                 if (udpLabButton != null) udpLabButton.setEnabled(true);
                 new AlertDialog.Builder(this, R.style.MBoxDialog)
                         .setTitle(ui("MBox UDP laboratory"))
-                        .setMessage(result + "\n\nA successful STUN response is not a leak audit.")
+                        .setMessage(UiLanguage.message(this, result) + "\n\n" + ui("A successful STUN response is not a leak audit."))
                         .setPositiveButton(ui("OK"), null)
                         .show();
             });
@@ -1012,8 +1644,14 @@ public class MainActivity extends Activity {
         if (SubscriptionStore.looksLikeSubscription(value)) { importSubscription(value);return; }
         try {
             ProfileStore.Candidate candidate = ProfileStore.parseLink(value);
-            String message = "Profile: " + candidate.name + "\nClient: " + candidate.clientId + "\nEndpoint: " + candidate.endpoint + "\n\nServer key SHA-256:\n" + candidate.serverFingerprint + "\n\nVerify this fingerprint over a trusted channel before replacing the active profile." +
-                    (candidate.quicUrl.isEmpty() ? "" : "\n\nQUIC: " + candidate.quicUrl + "\nQUIC certificate SHA-256: " + candidate.quicCertificateFingerprint);
+            String message = ui("Profile: ") + candidate.name
+                    + UiLanguage.text(this, "\nClient: ", "\nКлиент: ") + candidate.clientId
+                    + UiLanguage.text(this, "\nEndpoint: ", "\nТочка входа: ") + candidate.endpoint
+                    + UiLanguage.text(this, "\n\nServer key SHA-256:\n", "\n\nSHA-256 ключа сервера:\n") + candidate.serverFingerprint
+                    + UiLanguage.text(this, "\n\nVerify this fingerprint over a trusted channel before replacing the active profile.",
+                            "\n\nПроверьте этот отпечаток по доверенному каналу перед заменой активного профиля.")
+                    + (candidate.quicUrl.isEmpty() ? "" : "\n\nQUIC: " + candidate.quicUrl
+                            + UiLanguage.text(this, "\nQUIC certificate SHA-256: ", "\nSHA-256 сертификата QUIC: ") + candidate.quicCertificateFingerprint);
             Runnable commit = () -> new Thread(() -> {
                 try {
                     if (MBoxVpnService.getState() != MBoxVpnService.State.STOPPED) {
@@ -1021,15 +1659,13 @@ public class MainActivity extends Activity {
                         // user can explicitly select the new profile without removing TUN.
                         DirectProfiles.store(this, value);
                         MBoxEventLog.event(this, "PROFILE_SAVED_INACTIVE");
-                        handler.post(() -> { link.setText("");
-                            uiMessage = "Saved: " + candidate.name + " (choose profile to switch)";
-                            refreshUi(); });
+                        handler.post(() -> profileImportFinished(ui("Saved: ") + candidate.name + UiLanguage.text(this, " (choose profile to switch)", " (выберите профиль для переключения)")));
                     } else {
                         String name = ProfileStore.commitCandidate(this, candidate);
                         SubscriptionStore.saveDirect(this, value);
                         DirectProfiles.save(this, value);
                         MBoxEventLog.event(this, "PROFILE_IMPORTED");
-                        handler.post(() -> { link.setText(""); uiMessage = "Imported: " + name; refreshUi(); });
+                        handler.post(() -> profileImportFinished(ui("Imported: ") + name));
                     }
                 } catch (Exception error) {
                     handler.post(() -> showImportError(new Exception("Profile import failed")));
@@ -1039,7 +1675,9 @@ public class MainActivity extends Activity {
             if (candidate.requiresDangerousConsent()) {
                 confirm.setPositiveButton(ui("Review unsafe options"), (dialog, which) -> new AlertDialog.Builder(this, R.style.MBoxDialog)
                         .setTitle(ui("Unsafe developer options"))
-                        .setMessage(candidate.securityWarningText() + "\n\nThese options can expose metadata or create a stable traffic fingerprint. Import only for an explicit diagnostic session.")
+                        .setMessage(java.util.Arrays.stream(candidate.securityWarningText().split("\n"))
+                                .map(line -> UiLanguage.message(this, line)).collect(java.util.stream.Collectors.joining("\n"))
+                                + "\n\n" + ui("These options can expose metadata or create a stable traffic fingerprint. Import only for an explicit diagnostic session."))
                         .setNegativeButton(ui("Cancel"), null)
                         .setPositiveButton(ui("Import unsafe profile"), (d, w) -> commit.run())
                         .show());
@@ -1049,12 +1687,21 @@ public class MainActivity extends Activity {
             confirm.show();
         } catch (Exception error) { showImportError(error); }
     }
+    private void profileImportFinished(String message) {
+        if (link != null) link.setText("");
+        uiMessage = message;
+        if (currentPage == Page.PROFILE_PICKER) chooseProfiles(false);
+        else if (currentPage == Page.PROFILES) showProfileHub();
+        else if (currentPage == Page.HOME) refreshUi();
+        else buildUi();
+    }
+
     private void showImportError(Exception error) {
         // A persistent status message can be hidden by CONNECTING/FAILED states.
         // Show the failure without printing the secret provisioning link.
         String explanation = error.getMessage();
         if (explanation == null || explanation.trim().isEmpty()) explanation = "Unknown import error";
-        explanation = MBoxLogSanitizer.sanitize(explanation);
+        explanation = UiLanguage.message(this, MBoxLogSanitizer.sanitize(explanation));
         uiMessage = "Import error: " + explanation;
         refreshUi();
         new AlertDialog.Builder(this, R.style.MBoxDialog)
@@ -1071,7 +1718,7 @@ public class MainActivity extends Activity {
             uiMessage = "VPN is already starting or running"; refreshUi(); return;
         }
         if (!ProfileStore.hasProfile(this)) {
-            uiMessage = "Choose a profile first"; refreshUi(); return;
+            chooseProfiles(false); return;
         }
         connectPending = true;
         connectRequestedAt = android.os.SystemClock.elapsedRealtime();
@@ -1171,7 +1818,7 @@ public class MainActivity extends Activity {
                 break;
             case CONNECTING:
                 String transport = MBoxVpnService.getActiveTransport();
-                String phase = MBoxVpnService.getConnectionPhase();
+                String phase = UiLanguage.message(this, MBoxVpnService.getConnectionPhase());
                 status.setText((transport.isEmpty()
                         ? UiLanguage.text(this, "Connecting…", "Подключение…")
                         : ui("Connecting via ") + transport)
@@ -1179,19 +1826,19 @@ public class MainActivity extends Activity {
                 break;
             case VERIFYING:
                 status.setText(ui("Verifying remote ") + MBoxVpnService.getActiveTransport() +
-                        " session…\n" + MBoxVpnService.getConnectionPhase());
+                        ui(" session…\n") + UiLanguage.message(this, MBoxVpnService.getConnectionPhase()));
                 break;
             case RECOVERING:
                 status.setText(ui("Recovering ") + MBoxVpnService.getActiveTransport() +
-                        "\n" + MBoxVpnService.getConnectionPhase() +
-                        (MBoxVpnService.getLastError().isEmpty() ? "" : "\n" + ui("Cause: ") + MBoxVpnService.getLastError()));
+                        "\n" + UiLanguage.message(this, MBoxVpnService.getConnectionPhase()) +
+                        (MBoxVpnService.getLastError().isEmpty() ? "" : "\n" + ui("Cause: ") + UiLanguage.message(this, MBoxVpnService.getLastError())));
                 break;
             case CONNECTED:
                 // Protocol phases belong in the hidden diagnostics, not on the home screen.
                 status.setText(ui("Connected via ") + MBoxVpnService.getActiveTransport());
                 break;
             case FAILED:
-                status.setText(ui("Error: ") + MBoxVpnService.getLastError());
+                status.setText(ui("Error: ") + UiLanguage.message(this, MBoxVpnService.getLastError()));
                 break;
             case SWITCHING:
                 status.setText(ui("Switching VPN profile…"));
@@ -1202,7 +1849,7 @@ public class MainActivity extends Activity {
             case STOPPED:
             default:
                 if (!uiMessage.isEmpty()) {
-                    status.setText(uiMessage);
+                    status.setText(UiLanguage.message(this, uiMessage));
                 } else if (!hasProfile) {
                     status.setText(ui("Import an mbox:// profile"));
                 } else {
@@ -1216,21 +1863,21 @@ public class MainActivity extends Activity {
                 : vpnState == MBoxVpnService.State.FAILED
                 ? Color.rgb(250, 150, 150)
                 : Color.rgb(238, 243, 249));
-        disconnectButton.setText(vpnState == MBoxVpnService.State.STOPPING
+        disconnectButton.setText(ui(vpnState == MBoxVpnService.State.STOPPING
                 ? "Disconnecting…" : vpnState == MBoxVpnService.State.CONNECTED
-                ? "Disconnect" : "Stop connection");
+                ? "Disconnect" : "Stop connection"));
         connectButton.setText(connectPending ? ui("Starting…") :
                 vpnState == MBoxVpnService.State.FAILED ? ui("Retry") : ui("Connect"));
         if (quicLabButton != null) {
             TransportPolicy.Mode selected = QuicLabTransport.mode(this);
-            quicLabButton.setText(selected == TransportPolicy.Mode.AUTO
+            quicLabButton.setText(ui(selected == TransportPolicy.Mode.AUTO
                     ? "Transport: AUTO (QUIC → HTTPS via REG.RU) · tap for HTTPS"
                     : selected == TransportPolicy.Mode.HTTPS
                     ? "Transport: HTTPS via REG.RU · tap for QUIC"
-                    : "Transport: QUIC direct to VPS · tap for AUTO");
+                    : "Transport: QUIC direct to VPS · tap for AUTO"));
             quicLabButton.setEnabled(vpnState == MBoxVpnService.State.STOPPED);
         }
-        connectButton.setEnabled(hasProfile && !subscriptionConnecting && !connectPending &&
+        connectButton.setEnabled(!subscriptionConnecting && !connectPending &&
                 vpnState != MBoxVpnService.State.STOPPING &&
                 vpnState != MBoxVpnService.State.SWITCHING &&
                 vpnState != MBoxVpnService.State.CONNECTING &&
@@ -1244,7 +1891,7 @@ public class MainActivity extends Activity {
                 vpnState == MBoxVpnService.State.RECOVERING ||
                 vpnState == MBoxVpnService.State.CONNECTED ||
                 vpnState == MBoxVpnService.State.FAILED);
-        String connectLabel = connectPending ? ui("Starting…") :
+        String connectLabel = connectPending ? ui("Starting…") : !hasProfile ? ui("Choose profile") :
                 vpnState == MBoxVpnService.State.FAILED ? ui("Retry") : ui("Connect");
         if (!connectLabel.contentEquals(connectButton.getText())) connectButton.setText(connectLabel);
         if (compactUi) {

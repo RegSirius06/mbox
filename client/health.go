@@ -36,6 +36,7 @@ func (t *tunnel) healthPending() bool {
 // Application traffic wakes only the logical health worker, never a carrier.
 func (t *tunnel) wakeHealthForTraffic() {
 	if t.mbd3Logical && !t.healthPending() {
+		t.demandWake.Store(true)
 		t.pokeHealth()
 	}
 }

@@ -22,7 +22,8 @@ final class Mbd3Carriers implements Closeable {
     private CronetBridge https;
     private QuicLabTransport quic;
     private long generation, nextRetry, httpsGeneration, quicGeneration;
-    private boolean closed, lastAwake;
+    private boolean closed, lastAwake, lastActive;
+    synchronized boolean activeMaintenance(){return lastActive;}
     Mbd3Carriers(Context c, String url, boolean debug, TransportPolicy.Mode mode, boolean failback) throws Exception {
         this.context=c; this.url=url; this.debug=debug; this.mode=mode; this.failback=failback;
         dir=Files.createTempDirectory(c.getCacheDir().toPath(),"mbox-mbd3-").toFile();
@@ -35,7 +36,9 @@ final class Mbd3Carriers implements Closeable {
         if(changed){closeGateways(); network=next; nextRetry=0;}
         if(quic!=null && !quic.isAlive()){quic.close();quic=null;changed=true;}
         long now=SystemClock.elapsedRealtime();
-        if(now>=nextRetry && (awake || generation==0 || changed)){
+        boolean active=StabilitySettings.active(context);
+        boolean policyChanged=active!=lastActive;
+        if(now>=nextRetry && (awake || active || generation==0 || changed)){
             nextRetry=now+30_000L;
             if(mode!=TransportPolicy.Mode.QUIC && https==null){
                 try{https=CronetBridge.start(context,url,next,debug);httpsGeneration=generation+1;changed=true;}
@@ -46,22 +49,25 @@ final class Mbd3Carriers implements Closeable {
                 catch(Exception e){Log.w("MBox","MBD3 QUIC gateway unavailable");}
             }
         }
-        if(changed || generation==0 || awake!=lastAwake){
+        if(changed || generation==0 || awake!=lastAwake || policyChanged){
             lastAwake=awake;
+            lastActive=active;
             JSONObject json=new JSONObject();
+            json.put("active",active);
             json.put("generation",++generation);
             json.put("https_generation",https==null?0:httpsGeneration);
             json.put("quic_generation",quic==null?0:quicGeneration);
             json.put("https",https==null?"":https.address());
             json.put("token",https==null?"":https.token());
             json.put("quic",quic==null?"":quic.unixPath());
-            json.put("failback",mode==TransportPolicy.Mode.AUTO && failback && awake);
+            json.put("failback",mode==TransportPolicy.Mode.AUTO && failback && (awake || active));
             File tmp=new File(dir,"carriers.tmp");
             Files.write(tmp.toPath(),json.toString().getBytes(StandardCharsets.UTF_8));
             Files.move(tmp.toPath(),descriptor.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
             return changed;
         }
         return false;
+
     }
     synchronized boolean verified(String path, long id, Network current){
         if(closed || current==null || !current.equals(network)) return false;

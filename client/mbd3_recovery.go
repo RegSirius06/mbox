@@ -143,9 +143,20 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 		}
 		if window < len(mbd3RecoveryPauses) {
 			log.Printf("NET stage=MBD3 code=RECOVERY_PAUSE seconds=%d", int(mbd3RecoveryPauses[window]/time.Second))
-			if !waitMBD3(ctx, min(mbd3RecoveryPauses[window], time.Until(end))) {
-				return nil
+			pause := time.NewTimer(max(0, min(mbd3RecoveryPauses[window], time.Until(end))))
+		waiting:
+			for !inner.forceReconnect.Load() {
+				select {
+				case <-ctx.Done():
+					pause.Stop()
+					return nil
+				case <-pause.C:
+					break waiting
+				case <-inner.healthWake:
+				}
 			}
+			pause.Stop()
+			inner.forceReconnect.Store(false)
 		}
 	}
 	return nil
@@ -190,24 +201,35 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 	for ctx.Err() == nil {
 		failed := inner.healthProbeCarrier(healthTimeout, current.done) != nil
 		if !failed {
+			inner.demandWake.Store(false)
 			if current.mbd3Path != "" {
 				log.Printf("NET stage=MBD3 code=PATH_VERIFIED path=%s generation=%d", current.mbd3Path, current.mbd3Generation)
 			}
 			log.Print("NET stage=MBOX_HEALTH code=OK")
 			inner.logStats()
-			interval := healthIdleInterval
-			if inner.activeStreams() > 0 {
-				interval = 10 * time.Second
+			var tick <-chan time.Time
+			var timer *time.Timer
+			if paths.activeMaintenance() {
+				interval := healthIdleInterval
+				if paths != nil {
+					interval = 20 * time.Second
+				}
+				if inner.activeStreams() > 0 {
+					interval = 10 * time.Second
+				}
+				timer = time.NewTimer(jitterDuration(interval, 10))
+				tick = timer.C
 			}
-			timer := time.NewTimer(jitterDuration(interval, 30))
 			select {
 			case <-ctx.Done():
 			case <-current.done:
 				failed = true
 			case <-inner.healthWake:
-			case <-timer.C:
+			case <-tick:
 			}
-			timer.Stop()
+			if timer != nil {
+				timer.Stop()
+			}
 		}
 		if ctx.Err() != nil {
 			return
@@ -222,12 +244,28 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 			failed = true
 		default:
 		}
+		manualReconnect := inner.forceReconnect.Swap(false)
+		if manualReconnect {
+			log.Print("NET stage=MBD3 code=MANUAL_RECONNECT")
+			failed = true
+		}
+		if inner.probePaths.Swap(false) && paths != nil {
+			if failed {
+				log.Print("NET stage=MBD3 code=PATH_PROBE_UNAVAILABLE")
+			} else {
+				paths.measurePaths(ctx)
+			}
+		}
+		if !failed && paths != nil {
+			paths.warmStandby(ctx, current)
+		}
 		var prepared *tunnel
 		if !failed && paths != nil && paths.shouldReplace(ctx, current) {
 			attempt, cancel := context.WithTimeout(ctx, 10*time.Second)
 			next, err := factory(attempt, root, key)
 			cancel()
 			if err == nil && ctx.Err() == nil && (next.mbd3Path != current.mbd3Path || next.mbd3Endpoint != current.mbd3Endpoint || next.mbd3Generation != current.mbd3Generation) {
+				log.Print("NET stage=MBD3 code=PLANNED_SWITCH")
 				prepared = next
 				failed = true
 			} else if next != nil {
@@ -239,14 +277,31 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 		}
 		end := mbd3WallNow().Add(mbd3RecoveryDuration)
 		log.Print("NET stage=MBD3 code=CARRIER_LOST")
-		if paths != nil && prepared == nil && current.mbd3Path == "QUIC" {
+		if paths != nil {
+			paths.previous = current.mbd3Path
+		}
+		if !manualReconnect && paths != nil && prepared == nil && current.mbd3Path == "QUIC" {
 			paths.quicFailed(mbd3WallNow())
 		}
 		inner.setMBD3UDPCarrier(nil)
 		b.SetCarrier(nil)
 		retireMBD3Carrier(current)
 		current = nil
+		if !manualReconnect && prepared == nil && !paths.activeMaintenance() && inner.activeStreams() == 0 {
+			log.Print("NET stage=MBD3 code=PASSIVE_WAIT")
+			for !paths.activeMaintenance() && inner.activeStreams() == 0 && !inner.demandWake.Swap(false) && !inner.forceReconnect.Load() {
+				select {
+				case <-ctx.Done():
+					return
+				case <-inner.healthWake:
+				}
+			}
+			log.Print("NET stage=MBD3 code=PASSIVE_RESUME")
+			end = mbd3WallNow().Add(mbd3RecoveryDuration)
+		}
 		current = recoverMBD3(ctx, inner, b, c, factory, root, key, prepared, end)
+		// Coalesce additional requests made while the single owner was recovering.
+		inner.forceReconnect.Store(false)
 		if current == nil {
 			if ctx.Err() == nil {
 				log.Print("NET stage=MBD3 code=RECOVERY_EXHAUSTED")

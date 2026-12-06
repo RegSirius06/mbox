@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -24,6 +25,7 @@ type mbd3Descriptor struct {
 	Token           string `json:"token"`
 	QUIC            string `json:"quic"`
 	Failback        bool   `json:"failback"`
+	Active          *bool  `json:"active"`
 }
 type mbd3Candidate struct {
 	path, endpoint string
@@ -34,10 +36,21 @@ type mbd3PathManager struct {
 	file              string
 	psk, pub          []byte
 	preferred         bool
+	previous          string
 	nextProbe         time.Time
 	failures          int
 	confirmations     int
 	confirmGeneration uint64
+	nextStandby       time.Time
+}
+
+// Unknown/missing policy uses passive behavior on Android; CLI keeps its historical health policy.
+func (m *mbd3PathManager) activeMaintenance() bool {
+	if m == nil {
+		return true
+	}
+	d, err := m.descriptor()
+	return err == nil && (d.Active == nil || *d.Active)
 }
 
 func (m *mbd3PathManager) descriptor() (mbd3Descriptor, error) {
@@ -109,6 +122,52 @@ func (d mbd3Descriptor) candidates() ([]mbd3Candidate, error) {
 
 // Noise preflight uses a fresh ephemeral handshake. The Origin validates the
 // account and route but registers no session. Only the winner opens a carrier.
+// On-demand path latency is authenticated preflight RTT, not ICMP or egress RTT.
+func (m *mbd3PathManager) measurePaths(ctx context.Context) {
+	if m == nil {
+		return
+	}
+	d, err := m.descriptor()
+	if err != nil {
+		log.Print("NET stage=MBD3 code=PATH_PROBE_UNAVAILABLE")
+		return
+	}
+	cs, err := d.candidates()
+	if err != nil {
+		log.Print("NET stage=MBD3 code=PATH_PROBE_UNAVAILABLE")
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for _, name := range []string{"QUIC", "HTTPS"} {
+		found := false
+		for _, c := range cs {
+			if c.path == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			log.Printf("NET stage=MBD3 code=PATH_RTT path=%s ms=-1", name)
+		}
+	}
+	var wg sync.WaitGroup
+	for _, candidate := range cs {
+		wg.Add(1)
+		go func(c mbd3Candidate) {
+			defer wg.Done()
+			defer c.http.CloseIdleConnections()
+			start := time.Now()
+			if m.probe(ctx, c) != nil {
+				log.Printf("NET stage=MBD3 code=PATH_RTT path=%s ms=-1", c.path)
+			} else {
+				log.Printf("NET stage=MBD3 code=PATH_RTT path=%s ms=%d", c.path, time.Since(start).Milliseconds())
+			}
+		}(candidate)
+	}
+	wg.Wait()
+}
+
 func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) error {
 	body, hs, err := buildOpenRequestWithKeys(deviceID, m.psk, m.pub, "", [32]byte{}, true)
 	if err != nil {
@@ -126,6 +185,10 @@ func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) error {
 // Cancellation reaches both local gateway socket types. Never issue competing
 // APTCP RESUMEs: only the selected preflight winner is passed to openTunnelHTTP.
 func raceMBD3Candidates(ctx context.Context, candidates []mbd3Candidate, probe func(context.Context, mbd3Candidate) error) (mbd3Candidate, error) {
+	return raceMBD3Preferred(ctx, candidates, probe, "")
+}
+
+func raceMBD3Preferred(ctx context.Context, candidates []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, previous string) (mbd3Candidate, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	type result struct {
@@ -148,16 +211,43 @@ func raceMBD3Candidates(ctx context.Context, candidates []mbd3Candidate, probe f
 			}
 		}
 	}()
+	var grace *time.Timer
+	var graceC <-chan time.Time
+	defer func() {
+		if grace != nil {
+			grace.Stop()
+		}
+	}()
 	for range candidates {
 		select {
 		case <-ctx.Done():
+			winner = mbd3Candidate{}
 			return mbd3Candidate{}, ctx.Err()
+		case <-graceC:
+			if ctx.Err() != nil {
+				winner = mbd3Candidate{}
+				return mbd3Candidate{}, ctx.Err()
+			}
+			return winner, nil
 		case r := <-results:
 			if r.err == nil && ctx.Err() == nil {
+				if previous == "" || r.c.path == previous || r.c.path == "QUIC" || len(candidates) == 1 {
+					winner = r.c
+					return winner, nil
+				}
 				winner = r.c
-				return winner, nil
+				// HTTPS is usable now; give an already racing QUIC a small bounded chance.
+				grace = time.NewTimer(250 * time.Millisecond)
+				graceC = grace.C
 			}
 		}
+	}
+	if winner.http != nil && ctx.Err() == nil {
+		return winner, nil
+	}
+	winner = mbd3Candidate{}
+	if ctx.Err() != nil {
+		return mbd3Candidate{}, ctx.Err()
 	}
 	return mbd3Candidate{}, errors.New("MBD3 no authenticated carrier")
 }
@@ -194,17 +284,50 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 		}
 		return mbd3Candidate{}, errors.New("MBD3 QUIC promotion no longer available")
 	}
-	// Initial selection and recovery race every available protected candidate.
-	// QUIC cooldown only governs promotion from a healthy HTTPS carrier.
-	return raceMBD3Candidates(ctx, cs, m.probe)
+	// Initial selection is fastest; recovery races independently of failback cooldown.
+	return raceMBD3Preferred(ctx, cs, m.probe, m.previous)
 }
 func (m *mbd3PathManager) quicFailed(now time.Time) {
 	m.confirmations = 0
 	delays := [...]time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
+	limit := 5 * time.Minute
+	if m.activeMaintenance() {
+		delays = [...]time.Duration{10 * time.Second, 30 * time.Second, time.Minute, time.Minute}
+		limit = time.Minute
+	}
 	i := min(m.failures, len(delays)-1)
-	m.nextProbe = now.Add(min(5*time.Minute, jitterDuration(delays[i], 20)))
+	m.nextProbe = now.Add(min(limit, jitterDuration(delays[i], 20)))
 	if m.failures < len(delays) {
 		m.failures++
+	}
+}
+
+// Best-effort warm HTTPS while QUIC is primary. The Cronet gateway owns its pool;
+// no additional Noise/APTCP session and no guarantee that a radio/NAT stays awake.
+func (m *mbd3PathManager) warmStandby(ctx context.Context, current *tunnel) {
+	if m == nil || current.mbd3Path != "QUIC" || !m.activeMaintenance() {
+		return
+	}
+	now := mbd3WallNow()
+	if now.Before(m.nextStandby) {
+		return
+	}
+	m.nextStandby = now.Add(time.Minute)
+	d, err := m.descriptor()
+	if err != nil || d.HTTPS == "" {
+		return
+	}
+	cs, err := d.candidates()
+	if err != nil {
+		return
+	}
+	for _, c := range cs {
+		if c.path == "HTTPS" {
+			pctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			_ = m.probe(pctx, c)
+			cancel()
+		}
+		c.http.CloseIdleConnections()
 	}
 }
 
@@ -224,8 +347,18 @@ func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bo
 		return false
 	}
 	if m.nextProbe.IsZero() {
-		m.nextProbe = mbd3WallNow().Add(30 * time.Second)
+		delay := 30 * time.Second
+		if m.activeMaintenance() {
+			delay = 10 * time.Second
+		}
+		m.nextProbe = mbd3WallNow().Add(delay)
 		return false
+	}
+	// Switching to active maintenance must not inherit a five-minute passive cooldown.
+	if m.activeMaintenance() {
+		if limit := mbd3WallNow().Add(time.Minute); m.nextProbe.After(limit) {
+			m.nextProbe = limit
+		}
 	}
 	if mbd3WallNow().Before(m.nextProbe) {
 		return false
@@ -247,6 +380,7 @@ func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bo
 			e := m.probe(pctx, c)
 			cancel()
 			if e == nil {
+				log.Print("NET stage=MBD3 code=FAILBACK_PROBE_OK")
 				if m.confirmGeneration != c.generation {
 					m.confirmations = 0
 				}
@@ -262,6 +396,7 @@ func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bo
 				m.preferred = true
 				return true
 			}
+			log.Print("NET stage=MBD3 code=FAILBACK_PROBE_FAILED")
 		}
 	}
 	m.quicFailed(mbd3WallNow())

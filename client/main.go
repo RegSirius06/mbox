@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -15,8 +17,33 @@ func main() {
 	probeSigCh := make(chan os.Signal, 1)
 	signal.Notify(probeSigCh, syscall.SIGUSR1)
 	defer signal.Stop(probeSigCh)
+	reconnectSigCh := make(chan os.Signal, 1)
+	signal.Notify(reconnectSigCh, syscall.SIGUSR2)
+	defer signal.Stop(reconnectSigCh)
+	pathsSigCh := make(chan os.Signal, 1)
+	signal.Notify(pathsSigCh, syscall.SIGHUP)
+	defer signal.Stop(pathsSigCh)
 	if err := loadRuntimeConfig(runtimeConfigPath("/etc/mbox/client.json")); err != nil {
 		logCoreFailure(coreFailure{"CONFIG", err})
+	}
+
+	if os.Getenv("MBOX_PROBE_ONLY") == "1" {
+		// The Android probe never opens a logical session, SOCKS listener or direct socket.
+		// Credentials arrive through an anonymous child stdin pipe, not a file or argv.
+		file := os.Getenv("MBOX_MBD3_CARRIERS")
+		var keys [64]byte
+		if file == "" || pskFile != "stdin" || serverPubFile != "stdin" {
+			log.Print("NET stage=MBD3 code=PATH_PROBE_UNAVAILABLE")
+			return
+		}
+		if _, err := io.ReadFull(os.Stdin, keys[:]); err != nil {
+			log.Print("NET stage=MBD3 code=PATH_PROBE_UNAVAILABLE")
+			return
+		}
+		defer clear(keys[:])
+		manager := &mbd3PathManager{file: file, psk: keys[:32], pub: keys[32:]}
+		manager.measurePaths(context.Background())
+		return
 	}
 
 	t, err := newConfiguredTunnel()
@@ -46,6 +73,13 @@ func main() {
 		for {
 			select {
 			case <-probeSigCh:
+				t.demandWake.Store(true)
+				t.pokeHealth()
+			case <-reconnectSigCh:
+				t.forceReconnect.Store(true)
+				t.pokeHealth()
+			case <-pathsSigCh:
+				t.probePaths.Store(true)
 				t.pokeHealth()
 			case <-t.done:
 				return

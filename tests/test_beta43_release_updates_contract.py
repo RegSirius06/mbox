@@ -7,12 +7,15 @@ SERVICE = (JAVA / 'MBoxVpnService.java').read_text()
 UPDATES = (JAVA / 'ReleaseUpdates.java').read_text()
 
 
-def test_settings_clipboard_first_and_manual_import_fourth():
-    settings = MAIN.split('private void showSettingsHome() {', 1)[1].split('private void showProfileHub() {', 1)[0]
-    items = [settings.index('this::importFromClipboard'), settings.index('this::showProfileHub'),
-             settings.index('this::showLanguagePage'), settings.index('this::showImportDialog')]
-    assert items == sorted(items)
-    assert 'MBOX_BETA43_RELEASE_UPDATES_FINAL' in settings
+def test_profiles_and_settings_are_separate_home_actions():
+    settings = MAIN.split('private void showSettingsHome() {', 1)[1].split('private void showAdvancedSettings() {', 1)[0]
+    profiles = MAIN.split('private void showProfileHub() {', 1)[1].split('private void showProfileExtras() {', 1)[0]
+    assert 'profiles.setOnClickListener(v -> showProfileHub())' in MAIN
+    assert 'settings.setOnClickListener(v -> showSettingsHome())' in MAIN
+    assert 'this::importFromClipboard' in profiles and 'this::showImportDialog' in profiles
+    assert 'this::importFromClipboard' not in settings and 'this::showImportDialog' not in settings
+    assert 'this::showLanguagePage' in settings
+    assert 'UpdatePanel.addBetaToggle(this, content)' in settings
 
 
 def test_github_link_visible_on_home_and_release_check_direct_only():
@@ -53,8 +56,16 @@ def test_foreground_service_stop_action_on_both_notifications():
     assert 'private PendingIntent notificationStopIntent()' in SERVICE
     assert 'new Intent(this, MBoxVpnService.class).setAction(ACTION_STOP)' in SERVICE
     assert SERVICE.count('buildVpnNotification(text)') == 2
-    assert 'notificationOpenIntent(), notificationStopIntent()' in SERVICE
+    assert 'notificationOpenIntent(), notificationStopIntent(), notificationReconnectIntent()' in SERVICE
     builder = (ROOT / 'android/app/src/main/java/io/mbox/android/VpnNotification.java').read_text()
     assert 'UiLanguage.text(context, "Disconnect"), stop)' in builder
+    assert 'UiLanguage.text(context, "Reconnect", "Переподключиться"), reconnect)' in builder
     assert 'if (ACTION_STOP.equals(action))' in SERVICE
     assert 'private PendingIntent notificationOpenIntent()' in SERVICE
+    assert 'Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP' in SERVICE
+    action = SERVICE.split('if (ACTION_RECONNECT.equals(action))', 1)[1].split('if (ACTION_SWITCH_DIRECT.equals(action)', 1)[0]
+    assert 'OsConstants.SIGUSR2' in action
+    assert 'requestStop()' not in action and 'process.destroy()' not in action
+    recovery = (ROOT / 'client/mbd3_recovery.go').read_text()
+    assert 'inner.forceReconnect.Swap(false)' in recovery
+    assert 'inner.forceReconnect.Store(false)' in recovery
