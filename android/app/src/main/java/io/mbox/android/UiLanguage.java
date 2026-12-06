@@ -272,7 +272,6 @@ final class UiLanguage {
             {"Last error: ", "Последняя ошибка: "},
             {"QUIC DATAGRAM: ", "QUIC DATAGRAM: "},
             {"Event journal: ", "Журнал событий: "},
-            {"Read-only statistics since application process start.", "Статистика с запуска процесса приложения (только чтение)."},
             {"missing (VPN service not started)", "отсутствует (служба VPN не запущена)"},
             {"blocked by channel settings", "заблокирован настройками канала"},
             {"silent (importance ", "без звука (важность "},

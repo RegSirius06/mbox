@@ -60,7 +60,8 @@ final class DiagnosticsPage {
                 + "\n" + a.ui("QUIC DATAGRAM: ") + a.ui(MBoxVpnService.getDatagramState())
                 + "\n" + a.ui("Event journal: ") + a.ui(MBoxEventLog.status())
                 + "\n" + UiLanguage.coreStatistics(a, MBoxVpnService.getCoreDiagnostics())
-                + "\n\n" + a.ui("Read-only statistics since application process start.");
+                + "\n\n" + UiLanguage.text(a, "Read-only statistics since application process start.",
+                        "Статистика с запуска процесса приложения (только чтение).");
     }
 
     void show() {

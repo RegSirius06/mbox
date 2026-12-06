@@ -93,3 +93,13 @@ public class LocalizationHarness {
     subprocess.run(['javac', '--release', '17', '-encoding', 'UTF-8', '-d', str(tmp_path),
                     str(context), str(JAVA / 'UiLanguage.java'), str(harness)], check=True, timeout=30)
     subprocess.run(['java', '-cp', str(tmp_path), 'io.mbox.android.LocalizationHarness'], check=True, timeout=10)
+
+
+def test_diagnostic_only_translation_does_not_enter_production():
+    marker = 'Read-only statistics since application process start.'
+    assert marker in DIAG.read_text()
+    shared = ROOT / 'android/app/src/main/java'
+    disabled = ROOT / 'android/app/src/noDiagnostics/java'
+    for root in (shared, disabled):
+        for file in root.rglob('*.java'):
+            assert marker not in file.read_text(), file
