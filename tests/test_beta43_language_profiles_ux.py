@@ -15,12 +15,15 @@ def test_language_is_local_user_preference_and_follows_device_by_default():
     assert 'private void showLanguagePage()' in MAIN
     assert 'UiLanguage.set(this, code)' in MAIN
 
-def test_no_public_advanced_or_manual_transport_selector():
-    settings=MAIN.split('private void showSettingsHome() {',1)[1].split('private void showProfileHub() {',1)[0]
-    assert 'Advanced' not in settings
-    assert 'this::showLabTools' not in settings
+def test_public_advanced_settings_do_not_expose_debug_tools():
+    settings=MAIN.split('private void showSettingsHome() {',1)[1].split('private void showAdvancedSettings() {',1)[0]
+    advanced=MAIN.split('private void showAdvancedSettings() {',1)[1].split('void exportEventLogs()',1)[0]
+    assert 'this::showAdvancedSettings' in settings
     assert 'this::showLanguagePage' in settings
-    assert 'Page.ADVANCED' not in MAIN
+    assert 'Page.ADVANCED' in advanced
+    assert 'this::exportEventLogs' in advanced
+    for token in ('TransportSettings.', 'showDiagnostics', 'showLabTools', 'runUdpProbe', 'UpdateTest.', 'MBoxEventLog.clear'):
+        assert token not in settings + advanced
     diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text().split('void show() {', 1)[1].split('private void showRecoveryGraceDialog()', 1)[0]
     assert 'TransportSettings.show(a)' in diagnostics
     assert 'if (AppRuntime.udpLabEnabled(a))' not in diagnostics

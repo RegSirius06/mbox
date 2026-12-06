@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final int VPN_REQUEST = 1001;
     private static final int NOTIFICATION_REQUEST = 1002;
     private static final int LAB_PROFILE_FILE_REQUEST = 1003;
-    static final int LAB_LOG_EXPORT_REQUEST = 1004;
+    private static final int EVENT_LOG_EXPORT_REQUEST = 1004;
     private static final int MAX_LAB_PROFILE_FILE = 64 * 1024;
 
     final Handler handler = new Handler(Looper.getMainLooper());
@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
     private int diagnosticTaps;
 
     // MBOX_BETA43_NATIVE_SCREENS: screens are real Activity content, not dialog windows.
-    enum Page { HOME, SETTINGS, PROFILES, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
+    enum Page { HOME, SETTINGS, ADVANCED, PROFILES, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
     private Page currentPage = Page.HOME;
     private final DiagnosticsPage diagnostics = new DiagnosticsPage(this);
     private final UpdatePanel.DialogController updates = new UpdatePanel.DialogController(this);
@@ -468,7 +468,7 @@ public class MainActivity extends Activity {
             super.onBackPressed();
         } else if (currentPage == Page.DELETE_PROFILE || currentPage == Page.SUBSCRIPTIONS) {
             showProfileHub();
-        } else if (currentPage == Page.LANGUAGE || currentPage == Page.PROFILES) {
+        } else if (currentPage == Page.LANGUAGE || currentPage == Page.PROFILES || currentPage == Page.ADVANCED) {
             showSettingsHome();
         } else {
             buildUi();
@@ -532,9 +532,34 @@ public class MainActivity extends Activity {
                 this::showLanguagePage);
         addPageAction(content, "Import a link", "Add an mbox:// profile or HTTPS subscription",
                 this::showImportDialog);
+        addPageAction(content, "Advanced settings", "Support and event journal",
+                this::showAdvancedSettings);
         if (!DiagnosticsPage.ENABLED) UpdatePanel.addBetaToggle(this, content);
         // Subscription operations are in Profiles; lab tools
         // remain accessible only from the seven-tap diagnostics easter egg.
+    }
+
+    private void showAdvancedSettings() {
+        LinearLayout content = openPage("Advanced settings", "Support and event journal", Page.ADVANCED);
+        addPageAction(content, "Export event logs", "Save a local event journal for support",
+                this::exportEventLogs);
+    }
+
+    void exportEventLogs() {
+        Intent document = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        document.addCategory(Intent.CATEGORY_OPENABLE);
+        document.setType("text/plain");
+        document.putExtra(Intent.EXTRA_TITLE, "MBox-events-" +
+                java.time.LocalDate.now(java.time.ZoneOffset.UTC) + ".txt");
+        try { startActivityForResult(document, EVENT_LOG_EXPORT_REQUEST); }
+        catch (android.content.ActivityNotFoundException error) {
+            eventExportMessage("Document picker unavailable");
+        }
+    }
+
+    private void eventExportMessage(String message) {
+        if (!isFinishing() && !isDestroyed())
+            android.widget.Toast.makeText(this, ui(message), android.widget.Toast.LENGTH_SHORT).show();
     }
 
     // MBOX_BETA5_SIMPLE_PROFILE_HUB: three everyday actions; maintenance is secondary.
@@ -1048,11 +1073,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (DiagnosticsPage.ENABLED && request == LAB_LOG_EXPORT_REQUEST) {
+        if (request == EVENT_LOG_EXPORT_REQUEST) {
             if (result == RESULT_OK && data != null && data.getData() != null)
                 MBoxEventLog.export(this, data.getData(), handler,
-                        () -> { uiMessage = "Event log exported"; refreshUi(); },
-                        () -> { uiMessage = "Event log export failed"; refreshUi(); });
+                        () -> eventExportMessage("Event log exported"),
+                        () -> eventExportMessage("Event log export failed"));
             return;
         }
         if (request == LAB_PROFILE_FILE_REQUEST) {

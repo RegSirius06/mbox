@@ -194,26 +194,8 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 		}
 		return mbd3Candidate{}, errors.New("MBD3 QUIC promotion no longer available")
 	}
-	// During QUIC cooldown give a working HTTPS carrier a short head start.
-	// If HTTPS cannot authenticate, still allow QUIC to rescue the session.
-	if mbd3WallNow().Before(m.nextProbe) && len(cs) > 1 {
-		for _, c := range cs {
-			if c.path == "HTTPS" {
-				pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-				err := m.probe(pctx, c)
-				cancel()
-				if err == nil {
-					for _, other := range cs {
-						if other.http != c.http {
-							other.http.CloseIdleConnections()
-						}
-					}
-					return c, nil
-				}
-				break
-			}
-		}
-	}
+	// Initial selection and recovery race every available protected candidate.
+	// QUIC cooldown only governs promotion from a healthy HTTPS carrier.
 	return raceMBD3Candidates(ctx, cs, m.probe)
 }
 func (m *mbd3PathManager) quicFailed(now time.Time) {

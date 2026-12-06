@@ -10,7 +10,7 @@ Android 10+, ARM64, `io.mbox.android`. Release candidate, not published until ac
 ## Changes
 
 - MBD3: one logical APTCP session above the authenticated Noise carrier; ordinary QUIC/HTTPS replacement can preserve established TCP streams and UDP associations. No multipath or zero-outage guarantee.
-- Transport AUTO selects QUIC/HTTPS. Protected authenticated candidate preflight, one selected carrier, adaptive QUIC cooldown (30/60/120/300 s with jitter) and two separated successful checks before failback plus final preflight. HTTPS remains the preference during QUIC cooldown where applicable.
+- Transport AUTO races available protected QUIC/HTTPS candidates at initial selection and recovery, even during QUIC cooldown. Only the first authenticated winner opens a carrier. Adaptive QUIC cooldown (30/60/120/300 s with jitter), two separated successful checks and final preflight govern promotion from healthy HTTPS; scheduled failback is disabled while Android sleeps.
 - Recovery: three consecutive rejected RESUMEs (404/410 after authenticated preflight) trigger a local budget decision to try a fresh MBD3 session. This is not authenticated proof of logical-session loss. General recovery has five windows and a 28 min 40 s target elapsed budget, subject to Android scheduling; full physical offline waits for network events instead. Active health checks wake on outer error/new traffic; 10 s active probe interval and 10 s timeout are policy parameters, not SLA.
 - MBD3 is mandatory; MBD2 fallback and protocol selection removed. Manual QUIC/HTTPS excludes transport fallback.
 - UDP: association control stays in the reliable logical mux; packet payload is sent on the active carrier, using authenticated QUIC DATAGRAM or STREAMS fallback. In-flight UDP can be lost/reordered. Strict DATAGRAM mode may drop UDP; no physical-network UDP bypass.
@@ -27,9 +27,13 @@ RC.1 also hardens private Android IPC and APTCP boundaries and bounds key/counte
 
 Field smoke testing confirmed QUIC, HTTPS, network handover, recovery from airplane mode and subscription refresh. Long-term stability, physical leak/Lockdown tests, battery and REG.RU FastCGI quotas require separate evidence. No guarantee of uninterrupted traffic, universal availability or operation with an unavailable SOCKS exit. See the acceptance checkpoint.
 
-## Artifact verification
+## APK variants and verification
 
-- APK: `MBox-1.0.0-rc.1-android-arm64.apk`
+- Recommended RC APK (hidden Debug Tools): `MBox-1.0.0-rc.1-android-arm64.apk`
 - SHA-256: `PENDING_SIGNED_APK_SHA256`
+- Optional APK (without Debug Tools): `MBox-1.0.0-rc.1-android-arm64-no-diagnostics.apk`
+- SHA-256: `PENDING_NO_DIAGNOSTICS_APK_SHA256`
 - Git SHA: `PENDING_FINAL_GIT_SHA`
 - Verification: `PENDING_FINAL_VERIFICATION`
+
+Both APKs are signed variants of the same app, not separate installations. In both, save the local Event Log via Settings → Advanced settings → Export event logs. No automatic reporting or clearing on export. The updater selects the first APK; a later RC update can restore Debug Tools. Stable is planned without Debug Tools and with Event Log export.

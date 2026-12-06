@@ -2,7 +2,6 @@ package io.mbox.android;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -90,7 +89,7 @@ final class DiagnosticsPage {
         a.addPageAction(content, "Transport settings", "Available while VPN is stopped", () -> TransportSettings.show(a));
         a.addPageAction(content, "UDP routing (developer)", "AUTO / STREAMS only / DATAGRAM only", () -> TransportSettings.showUdpMode(a));
         a.addPageAction(content, "UDP Lab: STUN through VPN", "Check public UDP IP through active MBox VPN", a::runUdpProbe);
-        a.addPageAction(content, "Export event logs", "Save a private, bounded event journal", this::exportEventLogs);
+        a.addPageAction(content, "Export event logs", "Save a local event journal for support", a::exportEventLogs);
         a.addPageAction(content,
                 UiLanguage.text(a, "Recovery grace", "Время ожидания восстановления"),
                 MBoxVpnService.recoveryGraceMinutes(a) + " min",
@@ -128,19 +127,6 @@ final class DiagnosticsPage {
                             a.uiMessage = "Event logs cleared";
                             show();
                         })).show();
-    }
-
-    private void exportEventLogs() {
-        Intent document = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        document.addCategory(Intent.CATEGORY_OPENABLE);
-        document.setType("text/plain");
-        document.putExtra(Intent.EXTRA_TITLE, "MBox-events-" +
-                java.time.LocalDate.now(java.time.ZoneOffset.UTC) + ".log");
-        try { a.startActivityForResult(document, MainActivity.LAB_LOG_EXPORT_REQUEST); }
-        catch (android.content.ActivityNotFoundException error) {
-            a.uiMessage = "Document picker unavailable";
-            a.refreshUi();
-        }
     }
 
 }

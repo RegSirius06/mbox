@@ -76,10 +76,14 @@ def test_private_bounded_manual_journal():
     assert '"previous.log"' in LOGS
     assert 'LocalDate.now(ZoneOffset.UTC)' in LOGS
     diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
-    assert 'ACTION_CREATE_DOCUMENT' in diagnostics
+    assert 'Intent.ACTION_CREATE_DOCUMENT' in MAIN
+    assert 'Intent.ACTION_CREATE_DOCUMENT' not in diagnostics
+    assert 'a::exportEventLogs' in diagnostics
     assert 'MBoxEventLog.export' in MAIN
     assert 'MBoxEventLog.clear' in diagnostics
-    assert 'if (DiagnosticsPage.ENABLED && request == LAB_LOG_EXPORT_REQUEST)' in MAIN
+    assert 'MBoxEventLog.clear' not in MAIN
+    assert 'if (request == EVENT_LOG_EXPORT_REQUEST)' in MAIN
+    assert 'DiagnosticsPage.ENABLED && request == EVENT_LOG_EXPORT_REQUEST' not in MAIN
     assert 'openOutputStream(target, "w")' in LOGS
     assert 'label.matches("[A-Z0-9_:-]{1,96}")' in LOGS
     assert 'mbox://'+'' not in LOGS
