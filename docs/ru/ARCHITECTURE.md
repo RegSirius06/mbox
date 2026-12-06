@@ -1,7 +1,7 @@
 # Архитектура — MBox 1.0.0-rc.1
 
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — подготовка релиз-кандидата (не опубликован).** Android versionCode 15; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](STATUS.md).
+> **1.0.0-rc.1 — релиз-кандидат (prerelease), не стабильный выпуск.** Android versionCode 15. [Состояние приёмки](STATUS.md).
 
 [English](../ARCHITECTURE.md) · [Безопасность](SECURITY.md) · [История интеграции](../BETA52_MBD3_INTEGRATION.md)
 

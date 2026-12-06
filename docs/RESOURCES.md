@@ -1,5 +1,5 @@
 <!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+> **Historical beta.5.2 reference.** Examples concern the earlier release; see the current RC.1 [guide](GETTING_STARTED.md) and [acceptance status](STATUS.md).
 
 Use matched workload and same handset; do not sum app PSS with process RSS or interpret whole-device current as VPN-only power. Temporary five-minute samplers were used during private acceptance and are removed from release code. FastCGI resource acceptance remains open.
 

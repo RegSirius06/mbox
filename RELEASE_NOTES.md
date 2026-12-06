@@ -1,11 +1,11 @@
 # MBox v1.0.0-rc.1 — release notes
 
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](docs/STATUS.md).
+> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](docs/STATUS.md).
 
 [Русский](RELEASE_NOTES.ru.md)
 
-Android 10+, ARM64, `io.mbox.android`. Release candidate, not published until acceptance; not stable.
+Android 10+, ARM64, `io.mbox.android`. Release candidate for field testing; not stable.
 
 ## Changes
 

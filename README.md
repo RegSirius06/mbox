@@ -1,7 +1,7 @@
 # MBox — self-hosted Android VPN over QUIC and HTTPS
 
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](docs/STATUS.md).
+> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](docs/STATUS.md).
 
 [Русский](README.ru.md) · [Android](docs/GETTING_STARTED.md) · [Server](docs/SERVER_QUICKSTART.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 

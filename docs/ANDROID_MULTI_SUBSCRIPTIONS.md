@@ -1,5 +1,5 @@
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](STATUS.md).
+> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
 
 Subscription v2 and saved profiles remain compatible; protocol AUTO is local, independent of subscription and exit. Profile switching can interrupt existing flows.
 

@@ -1,7 +1,7 @@
 # Android — MBox 1.0.0-rc.1
 
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](STATUS.md).
+> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
 
 [Русский](ru/GETTING_STARTED.md) · [Home](../README.md)
 
@@ -15,7 +15,7 @@ For normal use, keep transport AUTO. MBD3 is mandatory; manual QUIC/HTTPS modes 
 
 If a carrier fails, MBD3 tries to retain its logical session. If the server restarts and the session is lost, the client can start a fresh session automatically. With no physical network, it waits for network events. A fresh logical session cannot preserve old TCP connections. A CONNECTED indicator is not proof of a functioning exit. Try actual application traffic; verify the selected exit if necessary.
 
-In both APKs: Settings → Advanced settings → Export event logs. Choose a destination in the Android document picker to save `MBox-events-YYYY-MM-DD.txt`; VPN connection is not required. The journal is local and bounded (two files of up to 512 KiB each). Export does not clear it or send it to the developer. Review the exported file before sharing it. A failed or cancelled export does not delete the journal.
+In both APKs: Settings → Bug reporting → Export event logs. Save `MBox-events-YYYY-MM-DD.txt` in the Android document picker, even when disconnected. Export promptly after a failure: the journal is local and bounded to the current and previous files (512 KiB each, up to 1 MiB total). Rotation happens on the next event after the UTC date changes or when a file reaches its size limit; it is not a strict rolling 24-hour retention window. Older entries may remain if no events occur. Export never clears or uploads the journal. Review the file before sharing, describe the failure and reproduction steps, include the version, device, Android version and approximate time, then attach the log to [GitHub Issues](https://github.com/RegSirius06/mbox/issues) or the appropriate [Telegram](https://t.me/github_mailbox) topic. Do not attach secret profiles, keys or tokens. A failed or cancelled export does not delete the journal.
 
 In the diagnostic APK only, seven taps on the title open Debug Tools. Record build ID, actual protocol/path, UDP mode and recovery reason; the same export action is also available there. UDP AUTO is recommended; DATAGRAM-only may drop UDP when unavailable. The UI supports EN/RU and system light/dark themes. Periodic battery, memory and CPU sampling is removed.
 

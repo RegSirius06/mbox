@@ -1,5 +1,5 @@
 <!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](BETA52_STATUS.md).
+> **Историческая справка beta.5.2.** Примеры относятся к прежнему выпуску; актуальный RC.1 см. в [руководстве](GETTING_STARTED.md) и [состоянии приёмки](STATUS.md).
 
 Сопоставляйте ID сборки, MBD3_APTCP_BOUND, MBD3_CARRIER_LOST, MBD3_RESUME_REJECT_BUDGET, MBD3_PATH_VERIFIED_* и VPN_STATE_* с полезным трафиком. CORE_FATAL_HEALTH может сопровождаться автоматическим Retry. Периодические замеры ресурсов удалены; Event Log сохранён. Старые примеры stack — история.
 

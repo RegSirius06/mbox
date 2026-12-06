@@ -37,7 +37,10 @@ def test_event_export_shared_by_both_variants():
 
 def test_event_export_localization():
     lang = (SRC / 'main' / JAVA / 'UiLanguage.java').read_text()
-    for label in ('Advanced settings', 'Support and event journal', 'Export event logs',
+    for label in ('Bug reporting', 'Report a problem and attach an event log', 'Export event logs',
                   'Save a local event journal for support', 'Document picker unavailable',
                   'Event log exported', 'Event log export failed'):
         assert '{"' + label + '", "' in lang
+    main = (SRC / 'main' / JAVA / 'MainActivity.java').read_text()
+    assert 'GitHub issue' in main and 'Telegram topic' in main
+    assert 'GitHub Issues' in main and 'соответствующей теме Telegram' in main

@@ -15,6 +15,20 @@ for cmd in mboxctl sha256sum ssh; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing: $cmd" >&2; exit 1; }
 done
 
+if [[ $# == 1 && $1 == --saved-or-new ]]; then
+  profile="${MBOX_ETC:-/etc/mbox}/relay-deploy.json"
+  if [[ -f "$profile" ]]; then
+    mboxctl relay deploy --dry-run
+    python3 -c 'import json,sys; print("REMOTE_SSH=" + json.load(open(sys.argv[1]))["ssh"])' "$profile"
+    printf 'Deploy the installed local relay to this saved REG.RU target?\n'
+    read -r -p 'Type DEPLOY: ' confirmation
+    [[ "$confirmation" == DEPLOY ]] || { echo 'Cancelled: REG.RU unchanged.'; exit 0; }
+    exec mboxctl relay deploy
+  fi
+  shift
+fi
+[[ $# == 0 ]] || { echo 'Usage: relay-setup.sh [--saved-or-new]' >&2; exit 2; }
+
 printf '\nMBox · REG.RU relay setup\n'
 printf 'All values are used only for this session; no passwords are stored.\n'
 read -r -p 'SSH login (user@host): ' host

@@ -46,7 +46,20 @@ bash install.sh --check
 sudo bash install.sh
 ```
 
-The interactive menu (requires a terminal) offers: 1 fresh install; 2 admin only; 3 subscriptions + admin; 4 read-only check; 5 Origin upgrade (requires typing `UPGRADE`); 6 local relay tools only; 7 isolated experimental Origin; 0 exit. Without a terminal and without arguments it makes no changes. Choose one operation at a time.
+The interactive menu requires a terminal. Without a terminal and without arguments it makes no changes. Choose one operation at a time.
+
+| Item / command | When to use it and what changes |
+|---|---|
+| 1 / `--fresh-install` | Empty VPS only: new keys, first account, SQLite, Origin and local tools; offers the REG.RU wizard afterwards. Never use to upgrade. |
+| 2 / `--with-admin` | Install/update private SSH admin and CLI; restarts admin, not Origin. |
+| 3 / `--with-subscriptions` | Install/update the subscription issuer and admin on an existing Origin; no VPN restart. Caddy is separate. |
+| 4 / `--check` | Check prerequisites/version without modifying files or services. |
+| 5 / `--upgrade-origin` | Update Origin, CLI, client/key/link and local relay; backup and restart Origin. Menu requires `UPGRADE`. Remote REG.RU and QUIC are unchanged. |
+| 6 / `--relay-only` | Rebuild local FastCGI and CLI; no REG.RU upload or VPN restart. Usually unnecessary after item 5, which also builds relay. |
+| 7 / `--experimental` | New lab instance with its own keys, DB, Linux user, port and service. No production changes or public ingress deployment. See `--experimental --help`. |
+| 8 / `--deploy-relay` | Deploy the installed local relay to REG.RU. Saved deployment profile or explicit interactive wizard; dry-run then `DEPLOY`. Remote deploy checks health and attempts rollback on failure. No Origin restart. |
+| 9 / `--restore-backup` | Select an installer software backup and confirm `RESTORE`. Restores the local executable set and restarts Origin; current accounts, keys, configuration, subscriptions and remote REG.RU remain unchanged. |
+| 0 | Exit without changes. |
 
 The explicit equivalent of option 1 is `sudo bash install.sh --fresh-install`. It refuses an existing installation. Follow the prompts for public HTTPS URL, Origin URL and first account. The installer builds components, backs up relevant existing files, creates a service account, installs binaries/units, initializes state, starts Origin and runs `mboxctl doctor`. The optional first-install relay wizard is separate; declining it leaves the Origin installed. `--with-quic` is deliberately refused: existing QUIC gateways and TLS credentials are managed separately. Fresh install installs the native-QUIC binary but does not automatically configure a working QUIC gateway, Caddy or sing-box.
 
@@ -88,7 +101,7 @@ sudo mboxctl version
 sudo mboxctl doctor
 ```
 
-Or choose menu item 5. This path builds and installs Origin, CLI, local client/key/link tools and local relay; upgrades/migrates configuration and renders runtime config; preserves the existing Origin systemd unit and DATAGRAM ACL hooks; leaves existing QUIC services and remote relay unchanged. It stages renewal tooling without enabling it. Save the printed `BACKUP` directory. This installer path documents manual rollback, not automatic restoration of the entire server or database.
+Or choose menu item 5. This path builds and installs Origin, CLI, local client/key/link tools and local relay; upgrades/migrates configuration and renders runtime config; preserves the existing Origin systemd unit and DATAGRAM ACL hooks; leaves existing QUIC services and remote relay unchanged. It stages renewal tooling without enabling it. Save the printed `BACKUP` directory. Item 9 can roll back software from this backup within the same release; full state recovery remains a manual operation.
 
 ### B. Narrow update from a Linux workstation (the RC.1 field-tested path)
 
@@ -143,6 +156,8 @@ B=/root/mbox-rollback.REPLACE_ME
   mboxctl doctor
 )
 ```
+
+For a full installer software rollback run `sudo bash install.sh --restore-backup` (or item 9). Select a private `/root/mbox-preinstall-*/files.tar.gz` backup. The tool checks regular files of the software set, CLI version and configuration, and prints the old Origin VCS identity. Confirm actual protocol/client compatibility, not merely versionName. After `RESTORE`, it saves a fresh verified state backup and current binaries, stops Origin, replaces the binaries and checks the restarted service. On failure it attempts to restore the previous software set. It does not restore DB, configuration, service units, certificates, remote relay or subscriptions. `mboxctl backup create` archives without binaries are for separate state recovery. Cross-release rollback requires coordinated manual migration; full VPS recovery is not automated.
 
 For the full installer, inspect the backup archive and service/config changes; restore only the matching components. Never replace a live SQLite database using `cp`; stop all writers first and use a verified snapshot and documented restore procedure. Account or token changes made after a backup may be lost if the state is rolled back. `mboxctl backup verify` is an isolated test restore, not an in-place restore command. If the old Android version has a lower versionCode, normal production Android installation may refuse downgrade; do not uninstall blindly or lose profiles. Ensure an independent profile backup and compatible signer first.
 

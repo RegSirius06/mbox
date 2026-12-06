@@ -532,7 +532,7 @@ public class MainActivity extends Activity {
                 this::showLanguagePage);
         addPageAction(content, "Import a link", "Add an mbox:// profile or HTTPS subscription",
                 this::showImportDialog);
-        addPageAction(content, "Advanced settings", "Support and event journal",
+        addPageAction(content, "Bug reporting", "Report a problem and attach an event log",
                 this::showAdvancedSettings);
         if (!DiagnosticsPage.ENABLED) UpdatePanel.addBetaToggle(this, content);
         // Subscription operations are in Profiles; lab tools
@@ -540,9 +540,26 @@ public class MainActivity extends Activity {
     }
 
     private void showAdvancedSettings() {
-        LinearLayout content = openPage("Advanced settings", "Support and event journal", Page.ADVANCED);
+        LinearLayout content = openPage("Bug reporting", "Report a problem and attach an event log", Page.ADVANCED);
         addPageAction(content, "Export event logs", "Save a local event journal for support",
                 this::exportEventLogs);
+        TextView instructions = new TextView(this);
+        instructions.setText(UiLanguage.text(this,
+                "How to report a bug:\n" +
+                        "1. Export the event log as soon as possible after the failure.\n" +
+                        "2. Describe what happened and how to reproduce it. Include the MBox version, phone model, Android version and approximate time.\n" +
+                        "3. Review the file and attach it to a GitHub issue or a message in the appropriate Telegram topic (links on the home screen). Never share secret profiles, tokens or keys.\n" +
+                        "The journal is local; sharing is manual.",
+                "Как сообщить об ошибке:\n" +
+                        "1. Экспортируйте журнал событий как можно скорее после сбоя.\n" +
+                        "2. Опишите, что произошло и как повторить проблему. Укажите версию MBox, модель телефона, версию Android и примерное время сбоя.\n" +
+                        "3. Проверьте файл и приложите его к GitHub Issues или сообщению в соответствующей теме Telegram (ссылки на главном экране). Не отправляйте секретные профили, токены и ключи.\n" +
+                        "Журнал хранится локально; отправка только вручную."));
+        instructions.setTextSize(14);
+        instructions.setTextColor(getColor(R.color.mbox_muted));
+        instructions.setLineSpacing(dp(5), 1f);
+        instructions.setPadding(dp(4), dp(8), dp(4), dp(12));
+        content.addView(instructions);
     }
 
     void exportEventLogs() {

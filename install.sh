@@ -9,6 +9,13 @@ source "$ROOT/tools/installer-progress.sh"
 if [[ $# == 1 && $1 == --relay-only ]]; then
   exec bash "$ROOT/tools/install-relay.sh"
 fi
+# Remote deployment and local software restore are independent, explicit actions.
+if [[ $# == 1 && $1 == --deploy-relay ]]; then
+  exec bash "$ROOT/tools/relay-setup.sh" --saved-or-new
+fi
+if [[ $# == 1 && $1 == --restore-backup ]]; then
+  exec python3 "$ROOT/tools/restore-origin.py"
+fi
 CHECK_ONLY=0
 UPGRADE_ORIGIN=0
 FRESH_INSTALL=0
@@ -17,9 +24,11 @@ WITH_ADMIN=0
 WITH_SUBSCRIPTIONS=0
 usage() {
   cat <<'EOF'
-Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|--fresh-install|--relay-only|--experimental
+Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|--fresh-install|--relay-only|--experimental|--deploy-relay|--restore-backup
   --experimental    Separate Origin in /opt/mbox-lab (or custom staging root); no production changes.
   --relay-only      Build/test/install local Relay and CLI; no services restarted, no REG.RU upload.
+  --deploy-relay    Deploy local relay to REG.RU after preview and confirmation; no Origin restart.
+  --restore-backup  Restore Origin software from a local installer backup; preserve current state.
   --check           Read-only: source and toolchain prerequisites, no changes.
   --upgrade-origin  Explicit upgrade of main origin / CLI (may interrupt sessions).
   --with-admin      Install/update SSH-only admin UI + mboxctl; NO origin restart.
@@ -36,14 +45,16 @@ EOF
 # No arguments in a terminal show a menu; noninteractive no-args stays a no-op.
 if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
   printf '\nMBox %s · installer\n' "$(cat "$ROOT/VERSION")"
-  printf '  1) New server installation (includes optional REG.RU wizard)\n'
-  printf '  2) Update admin panel only\n'
-  printf '  3) Update subscriptions and admin panel\n'
+  printf '  1) New server installation (empty VPS; creates keys and first user)\n'
+  printf '  2) Update admin panel only (keeps VPN running)\n'
+  printf '  3) Update subscriptions and admin panel (keeps VPN running)\n'
   printf '  4) Check prerequisites (read-only)\n'
-  printf '  5) Upgrade origin (interrupts active VPN sessions)\n'
-  printf '  6) Install relay tools only (no remote deployment)\n'
-  printf '  7) Install isolated experimental Origin\n'
-  printf '  0) Exit\n'
+  printf '  5) Upgrade origin (backup + restart; interrupts active VPN sessions)\n'
+  printf '  6) Build/install local relay tools (no REG.RU upload or service restart)\n'
+  printf '  7) Install isolated experimental Origin (separate lab, not production)\n'
+  printf '  8) Deploy relay to REG.RU (preview + explicit confirmation)\n'
+  printf '  9) Restore Origin software backup (keeps current users/config; restarts VPN)\n'
+  printf '  0) Exit without changes\n'
   read -r -p 'Choose [0]: ' choice
   case "${choice:-0}" in
     1) set -- --fresh-install ;;
@@ -56,6 +67,8 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
       set -- --upgrade-origin ;;
     6) exec bash "$ROOT/tools/install-relay.sh" ;;
     7) set -- --experimental ;;
+    8) exec bash "$ROOT/tools/relay-setup.sh" --saved-or-new ;;
+    9) exec python3 "$ROOT/tools/restore-origin.py" ;;
     0) echo 'No changes.'; exit 0 ;;
     *) echo 'Unknown selection. Nothing changed.' >&2; exit 2 ;;
   esac

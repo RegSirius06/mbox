@@ -1,5 +1,5 @@
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](docs/STATUS.md).
+> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](docs/STATUS.md).
 
 For RC.1 changes, update EN/RU docs and test MBD3 and rejection of MBD2 OPEN, cancellation and fail-closed boundaries. Do not close acceptance issues solely on unit tests.
 

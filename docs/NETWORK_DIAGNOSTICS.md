@@ -1,5 +1,5 @@
 <!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+> **Historical beta.5.2 reference.** Examples concern the earlier release; see the current RC.1 [guide](GETTING_STARTED.md) and [acceptance status](STATUS.md).
 
 Use the build ID and MBD3_APTCP_BOUND, MBD3_CARRIER_LOST, MBD3_RESUME_REJECT_BUDGET, MBD3_PATH_VERIFIED_* and VPN_STATE_* to correlate recovery with useful traffic. CORE_FATAL_HEALTH can be followed by automatic retry. Periodic resource samplers are removed; passive Event Log remains. Older stack examples are historical.
 

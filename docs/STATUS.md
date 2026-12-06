@@ -14,6 +14,7 @@ Android versionCode 15, ARM64. Release candidate, not stable. As of 2026-12-06 t
 | Final code builds | At `175a9886624488fb05ab9579e38559e4cb1518d8` both APKs passed signature, SHA-256, diagnostic marker and embedded VCS checks; linux/amd64 Origin built from the same clean revision. |
 | Real Origin update | `deploy-origin-root.sh` successfully replaced Origin and CLI; SQLite test restore succeeded, users and keys preserved, doctor and running binary hash checked. This is not a clean install or induced installer-failure test. |
 | Android field check | Maintainer confirmed QUIC and HTTPS, AUTO, Wi-Fi/mobile transition, return to QUIC, airplane-mode network wait/recovery, video and subscription refresh. Not equivalent to packet capture, long sleep or preservation of every established TCP stream. |
+| Subsequent update | `41fd0eddd40e6d5592529ee02906f91553e33299`: CI 7/7 executed jobs, both unsigned APK variants, interactive installer `--upgrade-origin` 10/10, two accounts preserved, VCS and running executable hash verified; maintainer built both signed APKs and connected via QUIC. Fresh install, live rollback and long post-sleep operation are not yet established. |
 
 ## Before stable
 

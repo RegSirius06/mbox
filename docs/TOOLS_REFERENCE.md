@@ -12,8 +12,9 @@ This inventory distinguishes operator tools, development checks and historical e
 | `tools/deploy-origin-root.sh` | Workstation, read-only SSH preflight by default; `--apply` replaces Origin + CLI only; [operations](ORIGIN_OPERATIONS.md) |
 | `tools/install-relay.sh` | Local build/install of relay and CLI, no remote upload or Origin/QUIC restart; `install.sh --relay-only` |
 | `tools/build-relay.sh` | Build and validate FastCGI from full source; [relay guide](REG_RU_SHARED_HOSTING.md) |
-| `tools/relay-setup.sh` | Interactive optional shared-host deployment wizard; includes dry-run preview; [SSH deployment](SAFE_SSH_RELAY_DEPLOY.md) |
+| `tools/relay-setup.sh` | Interactive optional shared-host deployment wizard; includes dry-run preview, `install.sh --deploy-relay`; [SSH deployment](SAFE_SSH_RELAY_DEPLOY.md) |
 | `tools/install-experimental.sh` | Isolated test Origin, separate user/root/service/ports; inspect `install.sh --experimental --help`; [staging](STAGING_ORIGIN.md) |
+| `tools/restore-origin.py` | Interactive local software rollback from installer backup, not DB/key/config restore; `install.sh --restore-backup` |
 | `tools/installer-progress.sh` | Internal installer progress helpers, sourced by scripts; not a standalone installer |
 | `tools/mboxctl/mboxctl.py` | Installed as `mboxctl`; [complete command inventory](MBOXCTL_REFERENCE.md) |
 | `tools/mbox-subscription/mbox_subscription.py` | Subscription issuer and CLI; [subscriptions](MBOX_SUBSCRIPTIONS.md) and [operations](ORIGIN_OPERATIONS.md) |

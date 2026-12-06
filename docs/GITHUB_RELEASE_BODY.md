@@ -1,11 +1,11 @@
 # MBox v1.0.0-rc.1 — release notes
 
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](https://github.com/RegSirius06/mbox/blob/v1.0.0-rc.1/docs/STATUS.md).
+> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](https://github.com/RegSirius06/mbox/blob/v1.0.0-rc.1/docs/STATUS.md).
 
 [Русский](https://github.com/RegSirius06/mbox/blob/v1.0.0-rc.1/RELEASE_NOTES.ru.md)
 
-Android 10+, ARM64, `io.mbox.android`. Release candidate, not published until acceptance; not stable.
+Android 10+, ARM64, `io.mbox.android`. Release candidate for field testing; not stable.
 
 ## Changes
 
@@ -36,4 +36,4 @@ Field smoke testing confirmed QUIC, HTTPS, network handover, recovery from airpl
 - Git SHA: `PENDING_FINAL_GIT_SHA`
 - Verification: `PENDING_FINAL_VERIFICATION`
 
-Both APKs are signed variants of the same app, not separate installations. In both, save the local Event Log via Settings → Advanced settings → Export event logs. No automatic reporting or clearing on export. The updater selects the first APK; a later RC update can restore Debug Tools. Stable is planned without Debug Tools and with Event Log export.
+Both APKs are signed variants of the same app, not separate installations. In both, save the local Event Log via Settings → Bug reporting → Export event logs, then attach it to a GitHub issue or the appropriate Telegram topic with a description of the bug. No automatic reporting or clearing on export. The updater selects the first APK; a later RC update can restore Debug Tools. Stable is planned without Debug Tools and with Event Log export.

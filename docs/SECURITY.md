@@ -1,7 +1,7 @@
 # MBox security boundaries — 1.0.0-rc.1
 
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](STATUS.md).
+> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
 
 [Русский](ru/SECURITY.md) · [Architecture](ARCHITECTURE.md) · [Physical test plan](ANDROID_FAIL_CLOSED_TEST_PLAN.md)
 

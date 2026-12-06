@@ -12,8 +12,9 @@
 | `tools/deploy-origin-root.sh` | Рабочая станция, по умолчанию read-only SSH preflight; `--apply` заменяет только Origin + CLI; [эксплуатация](ORIGIN_OPERATIONS.md) |
 | `tools/install-relay.sh` | Локальная сборка/установка relay и CLI без удалённой загрузки и рестарта Origin/QUIC; `install.sh --relay-only` |
 | `tools/build-relay.sh` | Сборка и проверка FastCGI из полного исходного дерева; [relay](REG_RU_SHARED_HOSTING.md) |
-| `tools/relay-setup.sh` | Необязательный интерактивный мастер удалённого relay, с dry-run; [SSH](../SAFE_SSH_RELAY_DEPLOY.md) |
+| `tools/relay-setup.sh` | Необязательный интерактивный мастер удалённого relay, с dry-run, `install.sh --deploy-relay`; [SSH](../SAFE_SSH_RELAY_DEPLOY.md) |
 | `tools/install-experimental.sh` | Изолированный Origin, отдельные пользователь/root/служба/порты; `install.sh --experimental --help`; [стенд](../STAGING_ORIGIN.md) |
+| `tools/restore-origin.py` | Интерактивный откат локального комплекта ПО из копии installer, без отката БД/ключей/конфигурации; `install.sh --restore-backup` |
 | `tools/installer-progress.sh` | Внутренние функции отображения прогресса; не самостоятельный installer |
 | `tools/mboxctl/mboxctl.py` | Устанавливается как `mboxctl`; [перечень команд](MBOXCTL_REFERENCE.md) |
 | `tools/mbox-subscription/mbox_subscription.py` | Издатель подписок и CLI; [подписки](MBOX_SUBSCRIPTIONS.md), [эксплуатация](ORIGIN_OPERATIONS.md) |
