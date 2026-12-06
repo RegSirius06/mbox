@@ -7,6 +7,8 @@
 
 **Experimental software, not independently audited.** A passing unit suite, signed APK and CONNECTED do not prove physical no-leak or uninterrupted service.
 
+[Plain-language overview](../security/README.md) · [Formal results](../security/formal/RESULTS.md) · [Local/relay model](../security/formal/LOCAL_RELAY_REFINEMENT.md) · [Final refinement](../security/formal/REFINEMENT_FINAL_RC1.md).
+
 - MBD3 uses authenticated Noise with server identity and per-profile secrets. Outer TLS does not replace Noise. MBD3 adds APTCP inside the authenticated carrier. Its logical identity/proof, device/account/egress binding and carrier generation protect lifecycle boundaries; these additions require independent review (#55).
 - MBD2 fallback is removed. Never disable TLS/authentication to recover.
 - 404/410 are not authenticated proof of logical-state loss. The bounded rejection heuristic may abandon a still-existing session; it does not permit unauthenticated traffic.

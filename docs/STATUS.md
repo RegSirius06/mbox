@@ -1,17 +1,26 @@
-# MBox 1.0.0-rc.1 — preparation, not published
+# MBox 1.0.0-rc.1 — acceptance status
 
-Android versionCode 15. Development branch, not an accepted release. MBD3-only and independent updater implemented; Debug Tools and Event Log retained. The published beta.5.2 remains unchanged.
+Android versionCode 15, ARM64. Release candidate, not stable. As of 2026-12-06 the matched Origin and diagnostic Android APK passed a basic maintainer field check. Publication is a separate operation. Earlier published betas remain unchanged and wire-incompatible with final RC.1.
 
-## Preliminary evidence
+## Recorded results
 
-For local commit `bd21c6c`, the maintainer confirmed 451 Python tests, Go race tests for client, server, relay, MBD3, APTCP bridge and lab, and three passing `TestMBD3HTTPIndependentSessions` E2E runs with six carrier replacements. These are not final RC APK, real Android carrier or physical security acceptance results.
+| Stage | Result and scope |
+|---|---|
+| Handshake/RESUME formal model | 13/13 verified; source lemma independently checked; [report](../security/formal/RESULTS.md) |
+| Local/relay model | 10/10 verified, including independently checked source lemma; [report](../security/formal/LOCAL_RELAY_REFINEMENT.md) |
+| Source correspondence | Conditional manual argument and tests, not whole-binary machine verification; [refinement](../security/formal/REFINEMENT_FINAL_RC1.md) |
+| Linux dynamics | At `54997cd12b9de31c53e8d67e6cc57615fe26042b` the maintainer reported PASS for builds, vet, race, 458 pytest, finite models, reference vectors, E2E and key exhaustion; separate 15-minute control/record/query fuzz runs passed. |
+| Further dynamics | On the lab tree with subsequent test patches: foreign UID, resource lifecycle, one million expired IDs, hostile-relay E2E (3 runs), authenticated promotion (20), five-minute soak (1438 TCP rounds, 241 UDP exchanges). These are lab results, not production metrics. |
+| Final code builds | At `175a9886624488fb05ab9579e38559e4cb1518d8` both APKs passed signature, SHA-256, diagnostic marker and embedded VCS checks; linux/amd64 Origin built from the same clean revision. |
+| Real Origin update | `deploy-origin-root.sh` successfully replaced Origin and CLI; SQLite test restore succeeded, users and keys preserved, doctor and running binary hash checked. This is not a clean install or induced installer-failure test. |
+| Android field check | Maintainer confirmed QUIC and HTTPS, AUTO, Wi-Fi/mobile transition, return to QUIC, airplane-mode network wait/recovery, video and subscription refresh. Not equivalent to packet capture, long sleep or preservation of every established TCP stream. |
 
-## Acceptance
+## Before stable
 
-- [ ] Final CI, Go race, E2E, Android build and signing on the final commit.
-- [ ] Physical Android sleep/Doze, QUIC/HTTPS, network, Lockdown, IPv4/IPv6/DNS/UDP leaks, updates and profile switching (#30, #31, #54).
-- [ ] Installation, migration, rollback (#32), FastCGI and HTTPS (#28, #41), matched battery measurements (#29).
-- [ ] Reproducible security tests in isolated staging (#61), fix blockers and retest; independent review #55 remains separate.
-- [ ] Signed APK, documentation, owner review, tag and publication (#62). No tag or production upgrade before acceptance.
+- Longer RC operation, sleep/Doze, live TCP streams across physical handover, battery (#29, #54).
+- Physical IPv4/IPv6/DNS/UDP and Always-on/Lockdown (#30); full updater matrix (#31).
+- Fresh installation and induced failure/rollback (#32); controlled FastCGI metrics (#28) and HTTPS repeatability (#41).
+- Internal study (#61) is not an independent audit. Record remaining limits; do not turn a deferred task into a claimed successful test.
+- Owner approves RC publication (#62), verifies artifacts and actual source revision. If documentation-only commits follow the tested build, distinguish artifact source SHA from tag SHA or rebuild/reverify on the tag. Stable after RC operation requires a new version/versionCode.
 
-See [migration](RC1_MBD3_ONLY.md), [updater](RC1_UPDATER.md), [beta.5.2 history](BETA52_STATUS.md), [checklist](../RELEASE_CHECKLIST.md).
+See [migration](RC1_MBD3_ONLY.md), [Origin](ORIGIN_OPERATIONS.md), [updater](RC1_UPDATER.md), [security overview](../security/README.md) and [checklist](../RELEASE_CHECKLIST.md).

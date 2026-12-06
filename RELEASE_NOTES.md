@@ -21,6 +21,8 @@ Android 10+, ARM64, `io.mbox.android`. Release candidate, not published until ac
 
 Upgrade in place with the original signer, do not delete profiles. See [migration](docs/RC1_MBD3_ONLY.md), [acceptance](docs/STATUS.md) and [checklist](RELEASE_CHECKLIST.md).
 
-First migrate users to MBD3 on a compatible beta.5.2 Origin. Do not deploy the RC Origin before clients migrate; older clients may need manual installation of the official signed APK if their VPN-dependent updater is unavailable. Direct updater requests reveal the physical IP to GitHub; Android Lockdown remains enforced.
+**Breaking change from beta:** Noise prologue, control-key derivation and RESUME binding were hardened. Upgrade client and Origin together, including migration from beta.5.2. Older clients may need manual installation of the official signed APK. Direct updater requests reveal the physical IP to GitHub; Android Lockdown remains enforced.
 
-REG.RU FastCGI HTTP 500, CPU/worker quotas and HTTPS comfort during restrictive networks remain open. No guarantee of uninterrupted application traffic or universal network availability. An unavailable SOCKS egress is not cured by a transport or protocol change. Physical leak/Lockdown, long sleep, matched power measurements and independent security review remain incomplete. See the acceptance checkpoint.
+RC.1 also hardens private Android IPC and APTCP boundaries and bounds key/counter lifecycles. The internal study includes Tamarin symbolic proofs, finite models, manual source refinement and dynamic testing; it is not an independent audit or a proof of every program property.
+
+Field smoke testing confirmed QUIC, HTTPS, network handover, recovery from airplane mode and subscription refresh. Long-term stability, physical leak/Lockdown tests, battery and REG.RU FastCGI quotas require separate evidence. No guarantee of uninterrupted traffic, universal availability or operation with an unavailable SOCKS exit. See the acceptance checkpoint.

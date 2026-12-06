@@ -3,7 +3,7 @@
 <!-- MBOX-RC1-DOCS -->
 > **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](STATUS.md).
 
-RC.1 requires MBD3. Follow [migration](RC1_MBD3_ONLY.md) before upgrade/rollback; do not upgrade production before clients migrate. `--check` is only a preflight.
+RC.1 requires MBD3 and is wire-incompatible with beta due to cryptographic hardening. Prepare both endpoints before a coordinated upgrade/rollback. `--check` is only a preflight. See [migration](RC1_MBD3_ONLY.md) and the [complete Origin handbook](ORIGIN_OPERATIONS.md).
 
 [Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md)
 
@@ -23,7 +23,7 @@ The check is a preflight; it is not proof of a successful installation. Fresh in
 
 ## Existing deployment
 
-Back up configuration, server keys, SQLite users and subscription data before a maintenance window. MBD2-only clients are incompatible. Verify MBD3 on the old Origin before upgrading. Preserve users and keys.
+Back up configuration, server keys, SQLite users and subscription data before a maintenance window. Prepare the matched signed RC.1 APK first. Earlier beta clients, including MBD3 beta.5.2, are incompatible with the new Origin. Upgrade both endpoints in one window; preserve users and keys. The alternative workstation-based update is documented in the [Origin handbook](ORIGIN_OPERATIONS.md).
 
 ```bash
 bash install.sh --check

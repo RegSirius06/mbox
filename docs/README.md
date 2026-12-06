@@ -5,6 +5,8 @@
 
 [Русский](ru/README.md) · [Home](../README.md)
 
+**Current 1.0.0-rc.1 manuals:** [Origin operations](ORIGIN_OPERATIONS.md), [mboxctl command inventory](MBOXCTL_REFERENCE.md), [repository tools](TOOLS_REFERENCE.md), [security overview](../security/README.md), [formal results](../security/formal/RESULTS.md).
+
 - Users: [Android](GETTING_STARTED.md), [profiles](ANDROID_MULTI_SUBSCRIPTIONS.md), [release notes](../RELEASE_NOTES.md).
 - Operators: [server setup and upgrade](SERVER_QUICKSTART.md), [admin](ADMIN.md), [subscriptions](MBOX_SUBSCRIPTIONS.md), [shared hosting](REG_RU_SHARED_HOSTING.md), [routing](SINGBOX.md).
 - Technical: [architecture](ARCHITECTURE.md), [MBD3 integration](BETA52_MBD3_INTEGRATION.md), [stabilization](BETA52_STABILIZATION.md), [security](SECURITY.md), [testing](TESTING.md), [UDP](UDP.md).

@@ -5,6 +5,8 @@
 
 [English](../README.md) · [Главная](../../README.ru.md)
 
+**Актуальные руководства 1.0.0-rc.1:** [эксплуатация Origin](ORIGIN_OPERATIONS.md), [полный перечень команд mboxctl](MBOXCTL_REFERENCE.md), [инструменты репозитория](TOOLS_REFERENCE.md), [обзор безопасности](../../security/README.ru.md), [формальные результаты](../../security/formal/RESULTS.md).
+
 - Пользователям: [Android](GETTING_STARTED.md), [профили](ANDROID_MULTI_SUBSCRIPTIONS.md), [примечания](../../RELEASE_NOTES.ru.md).
 - Администраторам: [установка и обновление](SERVER_QUICKSTART.md), [панель](ADMIN.md), [подписки](MBOX_SUBSCRIPTIONS.md), [shared hosting](REG_RU_SHARED_HOSTING.md), [маршрутизация](SINGBOX.md).
 - Техническая часть: [архитектура](ARCHITECTURE.md), [интеграция MBD3](../BETA52_MBD3_INTEGRATION.md), [стабилизация](../BETA52_STABILIZATION.md), [безопасность](SECURITY.md), [тестирование](TESTING.md), [UDP](UDP.md).

@@ -3,9 +3,9 @@
 <!-- MBOX-RC1-DOCS -->
 > **1.0.0-rc.1 — release candidate in preparation (not published).** Android versionCode 15; publication requires final signed APK and acceptance. [Status and release gates](STATUS.md).
 
-[Русский](ru/ARCHITECTURE.md) · [Security](SECURITY.md) · [Integration](BETA52_MBD3_INTEGRATION.md)
+[Русский](ru/ARCHITECTURE.md) · [Security](SECURITY.md) · [Integration history](BETA52_MBD3_INTEGRATION.md)
 
-Android VpnService/TUN → HEV → Go core. MBD3 runs the application mux over one logical APTCP session; its physical carrier uses existing Noise HTTP framing (record v2), either protected QUIC/HTTP3 gateway or HTTPS/Cronet, optionally FastCGI. Origin feeds the carrier into a local APTCP bridge and logical mux, then the allowlisted SOCKS5 egress. Only MBD3 is accepted; MBD2 OPEN is rejected.
+Android VpnService/TUN → HEV → private peer-UID-checked Unix IPC → Go core. MBD3 runs the application mux over one logical APTCP session; its carrier uses hardened Noise and HTTP record v2 over QUIC/HTTP3 or HTTPS/Cronet, optionally FastCGI. Origin uses a private in-process APTCP bridge, logical mux and the allowlisted SOCKS5 egress. Only MBD3 is accepted; MBD2 OPEN is rejected; the beta cryptographic protocol is incompatible. See [local IPC](../security/LOCAL_IPC_RC1.md), [specification](../security/FORMAL_SECURITY.md) and [refinement](../security/formal/REFINEMENT_FINAL_RC1.md).
 
 Authenticated OPEN binds the account, device, explicit egress and protocol; resume also binds the logical identity and proof. Generation checks protect stale carriers. MBD3 and the rejected MBD2 are OPEN markers, distinct from subscription v2 and record v2. MBD1/MBD2 and implicit default egress are unsupported. Unknown or invalid routes must not select a different egress.
 

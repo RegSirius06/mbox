@@ -7,6 +7,8 @@
 
 Android 10+, ARM64. Install a published production-signed APK from [Releases](https://github.com/RegSirius06/mbox/releases), keeping the original signer and app data. The release filename is `MBox-1.0.0-rc.1-android-arm64.apk`, versionCode 15, only after release gates. See [migration](RC1_MBD3_ONLY.md).
 
+**Important:** RC.1 requires an upgraded Origin. Earlier betas are incompatible with the hardened cryptographic protocol even if they support MBD3. Check server readiness with your administrator. Do not delete profiles to update. If the older beta updater is unavailable, download the official signed APK manually. ARM64 is Android ABI `arm64-v8a`. The RC.1 diagnostic APK is an optional variant of the same application, not a separate package. For ordinary use choose the canonical APK without diagnostics.
+
 In Profiles, add an administrator-issued `mbox://` connection or secret HTTPS subscription, select a location, tap Connect and approve Android VPN permission. Switching profiles while VPN is active may interrupt existing flows.
 
 For normal use, keep transport AUTO. MBD3 is mandatory; manual QUIC/HTTPS modes are available in diagnostics.

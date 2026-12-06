@@ -5,6 +5,10 @@
 
 [English](README.md) · [Android](docs/ru/GETTING_STARTED.md) · [Сервер](docs/ru/SERVER_QUICKSTART.md) · [Документация](docs/ru/README.md) · [Изменения](CHANGELOG.ru.md)
 
+[Руководство Origin](docs/ru/ORIGIN_OPERATIONS.md) · [Команды mboxctl](docs/ru/MBOXCTL_REFERENCE.md) · [Инструменты](docs/ru/TOOLS_REFERENCE.md) · [Безопасность простыми словами](security/README.ru.md)
+
+**Несовместимость с beta:** в RC.1 усилен криптографический протокол. Обновляйте Origin и клиент согласованно; поддержка MBD3 на beta.5.2 недостаточна. Сохраняйте профили и ключи. См. [миграцию](docs/ru/RC1_MBD3_ONLY.md).
+
 Android 10+, ARM64, `io.mbox.android`. Опубликованные подписанные APK — в [GitHub Releases](https://github.com/RegSirius06/mbox/releases). APK не содержит VPN-аккаунта. Версия релиза 1.0.0-rc.1, versionCode 15.
 
 ```text

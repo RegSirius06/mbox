@@ -1,9 +1,9 @@
 # Changelog
 
 <!-- MBOX-RC1-DOCS -->
-## 1.0.0-rc.1 — development (not published)
+## 1.0.0-rc.1 — field-tested candidate (publication separate)
 
-MBD3-only: MBD2 fallback removed, unified QUIC/HTTPS recovery. Independent physical-network update discovery and download respecting Lockdown, required SHA-256 and APK identity verification, corrected dialog. versionCode 15. Debug Tools and Event Log retained. Security testing and final acceptance remain pending.
+MBD3-only, unified QUIC/HTTPS recovery; hardened Noise, control keys, RESUME, nonce/key budgets and private IPC. **Wire-incompatible with beta.** VPN-independent updater respecting Lockdown, SHA-256, signer and version checks; corrected dialog. versionCode 15. Two signed RC.1 variants, with and without diagnostics. Internal formal/dynamic tests and basic production smoke testing recorded; see [status](docs/STATUS.md) and [security](security/README.md) for limitations.
 
 ## 1.0.0-beta.5.2 — published prerelease
 

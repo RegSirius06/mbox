@@ -9,13 +9,10 @@ QUIC/HTTPS selection and replacement remain in the existing MBD3/APTCP code.
 
 ## Migration and compatibility
 
-- Back up the existing server configuration, credentials, database and binary.
-  Keep beta.5.2 available for rollback. Do not deploy this branch in production
-  before RC acceptance and migration of all users.
-- First verify that the existing beta.5.2 Origin supports MBD3 and that every
-  client uses MBD3. Test upgrading the client against this Origin in staging.
-  An MBD2-only client cannot connect to the RC Origin. Older clients may need
-  a manually downloaded signed APK if their VPN-dependent updater cannot run.
+**Final 1.0.0-rc.1 is incompatible with earlier beta releases in both directions.** The Noise prologue, control-key derivation, authenticated control and RESUME binding were hardened. This is a cryptographic protocol change, not just removal of MBD2. The underlying Noise primitive suite is retained.
+
+- Back up config, keys, SQLite, subscription state, old binary and old signed APK. Prepare matched RC.1 Origin and client; validate them on a separate lab before a coordinated production maintenance window. Older clients may need a manually downloaded signed APK if their VPN-dependent updater cannot run.
+- Do not infer final RC.1 compatibility with beta.5.2 merely from MBD3 support. Keep SSH access outside the VPN. See the [complete handbook](ORIGIN_OPERATIONS.md) and [security overview](../security/README.md).
 - Retain existing accounts, keys, profiles, device IDs and egress routes. The
   server flags `legacy_mbd2_enabled` and `mbd3_enabled` are removed; mboxctl
   discards old INI values when loading and no longer emits them in runtime JSON.
@@ -31,7 +28,7 @@ The string `MBD2` in the DATAGRAM attachment format is a distinct authenticated
 wire-format marker, not a legacy Noise OPEN. Changing it would break existing
 MBD3 DATAGRAM interoperability. Shared Noise, HTTP records, physical stream
 queues, UDP guards and logical mux primitives are not a second VPN protocol.
-The existing APTCP dependency is unchanged.
+Final RC.1 uses the pinned local `third_party/ptcp_go` and private transport boundaries; see [local IPC](../security/LOCAL_IPC_RC1.md).
 
 ## Required acceptance before release
 
