@@ -9,12 +9,14 @@ def test_event_export_shared_by_both_variants():
     main = (SRC / 'main' / JAVA / 'MainActivity.java').read_text()
     settings = main.split('private void showSettingsHome()', 1)[1].split('private void showAdvancedSettings()', 1)[0]
     assert 'this::showAdvancedSettings' in settings
-    assert settings.index('this::showAdvancedSettings') < settings.index('if (!DiagnosticsPage.ENABLED)')
+    assert 'UpdatePanel.addBetaToggle' not in settings
     advanced = main.split('private void showAdvancedSettings()', 1)[1].split('void exportEventLogs()', 1)[0]
     assert 'Page.ADVANCED' in advanced
     assert 'this::exportEventLogs' in advanced
     assert 'DiagnosticsPage.ENABLED' not in advanced
     assert 'MBoxEventLog.clear' not in advanced
+    assert advanced.index('content.addView(instructions)') < advanced.index('UpdatePanel.addBetaToggle(this, content)')
+    assert main.count('UpdatePanel.addBetaToggle(this, content)') == 1
     picker = main.split('void exportEventLogs()', 1)[1].split('private void eventExportMessage(', 1)[0]
     assert 'Intent.ACTION_CREATE_DOCUMENT' in picker
     assert 'Intent.CATEGORY_OPENABLE' in picker
@@ -31,6 +33,7 @@ def test_event_export_shared_by_both_variants():
     assert 'currentPage == Page.ADVANCED' in main
     diag = (SRC / 'diagnostics' / JAVA / 'DiagnosticsPage.java').read_text()
     assert 'a::exportEventLogs' in diag
+    assert 'UpdatePanel.addBetaToggle' not in diag
     assert 'Intent.ACTION_CREATE_DOCUMENT' not in diag
     assert 'ENABLED = false' in (SRC / 'noDiagnostics' / JAVA / 'DiagnosticsPage.java').read_text()
 
@@ -44,3 +47,14 @@ def test_event_export_localization():
     main = (SRC / 'main' / JAVA / 'MainActivity.java').read_text()
     assert 'GitHub issue' in main and 'Telegram topic' in main
     assert 'GitHub Issues' in main and 'соответствующей теме Telegram' in main
+
+
+def test_prerelease_switch_localization_and_existing_preference():
+    panel = (SRC / 'main' / JAVA / 'UpdatePanel.java').read_text()
+    assert '"Include prereleases", "Получать предварительные версии"' in panel
+    assert '"Participation in testing", "Участие в тестировании"' in panel
+    assert 'Alpha, Beta and RC may contain bugs' in panel
+    assert 'Alpha, Beta и RC могут содержать ошибки' in panel
+    assert 'if (!ReleaseUpdates.production(a)) return;' in panel
+    assert 'toggle.setChecked(ReleaseUpdates.beta(a))' in panel
+    assert 'ReleaseUpdates.setBeta(a, checked)' in panel

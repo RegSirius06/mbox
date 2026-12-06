@@ -534,7 +534,6 @@ public class MainActivity extends Activity {
                 this::showImportDialog);
         addPageAction(content, "Bug reporting", "Report a problem and attach an event log",
                 this::showAdvancedSettings);
-        if (!DiagnosticsPage.ENABLED) UpdatePanel.addBetaToggle(this, content);
         // Subscription operations are in Profiles; lab tools
         // remain accessible only from the seven-tap diagnostics easter egg.
     }
@@ -560,6 +559,7 @@ public class MainActivity extends Activity {
         instructions.setLineSpacing(dp(5), 1f);
         instructions.setPadding(dp(4), dp(8), dp(4), dp(12));
         content.addView(instructions);
+        UpdatePanel.addBetaToggle(this, content);
     }
 
     void exportEventLogs() {

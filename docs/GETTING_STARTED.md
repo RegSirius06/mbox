@@ -21,7 +21,7 @@ In the diagnostic APK only, seven taps on the title open Debug Tools. Record bui
 
 The installed app version and release type appear below the GitHub and Telegram links on the home screen (for example, `1.0.0-rc.1 (RC)`). This does not require a VPN connection.
 
-In-app updates: direct GitHub access on an eligible physical network; SHA-256, package, version and signer checks. Install only after user confirmation. Dismissal lasts for the foreground visit; stable/beta choice retained. See [acceptance](RC1_UPDATER.md).
+In-app updates: direct GitHub access on an eligible physical network; SHA-256, package, version and signer checks. Install only after user confirmation. Dismissal lasts for the foreground visit. In both APKs, Settings → Bug reporting → Include prereleases controls the existing release channel. It is off by default and retains your saved preference. Stable releases are preferred when off; if none are available, prereleases may still be offered. Enable it only if you accept potentially unstable Alpha, Beta and RC updates. See [acceptance](RC1_UPDATER.md).
 
 Enable Android Always-on VPN and Block connections without VPN where required, and test the device-specific behavior. Never publish credentials, secret URLs or raw logs. See [security](SECURITY.md), [known limitations](../RELEASE_NOTES.md).
 

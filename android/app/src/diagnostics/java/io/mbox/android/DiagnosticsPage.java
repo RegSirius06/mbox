@@ -64,7 +64,6 @@ final class DiagnosticsPage {
     void show() {
         LinearLayout content = a.openPage("Diagnostics", "Connection status and advanced settings.",
                 MainActivity.Page.DIAGNOSTICS);
-        UpdatePanel.addBetaToggle(a, content);
         if (ReleaseUpdates.production(a)) {
             a.addPageAction(content,
                     UiLanguage.text(a, "Test app update", "Тест обновления приложения"),

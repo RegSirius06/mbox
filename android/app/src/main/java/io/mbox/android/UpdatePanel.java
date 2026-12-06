@@ -172,10 +172,23 @@ final class UpdatePanel extends LinearLayout {
 
     static void addBetaToggle(Activity a, LinearLayout content) {
         if (!ReleaseUpdates.production(a)) return;
+        TextView heading = new TextView(a);
+        heading.setText(UiLanguage.text(a, "Participation in testing", "Участие в тестировании"));
+        heading.setTextSize(16);
+        heading.setTextColor(a.getColor(R.color.mbox_text));
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        content.addView(heading);
         Switch toggle = new Switch(a);
-        toggle.setText(UiLanguage.text(a, "Include beta releases", "Получать бета-версии"));
+        toggle.setText(UiLanguage.text(a, "Include prereleases", "Получать предварительные версии"));
         toggle.setChecked(ReleaseUpdates.beta(a));
         toggle.setOnCheckedChangeListener((button, checked) -> ReleaseUpdates.setBeta(a, checked));
         content.addView(toggle);
+        TextView warning = new TextView(a);
+        warning.setText(UiLanguage.text(a,
+                "Alpha, Beta and RC may contain bugs. Enable this only if you want to participate in testing. When disabled, stable releases are preferred; if none are available, prereleases may still be offered.",
+                "Alpha, Beta и RC могут содержать ошибки. Включайте только при готовности участвовать в тестировании. При выключенном переключателе предпочтение отдаётся стабильным версиям; если их нет, могут предлагаться предварительные версии."));
+        warning.setTextSize(14);
+        warning.setTextColor(a.getColor(R.color.mbox_muted));
+        content.addView(warning);
     }
 }
