@@ -73,7 +73,7 @@ func main() {
 		for {
 			select {
 			case <-probeSigCh:
-				t.demandWake.Store(true)
+				t.recoveryWake.Store(true)
 				t.pokeHealth()
 			case <-reconnectSigCh:
 				t.forceReconnect.Store(true)

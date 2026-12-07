@@ -7,8 +7,10 @@ def test_passive_uses_event_wake_without_periodic_timer():
     recovery = (ROOT / 'client/mbd3_recovery.go').read_text()
     assert 'if paths.activeMaintenance() {' in recovery
     assert 'case <-inner.healthWake:' in recovery
-    assert 'code=PASSIVE_WAIT' in recovery and 'code=PASSIVE_RESUME' in recovery
-    assert 'inner.demandWake.Swap(false)' in recovery
+    # Once failure is confirmed, Passive and Active use the very same reconnect.
+    assert 'code=PASSIVE_WAIT' not in recovery
+    assert 'manualReconnect' not in recovery
+    assert 'current = reconnectMBD3(' in recovery
     assert 'json.put("active",active)' in (JAVA / 'Mbd3Carriers.java').read_text()
 
 def test_grouped_profile_selection_is_a_full_page_and_preserves_service_path():

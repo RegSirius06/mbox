@@ -25,6 +25,16 @@ func openTunnel(ctx context.Context, build func() ([]byte, *noise.Handshake, err
 }
 
 func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake, error), httpClient *http.Client) (*tunnel, error) {
+	t, err := openTunnelHTTPPrepared(ctx, build, httpClient)
+	if err != nil {
+		return nil, err
+	}
+	t.startCarrierWorkers()
+	return t, nil
+}
+
+// Register an authenticated carrier without starting payload workers.
+func openTunnelHTTPPrepared(ctx context.Context, build func() ([]byte, *noise.Handshake, error), httpClient *http.Client) (*tunnel, error) {
 	t := newTunnelState()
 	t.httpCtx, t.httpCancel = context.WithCancel(context.Background())
 	opened := false
@@ -71,13 +81,19 @@ func openTunnelHTTP(ctx context.Context, build func() ([]byte, *noise.Handshake,
 	log.Printf("NET stage=NOISE code=NOISE_OK")
 	log.Printf("NET stage=TUNNEL code=TUNNEL_ESTABLISHED session=%s handshake=Noise_NKpsk0_25519_AESGCM_SHA256 record=v%d", redactedSessionID(t.sid), mboxwire.NoiseRecordVersion)
 
+	opened = true
+	return t, nil
+}
+
+// The sole carrier owner calls this before installation; dormant standby has no workers.
+func (t *tunnel) startCarrierWorkers() {
+	if t.healthWake != nil {
+		return
+	}
 	t.healthWake = make(chan struct{}, 1)
 	go t.downDeliveryLoop()
 	go t.uploader()
 	go t.downloader()
-
-	opened = true
-	return t, nil
 }
 
 func (t *tunnel) fail(err error) {

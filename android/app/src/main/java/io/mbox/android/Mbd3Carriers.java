@@ -50,6 +50,10 @@ final class Mbd3Carriers implements Closeable {
             }
         }
         if(changed || generation==0 || awake!=lastAwake || policyChanged){
+            if (generation==0 || policyChanged)
+                MBoxEventLog.event(context, active ? "MAINTENANCE_ACTIVE" : "MAINTENANCE_PASSIVE");
+            if (generation==0 || awake!=lastAwake)
+                MBoxEventLog.event(context, awake ? "SCREEN_AWAKE" : "SCREEN_ASLEEP");
             lastAwake=awake;
             lastActive=active;
             JSONObject json=new JSONObject();

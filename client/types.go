@@ -95,6 +95,6 @@ type tunnel struct {
 	healthReply    chan struct{}
 	healthWake     chan struct{}
 	forceReconnect atomic.Bool
-	demandWake     atomic.Bool
+	recoveryWake   atomic.Bool // explicit wake; not ordinary application traffic
 	probePaths     atomic.Bool
 }

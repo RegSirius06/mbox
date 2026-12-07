@@ -37,11 +37,15 @@ type mbd3PathManager struct {
 	psk, pub          []byte
 	preferred         bool
 	previous          string
+	retryOtherThan    string
 	nextProbe         time.Time
 	failures          int
 	confirmations     int
 	confirmGeneration uint64
 	nextStandby       time.Time
+	standby           *tunnel
+	standbyOpened     time.Time
+	standbyPing       time.Time
 }
 
 // Unknown/missing policy uses passive behavior on Android; CLI keeps its historical health policy.
@@ -189,6 +193,10 @@ func raceMBD3Candidates(ctx context.Context, candidates []mbd3Candidate, probe f
 }
 
 func raceMBD3Preferred(ctx context.Context, candidates []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, previous string) (mbd3Candidate, error) {
+	return raceMBD3Recovery(ctx, candidates, probe, previous, "")
+}
+
+func raceMBD3Recovery(ctx context.Context, candidates []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, previous, avoid string) (mbd3Candidate, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	type result struct {
@@ -231,6 +239,16 @@ func raceMBD3Preferred(ctx context.Context, candidates []mbd3Candidate, probe fu
 			return winner, nil
 		case r := <-results:
 			if r.err == nil && ctx.Err() == nil {
+				if avoid != "" && len(candidates) > 1 {
+					if r.c.path != avoid {
+						winner = r.c
+						return winner, nil
+					}
+					winner = r.c
+					grace = time.NewTimer(time.Second)
+					graceC = grace.C
+					continue
+				}
 				if previous == "" || r.c.path == previous || r.c.path == "QUIC" || len(candidates) == 1 {
 					winner = r.c
 					return winner, nil
@@ -285,7 +303,7 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 		return mbd3Candidate{}, errors.New("MBD3 QUIC promotion no longer available")
 	}
 	// Initial selection is fastest; recovery races independently of failback cooldown.
-	return raceMBD3Preferred(ctx, cs, m.probe, m.previous)
+	return raceMBD3Recovery(ctx, cs, m.probe, m.previous, m.retryOtherThan)
 }
 func (m *mbd3PathManager) quicFailed(now time.Time) {
 	m.confirmations = 0
@@ -299,35 +317,6 @@ func (m *mbd3PathManager) quicFailed(now time.Time) {
 	m.nextProbe = now.Add(min(limit, jitterDuration(delays[i], 20)))
 	if m.failures < len(delays) {
 		m.failures++
-	}
-}
-
-// Best-effort warm HTTPS while QUIC is primary. The Cronet gateway owns its pool;
-// no additional Noise/APTCP session and no guarantee that a radio/NAT stays awake.
-func (m *mbd3PathManager) warmStandby(ctx context.Context, current *tunnel) {
-	if m == nil || current.mbd3Path != "QUIC" || !m.activeMaintenance() {
-		return
-	}
-	now := mbd3WallNow()
-	if now.Before(m.nextStandby) {
-		return
-	}
-	m.nextStandby = now.Add(time.Minute)
-	d, err := m.descriptor()
-	if err != nil || d.HTTPS == "" {
-		return
-	}
-	cs, err := d.candidates()
-	if err != nil {
-		return
-	}
-	for _, c := range cs {
-		if c.path == "HTTPS" {
-			pctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			_ = m.probe(pctx, c)
-			cancel()
-		}
-		c.http.CloseIdleConnections()
 	}
 }
 

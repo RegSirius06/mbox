@@ -294,12 +294,13 @@ public class MBoxVpnService extends VpnService {
                 if (process != null && process.isAlive() && pid > 0) {
                     try {
                         android.os.Process.sendSignal(pid, OsConstants.SIGUSR2);
-                        if (state == State.CONNECTED) return START_STICKY;
+                        // The live core owns recovery, including while RECOVERING.
+                        return START_STICKY;
                     }
                     catch (RuntimeException ignored) { Log.w(TAG, "Manual carrier recovery unavailable"); }
                 }
             }
-            // Reuse the existing manual retry gate for a recovering or failed core.
+            // If no live core can accept the request, use the existing manual retry gate.
             action = ACTION_START;
         }
         if (ACTION_SWITCH_DIRECT.equals(action) || ACTION_SWITCH_SUBSCRIPTION.equals(action)) {

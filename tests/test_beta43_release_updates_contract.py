@@ -65,6 +65,8 @@ def test_foreground_service_stop_action_on_both_notifications():
     assert 'Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP' in SERVICE
     action = SERVICE.split('if (ACTION_RECONNECT.equals(action))', 1)[1].split('if (ACTION_SWITCH_DIRECT.equals(action)', 1)[0]
     assert 'OsConstants.SIGUSR2' in action
+    assert 'if (state == State.CONNECTED) return START_STICKY;' not in action
+    assert 'return START_STICKY;' in action.split('OsConstants.SIGUSR2', 1)[1].split('catch', 1)[0]
     assert 'requestStop()' not in action and 'process.destroy()' not in action
     recovery = (ROOT / 'client/mbd3_recovery.go').read_text()
     assert 'inner.forceReconnect.Swap(false)' in recovery

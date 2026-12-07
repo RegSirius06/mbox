@@ -49,6 +49,8 @@ func newConfiguredTunnel() (*tunnel, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A successful preflight is not a successful OPEN/RESUME.
+		paths.retryOtherThan = candidate.path
 		t, err := openTunnelHTTP(ctx, build, candidate.http)
 		if err != nil {
 			candidate.http.CloseIdleConnections()
