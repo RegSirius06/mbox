@@ -13,8 +13,14 @@ import (
 )
 
 // On Android the only application-data listener is a pathname socket in the
-// app's private directory. Linux CLI use retains the configured TCP endpoint.
+// app's private directory. Linux desktop may explicitly use the same local
+// security boundary; legacy Linux CLI use retains the configured TCP endpoint.
 func listenLocalSOCKS(addr string) (net.Listener, error) {
+	if runtime.GOOS == "linux" {
+		if path, present := os.LookupEnv("MBOX_DESKTOP_SOCKS_UNIX"); present {
+			return listenPrivateSOCKS(path)
+		}
+	}
 	if runtime.GOOS != "android" {
 		return net.Listen("tcp", addr)
 	}

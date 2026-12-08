@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -111,7 +112,21 @@ func (d mbd3Descriptor) candidates() ([]mbd3Candidate, error) {
 		}, MaxIdleConnsPerHost: 8, IdleConnTimeout: 15 * time.Second}
 		out = append(out, mbd3Candidate{"QUIC", path, d.QUICGeneration, makeClient(&mbd3QUICTransport{tr, origin})})
 	}
-	if d.HTTPS != "" {
+	if d.HTTPS == "direct" {
+		// Linux desktop opts into the existing direct Go HTTPS transport.
+		// Android still requires the protected Cronet gateway; do not weaken it.
+		if runtime.GOOS != "linux" || os.Getenv("MBOX_DESKTOP_DIRECT_HTTPS") != "1" || d.HTTPSGeneration == 0 || d.Token != "" {
+			return nil, errors.New("MBD3 direct HTTPS candidate unavailable")
+		}
+		if os.Getenv("MBOX_HTTP_BRIDGE_ADDR") != "" || os.Getenv("MBOX_QUIC_UNIX") != "" {
+			return nil, errors.New("MBD3 direct HTTPS cannot use an Android bridge")
+		}
+		c, err := newHTTPClient(base)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, mbd3Candidate{"HTTPS", d.HTTPS, d.HTTPSGeneration, c})
+	} else if d.HTTPS != "" {
 		host, _, err := net.SplitHostPort(d.HTTPS)
 		if d.HTTPSGeneration == 0 || err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() || len(d.Token) == 0 || len(d.Token) > 512 {
 			return nil, errors.New("MBD3 invalid Cronet gateway")
