@@ -279,6 +279,7 @@ public class MBoxVpnService extends VpnService {
             return START_NOT_STICKY;
         }
         if (ACTION_RECONNECT.equals(action)) {
+            MBoxEventLog.event(this, "RECONNECT_BUTTON_REQUESTED");
             // Never start a stopped VPN or create a second supervisor from a stale notification.
             if (!desiredRunning || stopping.get()) return START_NOT_STICKY;
             if (switching.get()) return START_STICKY;
@@ -288,13 +289,15 @@ public class MBoxVpnService extends VpnService {
                 if (process != null && process.isAlive() && pid > 0) {
                     try {
                         android.os.Process.sendSignal(pid, OsConstants.SIGUSR2);
+                        MBoxEventLog.event(this, "RECONNECT_SIGNAL_SENT");
                         // The live core owns recovery, including while RECOVERING.
                         return START_STICKY;
                     }
-                    catch (RuntimeException ignored) { Log.w(TAG, "Manual carrier recovery unavailable"); }
+                    catch (RuntimeException ignored) { MBoxEventLog.event(this, "RECONNECT_SIGNAL_FAILED"); Log.w(TAG, "Manual carrier recovery unavailable"); }
                 }
             }
             // If no live core can accept the request, use the existing manual retry gate.
+            MBoxEventLog.event(this, "RECONNECT_SUPERVISOR_FALLBACK");
             action = ACTION_START;
         }
         if (ACTION_SWITCH_DIRECT.equals(action) || ACTION_SWITCH_SUBSCRIPTION.equals(action)) {
@@ -691,7 +694,8 @@ public class MBoxVpnService extends VpnService {
             manager.notify(LAB_RECOVERY_NOTIFICATION_ID, new Notification.Builder(this, "mbox-recovery")
                     .setSmallIcon(R.drawable.ic_mbox_tile)
                     .setContentTitle(title).setContentText(message)
-                    .setContentIntent(notificationOpenIntent()).setAutoCancel(true).build());
+                    .setContentIntent(notificationOpenIntent()).setAutoCancel(true)
+                    .addAction(android.R.drawable.ic_popup_sync, UiLanguage.text(this, "Reconnect", "Переподключиться"), notificationReconnectIntent()).build());
         } catch (RuntimeException unavailable) {
             Log.w(TAG, "Recovery notification unavailable");
         }
@@ -1013,7 +1017,7 @@ public class MBoxVpnService extends VpnService {
                     } else if (line.contains("NET stage=MBD3 code=FAILBACK_PROBE_FAILED")) {
                         MBoxEventLog.event(this, "MBD3_FAILBACK_PROBE_FAILED");
                     }
-                    if (line.contains("NET stage=MBD3 code=MANUAL_RECONNECT") || line.contains("NET stage=MBD3 code=PLANNED_SWITCH")) {
+                    if (line.endsWith("NET stage=MBD3 code=MANUAL_RECONNECT") || line.endsWith("NET stage=MBD3 code=PLANNED_SWITCH")) {
                         plannedCarrierChange = true;
                         if (line.contains("NET stage=MBD3 code=MANUAL_RECONNECT") && state == State.CONNECTED)
                             recordCarrierLoss(true);

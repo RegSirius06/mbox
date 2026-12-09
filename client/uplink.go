@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	controlmeta "github.com/RegSirius06/mbox/common/controlmeta"
 	"net/http"
@@ -18,6 +19,10 @@ func (t *tunnel) queue(streamID uint32, typ byte, payload []byte) error {
 // A nil deadline preserves ordinary stream backpressure. Health probes have
 // a total deadline, including time spent waiting for space in the UP queue.
 func (t *tunnel) queueUntil(streamID uint32, typ byte, payload []byte, deadline <-chan time.Time) error {
+	return t.queueUntilContext(context.Background(), streamID, typ, payload, deadline)
+}
+
+func (t *tunnel) queueUntilContext(ctx context.Context, streamID uint32, typ byte, payload []byte, deadline <-chan time.Time) error {
 	if len(payload) > maxFramePayload {
 		return fmt.Errorf("frame payload too large: %d", len(payload))
 	}
@@ -28,6 +33,9 @@ func (t *tunnel) queueUntil(streamID uint32, typ byte, payload []byte, deadline 
 	for {
 		t.upMu.Lock()
 		select {
+		case <-ctx.Done():
+			t.upMu.Unlock()
+			return ctx.Err()
 		case <-t.done:
 			t.upMu.Unlock()
 			return fmt.Errorf("tunnel stopped")
@@ -71,6 +79,8 @@ func (t *tunnel) queueUntil(streamID uint32, typ byte, payload []byte, deadline 
 			return nil
 		}
 		select {
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-t.done:
 			return fmt.Errorf("tunnel stopped")
 		case <-deadline:

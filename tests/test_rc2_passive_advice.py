@@ -67,7 +67,7 @@ public class MaintenanceAdviceHarness {
         check(StabilitySettings.mobile==0);
         StabilitySettings.active=false; a.observe(c,cm,cell,true);
         a.failure(c,cm,cell,false); a.failure(c,cm,cell,false); check(StabilitySettings.mobile==0);
-        SystemClock.now+=300001; a.failure(c,cm,cell,false); check(StabilitySettings.mobile==0);
+        SystemClock.now+=600001; a.failure(c,cm,cell,false); check(StabilitySettings.mobile==0);
         a.failure(c,cm,anotherCell,false); check(StabilitySettings.mobile==0);
         a.failure(c,cm,cell,false); a.failure(c,cm,cell,false); a.failure(c,cm,cell,false);
         check(StabilitySettings.mobile==1);

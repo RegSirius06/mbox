@@ -13,7 +13,7 @@ import java.util.Objects;
 final class MaintenanceAdvice {
     enum Kind { NONE, WIFI, CELLULAR, OTHER }
     static final long WIFI_DELAY_MS = 180_000L;
-    static final long AUTO_WINDOW_MS = 300_000L;
+    static final long AUTO_WINDOW_MS = 600_000L;
     static final long MANUAL_WINDOW_MS = 600_000L;
     private final ArrayDeque<Long> automatic = new ArrayDeque<>(), manual = new ArrayDeque<>();
     private Network network;
