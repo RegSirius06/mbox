@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     private int diagnosticTaps;
 
     // MBOX_BETA43_NATIVE_SCREENS: screens are real Activity content, not dialog windows.
-    enum Page { HOME, SETTINGS, ADVANCED, PROFILES, PROFILE_PICKER, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS }
+    enum Page { HOME, SETTINGS, ADVANCED, PROFILES, PROFILE_PICKER, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, DIAGNOSTICS, NOTIFICATIONS, NOTIFICATION_HELP }
     private Page currentPage = Page.HOME;
     private Page pickerReturnPage = Page.HOME;
     private ProfileLatency.Job profilePickerJob;
@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         handler.post(refreshTask);
+        if (currentPage == Page.NOTIFICATIONS) NotificationSettings.show(this);
         // A cold/opened Activity checks the public release API independently of the VPN.
         // The request is asynchronous and rate-limited by ReleaseUpdates.
         ReleaseUpdates.maybeCheck(this);
@@ -390,8 +391,8 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, -2);
             choicesParams.topMargin = dp(14);
             card.addView(choices, choicesParams);
+            NotificationSettings.addGuideAction(this, card);
         }
-
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button back = guideActionButton(UiLanguage.text(this, "Back", "Назад"), false);
@@ -866,7 +867,11 @@ public class MainActivity extends Activity {
     }
 
     private void navigateBack() {
-        if (currentPage == Page.HOME) {
+        if (currentPage == Page.NOTIFICATION_HELP) {
+            NotificationSettings.show(this);
+        } else if (currentPage == Page.NOTIFICATIONS) {
+            if (guideVisible) renderGuide(); else showSettingsHome();
+        } else if (currentPage == Page.HOME) {
             super.onBackPressed();
         } else if (currentPage == Page.PROFILE_PICKER) {
             cancelProfilePickerMeasurement();
@@ -883,7 +888,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (guideVisible) { guideBack(); return; }
+        if (guideVisible && currentPage != Page.NOTIFICATIONS && currentPage != Page.NOTIFICATION_HELP) { guideBack(); return; }
         navigateBack();
     }
 
@@ -921,12 +926,12 @@ public class MainActivity extends Activity {
     }
 
     private void showSettingsHome() {
-        settingsMaintenanceTarget = null;
         LinearLayout content = openPage("Settings", "Everything you need, in one place.",
                 Page.SETTINGS);
         settingsMaintenanceTarget = addPageAction(content,
                 UiLanguage.text(this, "Connection maintenance", "Поддержание соединения"),
                 StabilitySettings.description(this), () -> StabilitySettings.choose(this, this::showSettingsHome));
+        addPageAction(content, UiLanguage.text(this, "Notifications", "Уведомления"), UiLanguage.text(this, "Permissions, channels and banner test", "Разрешения, каналы и проверка баннеров"), () -> NotificationSettings.show(this));
         UpdatePanel.addBetaToggle(this, content);
         addPageAction(content, "Language", "Use device language or choose manually",
                 this::showLanguagePage);

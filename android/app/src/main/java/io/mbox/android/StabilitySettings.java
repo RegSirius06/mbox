@@ -3,7 +3,6 @@ package io.mbox.android;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -61,6 +60,7 @@ final class StabilitySettings {
     }
     static void notifyOffer(Context c, boolean test, boolean toActive) {
         try {
+            if (test) { NotificationSettings.postTest(c, CHANNEL); return; }
             NotificationManager manager = c.getSystemService(NotificationManager.class);
             if (manager == null || !manager.areNotificationsEnabled()) return;
             android.content.SharedPreferences p = c.getSharedPreferences("mbox-stability",Context.MODE_PRIVATE);
@@ -69,8 +69,7 @@ final class StabilitySettings {
             long last = p.getLong(key,0), cooldown = toActive ? 86_400_000L : 1_800_000L;
             if (!test && (!recommendations(c) || active(c) == toActive ||
                     (last > 0 && now >= last && now-last < cooldown))) return;
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL,
-                    UiLanguage.text(c,"Connection stability","Стабильность соединения"),NotificationManager.IMPORTANCE_HIGH));
+            manager.createNotificationChannel(NotificationSettings.alertChannel(c, manager, CHANNEL));
             Intent i = new Intent(c,MainActivity.class).setAction(ACTION_OFFER)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent open = PendingIntent.getActivity(c,1046,i,PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -83,7 +82,7 @@ final class StabilitySettings {
                     : UiLanguage.text(c,"Connected to Wi-Fi. Passive maintenance may reduce background traffic and battery use.",
                     "Вы подключены к Wi-Fi. Пассивный режим может уменьшить фоновый трафик и расход батареи.");
             manager.notify(ID,new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_mbox_tile)
-                    .setContentTitle(title).setOnlyAlertOnce(true)
+                    .setContentTitle(title)
                     .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
                     .setContentIntent(open).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                     .addAction(android.R.drawable.ic_popup_sync,UiLanguage.text(c,"Review settings","Настроить"),open).build());

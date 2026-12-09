@@ -688,9 +688,7 @@ public class MBoxVpnService extends VpnService {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager == null) return;
         try {
-            manager.createNotificationChannel(new NotificationChannel("mbox-recovery",
-                    UiLanguage.text(this, "MBox recovery warnings", "Предупреждения о восстановлении MBox"),
-                    NotificationManager.IMPORTANCE_DEFAULT));
+            manager.createNotificationChannel(NotificationSettings.alertChannel(this, manager, "mbox-recovery"));
             manager.notify(LAB_RECOVERY_NOTIFICATION_ID, new Notification.Builder(this, "mbox-recovery")
                     .setSmallIcon(R.drawable.ic_mbox_tile)
                     .setContentTitle(title).setContentText(message)
