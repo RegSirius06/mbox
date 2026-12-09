@@ -318,6 +318,11 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 		return mbd3Candidate{}, errors.New("MBD3 QUIC promotion no longer available")
 	}
 	// Initial selection is fastest; recovery races independently of failback cooldown.
+	if passiveRecoveryPrefersQUIC(d, m.previous, m.retryOtherThan) {
+		// Reuse the bounded alternate-first rule: after an HTTPS success,
+		// wait at most one second for a concurrently authenticated QUIC result.
+		return raceMBD3Recovery(ctx, cs, m.probe, m.previous, "HTTPS")
+	}
 	return raceMBD3Recovery(ctx, cs, m.probe, m.previous, m.retryOtherThan)
 }
 func (m *mbd3PathManager) quicFailed(now time.Time) {

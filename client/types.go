@@ -97,4 +97,8 @@ type tunnel struct {
 	forceReconnect atomic.Bool
 	recoveryWake   atomic.Bool // explicit wake; not ordinary application traffic
 	probePaths     atomic.Bool
+
+	passiveMaintenance   atomic.Bool
+	passiveDemandPending atomic.Bool
+	lastHealthOK         atomic.Int64 // wall-clock nanoseconds, including device suspend
 }

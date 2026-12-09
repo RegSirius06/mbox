@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 /** Per-core, fixed-label diagnostics. Never persist raw core output or session IDs. */
 final class Mbd3EventDiagnostics {
     private static final String PREFIX = "^(?:\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2} )?NET stage=MBD3 code=";
-    private static final Pattern MARKER = Pattern.compile(PREFIX + "(APTCP_BOUND|CARRIER_LOST|CARRIER_RESUMED|MANUAL_RECONNECT|AUTO_RECONNECT|RECOVERY_WAKE_RETRY|STANDBY_(?:READY|USED|DROPPED|OPEN_FAILED|DOWN_FAILED)_(?:QUIC|HTTPS)|RECOVERY_WINDOW index=[1-5]|RECOVERY_PAUSE seconds=(?:10|30|60|120))$");
+    private static final Pattern MARKER = Pattern.compile(PREFIX + "(APTCP_BOUND|CARRIER_LOST|CARRIER_RESUMED|MANUAL_RECONNECT|AUTO_RECONNECT|PASSIVE_DEMAND_WAKE|RECOVERY_WAKE_RETRY|STANDBY_(?:READY|USED|DROPPED|OPEN_FAILED|DOWN_FAILED)_(?:QUIC|HTTPS)|RECOVERY_WINDOW index=[1-5]|RECOVERY_PAUSE seconds=(?:10|30|60|120))$");
     private final Consumer<String> event;
     private long lostAt = -1, generation;
     private String path;
@@ -34,7 +34,7 @@ final class Mbd3EventDiagnostics {
                 event.accept("MBD3_RECOVERY_MS_" + Math.max(0, now - lostAt));
                 lostAt = -1;
             }
-        } else if (marker.endsWith("_RECONNECT") || marker.equals("RECOVERY_WAKE_RETRY") || marker.startsWith("STANDBY_")) {
+        } else if (marker.endsWith("_RECONNECT") || marker.equals("PASSIVE_DEMAND_WAKE") || marker.equals("RECOVERY_WAKE_RETRY") || marker.startsWith("STANDBY_")) {
             event.accept("MBD3_" + marker);
         } else if (marker.startsWith("RECOVERY_WINDOW")) {
             event.accept("MBD3_RECOVERY_WINDOW_" + marker.substring(marker.lastIndexOf('=') + 1));

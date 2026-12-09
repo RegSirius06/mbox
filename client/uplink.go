@@ -9,6 +9,9 @@ import (
 )
 
 func (t *tunnel) queue(streamID uint32, typ byte, payload []byte) error {
+	if typ == frameOpen || typ == frameData || typ == frameUDPOpen {
+		t.wakeHealthForDemand()
+	}
 	return t.queueUntil(streamID, typ, payload, nil)
 }
 

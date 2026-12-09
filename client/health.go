@@ -86,6 +86,10 @@ func (t *tunnel) healthProbeCarrier(timeout time.Duration, carrierDone <-chan st
 	}
 	select {
 	case <-ack:
+		if t.mbd3Logical {
+			t.lastHealthOK.Store(mbd3WallNow().UnixNano())
+			t.passiveDemandPending.Store(false)
+		}
 		return nil
 	case <-carrierDone:
 		return errors.New("carrier stopped")

@@ -88,20 +88,13 @@ public class MBoxVpnService extends VpnService {
     private volatile long labFailureSince;
     private volatile boolean labWarningSent;
     private final Object sleepRecoveryGate = new Object();
-    private final java.util.ArrayDeque<Long> recentCarrierLosses = new java.util.ArrayDeque<>();
+    private final MaintenanceAdvice maintenanceAdvice = new MaintenanceAdvice();
     private boolean plannedCarrierChange;
 
-    private void recordUnexpectedCarrierLoss() {
-        synchronized (recentCarrierLosses) {
-        long now = SystemClock.elapsedRealtime();
-        while (!recentCarrierLosses.isEmpty() && now-recentCarrierLosses.peekFirst() > 300_000L)
-            recentCarrierLosses.removeFirst();
-        recentCarrierLosses.addLast(now);
-        if (recentCarrierLosses.size() >= 3) {
-            recentCarrierLosses.clear();
-        } else return;
-        }
-        StabilitySettings.notifyOffer(this,false);
+    private void recordCarrierLoss(boolean manual) {
+        UnderlyingNetworkMonitor monitor = networkMonitor;
+        if (desiredRunning && !stopping.get() && !switching.get() && monitor != null)
+            maintenanceAdvice.failure(this, connectivityManager, monitor.currentNetwork(), manual);
     }
     private final AtomicLong sleepRecoverySignals = new AtomicLong();
     private final AtomicLong underlyingChangeGeneration = new AtomicLong();
@@ -256,6 +249,7 @@ public class MBoxVpnService extends VpnService {
             synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
             markLabUnavailable();
             MBoxEventLog.event(this, current == null ? "NETWORK_LOST" : "NETWORK_CHANGED");
+            maintenanceAdvice.observe(this, connectivityManager, current, false);
             if (!terminalFailure) updateState(State.RECOVERING, "");
             updatePhase(current == null ? "Physical network lost; waiting for reconnection…"
                     : "Physical network changed; renewing MBox session…");
@@ -424,6 +418,8 @@ public class MBoxVpnService extends VpnService {
                         if (network == null) { carriers.close(); process.destroy(); break; }
                         boolean oldMaintenance = carriers.activeMaintenance();
                         boolean changed = carriers.refresh(network, !isScreenAsleep());
+                        if (desiredRunning && !stopping.get() && !switching.get())
+                            maintenanceAdvice.observe(this, connectivityManager, network, !changed && state == State.CONNECTED);
                         if (changed) {
                             updateState(State.RECOVERING, "");
                             updatePhase("Refreshing protected carrier gateways…");
@@ -447,7 +443,7 @@ public class MBoxVpnService extends VpnService {
                     }
 
                     boolean expectedNetworkRestart = underlyingChangeGeneration.get() != attemptNetworkGeneration;
-                    if (!expectedNetworkRestart && state == State.CONNECTED && !StabilitySettings.active(this)) recordUnexpectedCarrierLoss();
+                    if (!expectedNetworkRestart && state == State.CONNECTED && !StabilitySettings.active(this)) recordCarrierLoss(false);
                     if (!expectedNetworkRestart) Log.e(TAG, "MBox core exited unexpectedly: " + code);
                     pathRttQuic = pathRttHttps = "—";
                     // Journal before cleanup; a zero exit while desiredRunning is
@@ -721,6 +717,7 @@ public class MBoxVpnService extends VpnService {
 
     private void requestSwitch(String action, Intent request) {
         if (!desiredRunning || stopping.get() || !switching.compareAndSet(false, true)) return;
+        maintenanceAdvice.reset(this);
         updateState(State.SWITCHING, "");
         updatePhase("Switching MBox profile…");
         String id = request == null ? null : request.getStringExtra(EXTRA_PROFILE_ID);
@@ -1018,13 +1015,15 @@ public class MBoxVpnService extends VpnService {
                     }
                     if (line.contains("NET stage=MBD3 code=MANUAL_RECONNECT") || line.contains("NET stage=MBD3 code=PLANNED_SWITCH")) {
                         plannedCarrierChange = true;
+                        if (line.contains("NET stage=MBD3 code=MANUAL_RECONNECT") && state == State.CONNECTED)
+                            recordCarrierLoss(true);
                     } else if (line.contains("NET stage=MBD3 code=PASSIVE_WAIT")) {
                         mbd3RecoverySince = 0;
                         updatePhase("Waiting for traffic or wake…");
                     } else if (line.contains("NET stage=MBD3 code=PASSIVE_RESUME")) {
                         mbd3RecoverySince = SystemClock.elapsedRealtime();
                     } else if (line.contains("NET stage=MBD3 code=CARRIER_LOST")) {
-                        if (!plannedCarrierChange && state == State.CONNECTED && !StabilitySettings.active(this)) recordUnexpectedCarrierLoss();
+                        if (!plannedCarrierChange && state == State.CONNECTED && !StabilitySettings.active(this)) recordCarrierLoss(false);
                         plannedCarrierChange = false;
                         if (mbd3RecoverySince == 0) mbd3RecoverySince = SystemClock.elapsedRealtime();
                         updateState(State.RECOVERING, "");
@@ -1122,6 +1121,7 @@ public class MBoxVpnService extends VpnService {
     private void requestStop() {
         if (!stopping.compareAndSet(false, true)) return;
         desiredRunning = false;
+        maintenanceAdvice.reset(this);
         synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
         updateState(State.STOPPING, "");
         MBoxEventLog.event(this, "VPN_STOP_REQUESTED");
@@ -1253,6 +1253,7 @@ public class MBoxVpnService extends VpnService {
     public void onDestroy() {
         Log.i(TAG, "VPN LIFECYCLE onDestroy");
         desiredRunning = false;
+        maintenanceAdvice.reset(this);
         Thread thread;
         synchronized (this) {
             thread = supervisor;

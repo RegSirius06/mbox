@@ -250,6 +250,7 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 			var tick <-chan time.Time
 			var timer *time.Timer
 			if paths.activeMaintenance() {
+				inner.passiveMaintenance.Store(false)
 				interval := healthIdleInterval
 				if paths != nil {
 					interval = 20 * time.Second
@@ -259,6 +260,8 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 				}
 				timer = time.NewTimer(jitterDuration(interval, 10))
 				tick = timer.C
+			} else {
+				inner.passiveMaintenance.Store(true)
 			}
 			select {
 			case <-ctx.Done():
