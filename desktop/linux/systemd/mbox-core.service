@@ -1,0 +1,22 @@
+[Unit]
+Description=MBox authenticated core
+Requires=mbox-net.service
+After=mbox-net.service mbox-quic.service
+PartOf=mbox-desktop.target
+[Service]
+User=mbox-vpn
+Group=mbox-vpn
+EnvironmentFile=/run/mbox-desktop/core.env
+UnsetEnvironment=MBOX_HTTP_BRIDGE_ADDR MBOX_HTTP_BRIDGE_TOKEN MBOX_QUIC_UNIX MBOX_CONNECT_ADDRS MBOX_DEVELOPER_MODE MBOX_ALLOW_INSECURE_HTTP MBOX_PROBE_ONLY HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+ExecStart=/usr/local/lib/mbox-desktop/mbox-core -config /etc/mbox-desktop/client.json
+WorkingDirectory=/etc/mbox-desktop
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/mbox-desktop/private
+PrivateTmp=yes

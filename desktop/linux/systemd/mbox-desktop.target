@@ -1,0 +1,5 @@
+[Unit]
+Description=MBox experimental system VPN
+Requires=mbox-net.service
+Wants=mbox-core.service mbox-hev.service mbox-quic.service
+After=mbox-net.service

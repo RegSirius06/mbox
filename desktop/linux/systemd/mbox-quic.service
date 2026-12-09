@@ -1,0 +1,20 @@
+[Unit]
+Description=MBox native QUIC carrier
+Requires=mbox-net.service
+After=mbox-net.service
+PartOf=mbox-desktop.target
+ConditionPathExists=/run/mbox-desktop/quic.env
+[Service]
+User=mbox-vpn
+Group=mbox-vpn
+EnvironmentFile=/run/mbox-desktop/quic.env
+ExecStart=/usr/local/lib/mbox-desktop/mbox-native-quic client --unix-listen /run/mbox-desktop/private/quic --remote ${QUIC_REMOTE} --server-name ${QUIC_NAME} --paths ${QUIC_PATHS} --ca ${QUIC_CA}
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/mbox-desktop/private
+PrivateTmp=yes

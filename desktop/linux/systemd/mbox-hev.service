@@ -1,0 +1,19 @@
+[Unit]
+Description=MBox private HEV TUN bridge
+Requires=mbox-net.service
+After=mbox-net.service mbox-core.service
+PartOf=mbox-desktop.target
+[Service]
+User=mbox-vpn
+Group=mbox-vpn
+ExecStart=/usr/local/lib/mbox-desktop/hev-socks5-tunnel /run/mbox-desktop/hev.yml
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/mbox-desktop/private
+PrivateTmp=yes

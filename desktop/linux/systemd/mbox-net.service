@@ -1,0 +1,11 @@
+[Unit]
+Description=MBox routing and fail-closed firewall
+PartOf=mbox-desktop.target
+Before=mbox-core.service mbox-hev.service mbox-quic.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/mbox-desktop/net.py up
+ExecStop=/usr/local/lib/mbox-desktop/net.py down
+UMask=0077
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
