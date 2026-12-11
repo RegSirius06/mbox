@@ -15,7 +15,6 @@ func (t *tunnel) sendMBD3UDP(id uint32, wire []byte) {
 		return
 	default:
 	}
-	t.wakeHealthForDemand()
 	outer := t.mbd3UDPCarrier.Load()
 	if outer == nil {
 		return

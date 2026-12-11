@@ -10,7 +10,7 @@ def test_existing_noise_ping_echo_without_wire_revision():
     assert 'case framePing:' in (ROOT/'server/streams.go').read_text()
     assert 'return appendFrame(s, streamID, framePing, payload)' in (ROOT/'server/streams.go').read_text()
     client = (GO/'health.go').read_text()
-    assert 't.queueUntilContext(ctx, 0, framePing, nonce[:], timer.C)' in client
+    assert 't.queueUntil(0, framePing, nonce[:], timer.C)' in client
     assert 'subtle.ConstantTimeCompare' in client
     assert 'remote authenticated ping timed out' in client
     assert 'case framePing:' in (GO/'streams.go').read_text()

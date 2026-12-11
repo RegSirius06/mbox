@@ -17,14 +17,17 @@ import android.widget.TextView;
 
 /** Local notification setup. No VPN lifecycle changes or OEM-private APIs. */
 final class NotificationSettings {
-    private static final String STATUS = "mbox-vpn", STABILITY = "mbox-stability", RECOVERY = "mbox-recovery";
+    static final String STATUS_CHANNEL = "mbox-vpn";
+    static final String STABILITY_CHANNEL = "mbox-stability-v2";
+    static final String RECOVERY_CHANNEL = "mbox-recovery-v2";
+    private static final String STATUS = STATUS_CHANNEL, STABILITY = STABILITY_CHANNEL, RECOVERY = RECOVERY_CHANNEL;
     private static final String TEST_TAG = "mbox-banner-test";
     private static final int TEST_ID = 1;
     private NotificationSettings() {}
 
     private static String label(Context c, String channel) {
-        if (STABILITY.equals(channel)) return UiLanguage.text(c, "Connection stability", "Стабильность соединения");
-        if (RECOVERY.equals(channel)) return UiLanguage.text(c, "MBox recovery warnings", "Предупреждения о восстановлении MBox");
+        if (STABILITY.equals(channel)) return UiLanguage.text(c, "Connection stability alerts", "Рекомендации по стабильности");
+        if (RECOVERY.equals(channel)) return UiLanguage.text(c, "MBox recovery alerts", "Предупреждения о восстановлении MBox");
         return "MBox VPN";
     }
 
@@ -193,7 +196,8 @@ final class NotificationSettings {
                     .setSmallIcon(R.drawable.ic_mbox_tile)
                     .setContentTitle(UiLanguage.text(c, "MBox: notification test", "MBox: проверка уведомлений"))
                     .setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message))
-                    .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setTimeoutAfter(30_000L).build());
+                    .setVisibility(Notification.VISIBILITY_PRIVATE).setPriority(Notification.PRIORITY_HIGH)
+                    .setAutoCancel(true).setTimeoutAfter(30_000L).build());
             MBoxEventLog.event(c, "NOTIFICATION_TEST_POSTED_" + (STABILITY.equals(channel) ? "STABILITY" : "RECOVERY"));
             return true;
         } catch (RuntimeException ignored) { return false; }
@@ -215,18 +219,25 @@ final class NotificationSettings {
                     .setNegativeButton(UiLanguage.text(a, "Close", "Закрыть"), null).show();
             return;
         }
-        new AlertDialog.Builder(a, R.style.MBoxDialog)
-                .setTitle(UiLanguage.text(a, "Did you see a banner?", "Появился баннер поверх экрана?"))
-                .setMessage(UiLanguage.text(a, "Check the top of the screen, not just the notification shade. If no banner appears, open the system channel settings and enable floating notifications.", "Проверьте верх экрана, а не только шторку. Если баннер не появился, откройте настройки канала и разрешите всплывающие уведомления."))
-                .setPositiveButton(UiLanguage.text(a, "Yes", "Да"), (d, w) -> {
-                    cancelTest(a);
-                    MBoxEventLog.event(a, "NOTIFICATION_BANNER_USER_CONFIRMED");
-                })
-                .setNegativeButton(UiLanguage.text(a, "No, settings", "Нет, настроить"), (d, w) -> {
-                    cancelTest(a);
-                    MBoxEventLog.event(a, "NOTIFICATION_BANNER_USER_NOT_SEEN");
-                    openSettings(a, channel);
-                })
-                .setOnCancelListener(d -> cancelTest(a)).show();
+        // Let Android/OEM UI display the heads-up banner before opening confirmation.
+        a.getWindow().getDecorView().postDelayed(() -> {
+            if (a.isFinishing() || a.isDestroyed()) {
+                cancelTest(a);
+                return;
+            }
+            new AlertDialog.Builder(a, R.style.MBoxDialog)
+                    .setTitle(UiLanguage.text(a, "Did you see a banner?", "Появился баннер поверх экрана?"))
+                    .setMessage(UiLanguage.text(a, "Check the top of the screen, not just the notification shade. If no banner appears, open the system channel settings and enable floating notifications.", "Проверьте верх экрана, а не только шторку. Если баннер не появился, откройте настройки канала и разрешите всплывающие уведомления."))
+                    .setPositiveButton(UiLanguage.text(a, "Yes", "Да"), (d, w) -> {
+                        cancelTest(a);
+                        MBoxEventLog.event(a, "NOTIFICATION_BANNER_USER_CONFIRMED");
+                    })
+                    .setNegativeButton(UiLanguage.text(a, "No, settings", "Нет, настроить"), (d, w) -> {
+                        cancelTest(a);
+                        MBoxEventLog.event(a, "NOTIFICATION_BANNER_USER_NOT_SEEN");
+                        openSettings(a, channel);
+                    })
+                    .setOnCancelListener(d -> cancelTest(a)).show();
+        }, 6_000L);
     }
 }

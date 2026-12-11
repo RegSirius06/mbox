@@ -97,12 +97,4 @@ type tunnel struct {
 	forceReconnect atomic.Bool
 	recoveryWake   atomic.Bool // explicit wake; not ordinary application traffic
 	probePaths     atomic.Bool
-
-	// Only the logical supervisor registers a cancellable operation.
-	reconnectMu     sync.Mutex
-	reconnectCancel context.CancelFunc
-
-	passiveMaintenance   atomic.Bool
-	passiveDemandPending atomic.Bool
-	lastHealthOK         atomic.Int64 // wall-clock nanoseconds, including device suspend
 }

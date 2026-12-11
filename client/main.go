@@ -76,7 +76,8 @@ func main() {
 				t.recoveryWake.Store(true)
 				t.pokeHealth()
 			case <-reconnectSigCh:
-				t.requestReconnect()
+				t.forceReconnect.Store(true)
+				t.pokeHealth()
 			case <-pathsSigCh:
 				t.probePaths.Store(true)
 				t.pokeHealth()

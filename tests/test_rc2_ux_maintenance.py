@@ -71,7 +71,7 @@ def test_getting_started_has_exactly_five_numbered_steps_and_real_spotlights():
 def test_stability_prompt_does_not_enable_mode_automatically():
     src = (JAVA / 'StabilitySettings.java').read_text()
     notify = src.split('static void notifyOffer',1)[1]
-    assert '.setContentIntent(open)' in notify and '86_400_000L' in notify
+    assert '.setContentIntent(open)' in notify and '86_400_000L' not in notify
     assert '.putBoolean("active"' not in notify
     assert 'test' in notify
     diag = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()

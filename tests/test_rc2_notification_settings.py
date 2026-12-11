@@ -42,7 +42,7 @@ def test_test_banner_is_separate_and_uses_actual_alert_channel():
     settings = (JAVA / 'StabilitySettings.java').read_text()
     service = (JAVA / 'MBoxVpnService.java').read_text()
     assert 'NotificationSettings.alertChannel(c, manager, CHANNEL)' in settings
-    assert 'NotificationSettings.alertChannel(this, manager, "mbox-recovery")' in service
+    assert 'NotificationSettings.alertChannel(this, manager, NotificationSettings.RECOVERY_CHANNEL)' in service
     assert 'NotificationSettings.postTest(c, CHANNEL)' in settings
     assert 'manager.notify(TEST_TAG, TEST_ID' in HELPER
     assert 'manager.cancel(TEST_TAG, TEST_ID)' in HELPER

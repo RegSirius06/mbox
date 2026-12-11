@@ -91,10 +91,10 @@ public class MBoxVpnService extends VpnService {
     private final MaintenanceAdvice maintenanceAdvice = new MaintenanceAdvice();
     private boolean plannedCarrierChange;
 
-    private void recordCarrierLoss(boolean manual) {
+    private void recordCarrierLoss(boolean byUser) {
         UnderlyingNetworkMonitor monitor = networkMonitor;
         if (desiredRunning && !stopping.get() && !switching.get() && monitor != null)
-            maintenanceAdvice.failure(this, connectivityManager, monitor.currentNetwork(), manual);
+            maintenanceAdvice.failure(this, connectivityManager, monitor, byUser);
     }
     private final AtomicLong sleepRecoverySignals = new AtomicLong();
     private final AtomicLong underlyingChangeGeneration = new AtomicLong();
@@ -279,7 +279,6 @@ public class MBoxVpnService extends VpnService {
             return START_NOT_STICKY;
         }
         if (ACTION_RECONNECT.equals(action)) {
-            MBoxEventLog.event(this, "RECONNECT_BUTTON_REQUESTED");
             // Never start a stopped VPN or create a second supervisor from a stale notification.
             if (!desiredRunning || stopping.get()) return START_NOT_STICKY;
             if (switching.get()) return START_STICKY;
@@ -289,15 +288,15 @@ public class MBoxVpnService extends VpnService {
                 if (process != null && process.isAlive() && pid > 0) {
                     try {
                         android.os.Process.sendSignal(pid, OsConstants.SIGUSR2);
-                        MBoxEventLog.event(this, "RECONNECT_SIGNAL_SENT");
+                        recordCarrierLoss(true);
                         // The live core owns recovery, including while RECOVERING.
                         return START_STICKY;
                     }
-                    catch (RuntimeException ignored) { MBoxEventLog.event(this, "RECONNECT_SIGNAL_FAILED"); Log.w(TAG, "Manual carrier recovery unavailable"); }
+                    catch (RuntimeException ignored) { Log.w(TAG, "Manual carrier recovery unavailable"); }
                 }
             }
             // If no live core can accept the request, use the existing manual retry gate.
-            MBoxEventLog.event(this, "RECONNECT_SUPERVISOR_FALLBACK");
+            recordCarrierLoss(true);
             action = ACTION_START;
         }
         if (ACTION_SWITCH_DIRECT.equals(action) || ACTION_SWITCH_SUBSCRIPTION.equals(action)) {
@@ -446,7 +445,7 @@ public class MBoxVpnService extends VpnService {
                     }
 
                     boolean expectedNetworkRestart = underlyingChangeGeneration.get() != attemptNetworkGeneration;
-                    if (!expectedNetworkRestart && state == State.CONNECTED && !StabilitySettings.active(this)) recordCarrierLoss(false);
+                    if (!expectedNetworkRestart && state == State.CONNECTED) recordCarrierLoss(false);
                     if (!expectedNetworkRestart) Log.e(TAG, "MBox core exited unexpectedly: " + code);
                     pathRttQuic = pathRttHttps = "—";
                     // Journal before cleanup; a zero exit while desiredRunning is
@@ -688,12 +687,11 @@ public class MBoxVpnService extends VpnService {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager == null) return;
         try {
-            manager.createNotificationChannel(NotificationSettings.alertChannel(this, manager, "mbox-recovery"));
-            manager.notify(LAB_RECOVERY_NOTIFICATION_ID, new Notification.Builder(this, "mbox-recovery")
+            manager.createNotificationChannel(NotificationSettings.alertChannel(this, manager, NotificationSettings.RECOVERY_CHANNEL));
+            manager.notify(LAB_RECOVERY_NOTIFICATION_ID, new Notification.Builder(this, NotificationSettings.RECOVERY_CHANNEL)
                     .setSmallIcon(R.drawable.ic_mbox_tile)
                     .setContentTitle(title).setContentText(message)
-                    .setContentIntent(notificationOpenIntent()).setAutoCancel(true)
-                    .addAction(android.R.drawable.ic_popup_sync, UiLanguage.text(this, "Reconnect", "Переподключиться"), notificationReconnectIntent()).build());
+                    .setContentIntent(notificationOpenIntent()).setAutoCancel(true).build());
         } catch (RuntimeException unavailable) {
             Log.w(TAG, "Recovery notification unavailable");
         }
@@ -706,6 +704,8 @@ public class MBoxVpnService extends VpnService {
     }
 
     private void maybeNotifyLabRecoveryDelayed() {
+        if (desiredRunning && !stopping.get() && !switching.get() && !terminalFailure && state != State.CONNECTED)
+            maintenanceAdvice.sampleRecovery(this, connectivityManager, networkMonitor);
         if (!desiredRunning || stopping.get() || terminalFailure || labWarningSent
                 || !labDeadlineExceeded()) return;
         labWarningSent = true;
@@ -719,7 +719,6 @@ public class MBoxVpnService extends VpnService {
 
     private void requestSwitch(String action, Intent request) {
         if (!desiredRunning || stopping.get() || !switching.compareAndSet(false, true)) return;
-        maintenanceAdvice.reset(this);
         updateState(State.SWITCHING, "");
         updatePhase("Switching MBox profile…");
         String id = request == null ? null : request.getStringExtra(EXTRA_PROFILE_ID);
@@ -854,7 +853,8 @@ public class MBoxVpnService extends VpnService {
     }
 
     private void markConnected() {
-        if (state != State.CONNECTED) {
+        boolean newlyConnected = state != State.CONNECTED;
+        if (newlyConnected) {
             lastSuccessfulConnectionElapsed = SystemClock.elapsedRealtime();
             labFailureSince = 0;
             labWarningSent = false;
@@ -862,6 +862,8 @@ public class MBoxVpnService extends VpnService {
         }
         updateState(State.CONNECTED, "");
         updatePhase("Encrypted remote session verified via " + activeTransport);
+        if (newlyConnected && desiredRunning && !stopping.get() && !switching.get())
+            maintenanceAdvice.sampleConnected(this, connectivityManager, networkMonitor);
     }
 
     private void updateState(State newState, String error) {
@@ -1015,17 +1017,15 @@ public class MBoxVpnService extends VpnService {
                     } else if (line.contains("NET stage=MBD3 code=FAILBACK_PROBE_FAILED")) {
                         MBoxEventLog.event(this, "MBD3_FAILBACK_PROBE_FAILED");
                     }
-                    if (line.endsWith("NET stage=MBD3 code=MANUAL_RECONNECT") || line.endsWith("NET stage=MBD3 code=PLANNED_SWITCH")) {
+                    if (line.contains("NET stage=MBD3 code=MANUAL_RECONNECT") || line.contains("NET stage=MBD3 code=PLANNED_SWITCH")) {
                         plannedCarrierChange = true;
-                        if (line.contains("NET stage=MBD3 code=MANUAL_RECONNECT") && state == State.CONNECTED)
-                            recordCarrierLoss(true);
                     } else if (line.contains("NET stage=MBD3 code=PASSIVE_WAIT")) {
                         mbd3RecoverySince = 0;
                         updatePhase("Waiting for traffic or wake…");
                     } else if (line.contains("NET stage=MBD3 code=PASSIVE_RESUME")) {
                         mbd3RecoverySince = SystemClock.elapsedRealtime();
                     } else if (line.contains("NET stage=MBD3 code=CARRIER_LOST")) {
-                        if (!plannedCarrierChange && state == State.CONNECTED && !StabilitySettings.active(this)) recordCarrierLoss(false);
+                        if (!plannedCarrierChange && state == State.CONNECTED) recordCarrierLoss(false);
                         plannedCarrierChange = false;
                         if (mbd3RecoverySince == 0) mbd3RecoverySince = SystemClock.elapsedRealtime();
                         updateState(State.RECOVERING, "");
@@ -1255,7 +1255,6 @@ public class MBoxVpnService extends VpnService {
     public void onDestroy() {
         Log.i(TAG, "VPN LIFECYCLE onDestroy");
         desiredRunning = false;
-        maintenanceAdvice.reset(this);
         Thread thread;
         synchronized (this) {
             thread = supervisor;

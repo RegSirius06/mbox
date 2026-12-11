@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
@@ -64,13 +63,6 @@ func (t *tunnel) acceptHealthPong(id uint32, payload []byte) {
 
 func (t *tunnel) healthProbe(timeout time.Duration) error { return t.healthProbeCarrier(timeout, nil) }
 func (t *tunnel) healthProbeCarrier(timeout time.Duration, carrierDone <-chan struct{}) error {
-	return t.healthProbeCarrierContext(context.Background(), timeout, carrierDone)
-}
-
-func (t *tunnel) healthProbeCarrierContext(ctx context.Context, timeout time.Duration, carrierDone <-chan struct{}) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return fmt.Errorf("health nonce: %w", err)
@@ -89,20 +81,11 @@ func (t *tunnel) healthProbeCarrierContext(ctx context.Context, timeout time.Dur
 	}()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
-	if err := t.queueUntilContext(ctx, 0, framePing, nonce[:], timer.C); err != nil {
+	if err := t.queueUntil(0, framePing, nonce[:], timer.C); err != nil {
 		return err
 	}
 	select {
-	case <-ctx.Done():
-		return ctx.Err()
 	case <-ack:
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if t.mbd3Logical {
-			t.lastHealthOK.Store(mbd3WallNow().UnixNano())
-			t.passiveDemandPending.Store(false)
-		}
 		return nil
 	case <-carrierDone:
 		return errors.New("carrier stopped")
