@@ -127,7 +127,7 @@ if (( CHECK_ONLY )); then
   echo "MBox source: $ROOT"
   echo "Version: $(cat "$ROOT/VERSION")"
   if ((${#missing[@]})); then printf 'Missing tools: %s\n' "${missing[*]}"; exit 1; fi
-  go version
+  GOTOOLCHAIN=local go version
   echo "Native QUIC module requires Go $(awk '$1 == "go" { print $2; exit }' "$ROOT/native-quic/go.mod")"
   echo 'CHECK ONLY: no files modified; no processes restarted; no toolchain download.'
   exit 0
@@ -152,6 +152,58 @@ if (( FRESH_INSTALL && existing )); then
   echo 'REFUSED: existing MBox installation found; use --upgrade-origin explicitly.' >&2
   exit 1
 fi
+# Bootstrap only an explicit first installation on Ubuntu/Debian.
+# Never install packages during a check, an upgrade, or a panel-only action.
+if (( FRESH_INSTALL )); then
+  if [[ -e /var/lib/mbox/users.db || -e /etc/mbox/server.key || -e /etc/mbox/server.pub ]]; then
+    echo 'REFUSED: existing MBox database or keys found; inspect the installation first.' >&2
+    exit 1
+  fi
+  if [[ ! -d /run/systemd/system ]]; then
+    echo 'REFUSED: a running systemd host is required.' >&2
+    exit 1
+  fi
+  # Reuse an existing standard upstream Go installation, if sudo hid it.
+  if ! need go && [[ -x /usr/local/go/bin/go ]]; then
+    export PATH="/usr/local/go/bin:$PATH"
+  fi
+  if [[ -r /etc/os-release ]]; then
+    os_id=$( . /etc/os-release; printf '%s' "$ID" )
+    if [[ "$os_id" == ubuntu || "$os_id" == debian ]]; then
+      say 'Checking Ubuntu/Debian build and runtime dependencies'
+      packages=(ca-certificates curl openssl python3 tar iproute2 passwd libc-bin coreutils git build-essential)
+      if ! need go; then packages+=(golang-go); fi
+      apt_missing=()
+      for pkg in "${packages[@]}"; do
+        if [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null || true) != installed ]]; then
+          apt_missing+=("$pkg")
+        fi
+      done
+      if ((${#apt_missing[@]})); then
+        printf 'Installing required packages: %s\n' "${apt_missing[*]}"
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${apt_missing[@]}"
+        hash -r
+      else
+        echo 'Required APT packages already installed.'
+      fi
+    fi
+  fi
+  missing=()
+  for c in "${required[@]}"; do need "$c" || missing+=("$c"); done
+  if ((${#missing[@]})); then
+    printf 'Missing tools after dependency preparation: %s\n' "${missing[*]}" >&2
+    exit 1
+  fi
+  # The distribution Go is a bootstrap compiler. Go verifies and selects the
+  # newer toolchain required by each module. This affects this installer only.
+  export GOTOOLCHAIN=auto
+  say 'Preparing Go toolchains before installing MBox files'
+  (cd "$ROOT" && go version)
+  (cd "$ROOT/native-quic" && go version)
+  python3 -c 'import sqlite3, ssl; assert sqlite3.sqlite_version'
+fi
+
 if (( WITH_SUBSCRIPTIONS )); then
   (( existing )) || { echo 'REFUSED: subscription deployment needs existing MBox.' >&2; exit 1; }
   [[ -s /var/lib/mbox/users.db && -s /etc/mbox/mbox.conf ]] || {
