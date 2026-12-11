@@ -97,7 +97,7 @@ final class NotificationSettings {
                     UiLanguage.text(a, "Send a local test on the recovery channel.", "Отправить тестовое предупреждение о восстановлении."), () -> testBanner(a, RECOVERY));
             section(a, content, "Help", "Помощь");
             a.addPageAction(content, UiLanguage.text(a, "Floating notifications", "Всплывающие уведомления"),
-                    UiLanguage.text(a, "What to do if a banner does not appear, including Xiaomi and POCO.", "Что делать, если баннер не появляется, в том числе на Xiaomi и POCO."), () -> help(a));
+                    UiLanguage.text(a, "What to do if a notification banner does not appear.", "Что делать, если баннер уведомления не появляется."), () -> help(a));
         } catch (RuntimeException unavailable) { unavailable(a); }
     }
 
@@ -152,8 +152,8 @@ final class NotificationSettings {
 
     private static String helpText(Context c) {
         return UiLanguage.text(c,
-                "A notification in the shade is not proof of a banner. In the system channel settings allow notifications, choose High priority or Alerting and enable floating notifications if available. On Xiaomi/POCO (MIUI or HyperOS), also check Allow floating notifications for that category. Do Not Disturb and device settings can suppress banners. MBox cannot read every manufacturer's floating-notification setting.",
-                "Запись в шторке не означает появление баннера. В системных настройках канала разрешите уведомления, выберите высокий приоритет или режим со звуком и включите всплывающие уведомления, если такой пункт есть. На Xiaomi/POCO (MIUI или HyperOS) проверьте Allow floating notifications для этой категории. Режим «Не беспокоить» и настройки телефона могут скрывать баннеры. MBox не может прочитать все настройки всплывающих уведомлений производителя.");
+                "A notification in the shade is not proof of a banner. In the system channel settings allow notifications, choose High priority or Alerting and enable floating notifications if available. Depending on your Android version, this setting may be called Allow floating notifications, Pop on screen or Show as pop-up. Do Not Disturb and device settings can suppress banners. MBox cannot read every manufacturer's floating-notification setting.",
+                "Запись в шторке не означает появление баннера. В системных настройках канала разрешите уведомления, выберите высокий приоритет или режим со звуком и включите всплывающие уведомления, если такой пункт есть. Название этой настройки зависит от версии Android и прошивки устройства. Режим «Не беспокоить» и настройки телефона могут скрывать баннеры. MBox не может прочитать все настройки всплывающих уведомлений производителя.");
     }
 
     private static void help(MainActivity a) {
@@ -168,7 +168,7 @@ final class NotificationSettings {
                     "Choose Alerting or High priority. Enable floating notifications if available. Sound and vibration are optional.",
                     "Выберите режим со звуком или высокий приоритет. Включите всплывающие уведомления, если такой пункт есть. Звук и вибрация — по желанию."), () -> openSettings(a, id));
         }
-        section(a, content, "3. Xiaomi / POCO and other devices", "3. Xiaomi / POCO и другие устройства");
+        section(a, content, "3. Additional system settings", "3. Дополнительные настройки системы");
         TextView note = new TextView(a);
         note.setText(helpText(a));
         note.setTextSize(14);
