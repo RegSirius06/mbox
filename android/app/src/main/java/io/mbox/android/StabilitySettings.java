@@ -40,8 +40,10 @@ final class StabilitySettings {
     }
 
     static void set(Activity a, boolean enabled, Runnable done) {
+        // Selecting the current mode must not consume an already posted offer.
+        // Cancel the old offer before publishing a changed mode to the observer.
+        if (active(a) != enabled) cancelOffer(a);
         a.getSharedPreferences("mbox-stability", Context.MODE_PRIVATE).edit().putBoolean("active", enabled).apply();
-        cancelOffer(a);
         done.run();
     }
 

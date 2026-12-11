@@ -118,11 +118,11 @@ final class NotificationSettings {
     }
 
     static void addGuideAction(MainActivity a, LinearLayout card) {
-        Button check = new Button(a);
-        check.setAllCaps(false);
-        check.setText(UiLanguage.text(a, "Check notifications", "Проверить уведомления"));
+        Button check = a.guideActionButton(UiLanguage.text(a, "Check notifications", "Проверить уведомления"), false);
         check.setOnClickListener(v -> show(a));
-        card.addView(check, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, a.dp(44));
+        params.topMargin = a.dp(12);
+        card.addView(check, params);
     }
 
     private static void openSettings(Activity a, String channel) {

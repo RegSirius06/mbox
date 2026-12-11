@@ -10,7 +10,7 @@ EXCEPTIONS = {
     ANDROID / "MBoxVpnService.java": 1290,  # dual-protocol supervisor + bounded diagnostics hooks
     # RC2 freeze: onboarding and full-screen picker increased the UI size.
     # Exact current ceiling; reduce when extracting UI controllers after acceptance.
-    ANDROID / "MainActivity.java": 1926,
+    ANDROID / "MainActivity.java": 1972,
 }
 roots=[ROOT/"client",ROOT/"server",ROOT/"android"/"app"/"src"/"main"/"java"]
 bad=[]

@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
 
     private View homeChooseProfileTarget, homeProfilesTarget, homeSettingsTarget;
     private View profileSubscriptionsTarget, profileLocationTarget, profileClipboardTarget, profileAddTarget;
-    private View settingsMaintenanceTarget;
+    private View settingsMaintenanceTarget, settingsNotificationsTarget;
     private boolean guideVisible;
     private int guideStep, guideFocus;
     private FrameLayout guideOverlay;
@@ -141,7 +141,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         handler.post(refreshTask);
-        if (currentPage == Page.NOTIFICATIONS) NotificationSettings.show(this);
+        if (!guideVisible || guideOverlay == null || guideOverlay.getParent() == null) {
+            if (currentPage == Page.NOTIFICATIONS) NotificationSettings.show(this);
+        }
         // A cold/opened Activity checks the public release API independently of the VPN.
         // The request is asynchronous and rate-limited by ReleaseUpdates.
         ReleaseUpdates.maybeCheck(this);
@@ -183,6 +185,7 @@ public class MainActivity extends Activity {
 
     private void finishGuide() {
         guideVisible = false;
+        cancelProfilePickerMeasurement();
         guideOverlay = null;
         getSharedPreferences("mbox-guide", MODE_PRIVATE).edit().putBoolean("seen", true).apply();
         buildUi();
@@ -198,6 +201,7 @@ public class MainActivity extends Activity {
 
     private void renderGuide() {
         if (!guideVisible || isFinishing() || isDestroyed()) return;
+        if (currentPage == Page.PROFILE_PICKER) cancelProfilePickerMeasurement();
         View target = null;
         String title;
         String body;
@@ -233,12 +237,29 @@ public class MainActivity extends Activity {
                     guideFocus == 0 ? "4/5 · Главный экран" : "Главный экран");
             body = descriptions[Math.min(guideFocus, descriptions.length - 1)];
         } else {
-            if (guideFocus == 4) {
+            if (guideFocus < 2) {
+                showGuidePicker(guideFocus == 1);
+                target = profilePickerList;
+                body = guideFocus == 0 ? UiLanguage.text(this,
+                        "Expand a subscription and tap a location to select it. The green dot marks the selected profile. This is a read-only example.",
+                        "Раскройте подписку и нажмите на локацию для выбора. Зелёная точка отмечает выбранный профиль. Это учебный пример.")
+                        : UiLanguage.text(this,
+                        "Measure QUIC / HTTPS checks the response time of subscription locations. Results appear below each location; smaller is faster. Android Lockdown can prevent the check. The numbers here are examples, not actual measurements.",
+                        "Проверить QUIC / HTTPS измеряет задержку локаций подписки. Результаты появляются под каждой локацией: меньше — быстрее. Android Lockdown может не разрешить проверку. Здесь показаны условные значения.");
+            } else if (guideFocus == 6 || guideFocus == 7) {
                 showSettingsHome();
-                target = settingsMaintenanceTarget;
-                body = UiLanguage.text(this,
+                target = guideFocus == 6 ? settingsMaintenanceTarget : settingsNotificationsTarget;
+                body = guideFocus == 6 ? UiLanguage.text(this,
                         "Connection maintenance, testing preferences, language and bug reporting are managed here.",
-                        "Здесь находятся поддержание соединения, участие в тестировании, язык и отправка отчётов об ошибках.");
+                        "Здесь находятся поддержание соединения, участие в тестировании, язык и отправка отчётов об ошибках.")
+                        : UiLanguage.text(this,
+                        "Notifications contains permissions, stability recommendations, recovery warnings and banner tests. You can open each Android channel directly.",
+                        "В разделе уведомлений находятся разрешения, рекомендации по стабильности, предупреждения о восстановлении и тесты баннеров. Настройки каждой категории Android можно открыть прямо отсюда.");
+            } else if (guideFocus == 8) {
+                NotificationSettings.show(this);
+                body = UiLanguage.text(this,
+                        "Test both alert channels and check whether a banner appears at the top of the screen. If not, enable floating notifications in Android. Open this page to test and change settings yourself.",
+                        "Проверьте оба канала: баннер должен появиться сверху экрана. Если нет, разрешите всплывающие уведомления в Android. Откройте эту страницу, чтобы провести тест и настроить уведомления самостоятельно.");
             } else {
                 showProfileHub();
                 View[] targets = {profileSubscriptionsTarget, profileLocationTarget,
@@ -249,18 +270,23 @@ public class MainActivity extends Activity {
                         UiLanguage.text(this, "Import from clipboard reads a copied mbox:// profile or HTTPS subscription link.", "Импорт из буфера читает скопированную ссылку профиля mbox:// или HTTPS-подписки."),
                         UiLanguage.text(this, "Add connection lets you paste a profile link or a subscription URL. Importing is separate from selecting a saved connection.", "Добавить подключение позволяет вставить ссылку профиля или URL подписки. Импорт не смешан с выбором уже сохранённого подключения.")
                 };
-                target = targets[Math.min(guideFocus, targets.length - 1)];
-                body = descriptions[Math.min(guideFocus, descriptions.length - 1)];
+                target = targets[guideFocus - 2];
+                body = descriptions[guideFocus - 2];
             }
-            title = UiLanguage.text(this, guideFocus == 0 ? "5/5 · Profiles & settings" : "Profiles & settings",
-                    guideFocus == 0 ? "5/5 · Профили и настройки" : "Профили и настройки");
+            title = guideFocus == 1 ? UiLanguage.text(this, "Measure latency", "Измерение задержки")
+                    : guideFocus >= 7 ? UiLanguage.text(this, "Notifications", "Уведомления")
+                    : UiLanguage.text(this, guideFocus == 0 ? "5/5 · Profiles & settings" : "Profiles & settings",
+                            guideFocus == 0 ? "5/5 · Профили и настройки" : "Профили и настройки");
         }
         final View focus = target;
         final String cardTitle = title;
         final String cardBody = body;
-        View content = findViewById(android.R.id.content);
-        if (content != null) content.post(() -> {
-            if (guideVisible && !isFinishing() && !isDestroyed())
+        final int step = guideStep, position = guideFocus;
+        ViewGroup content = findViewById(android.R.id.content);
+        View page = content == null ? null : content.getChildAt(0);
+        if (page != null) content.post(() -> {
+            if (guideVisible && !isFinishing() && !isDestroyed()
+                    && guideStep == step && guideFocus == position && content.getChildAt(0) == page)
                 installGuideOverlay(focus, cardTitle, cardBody);
         });
     }
@@ -274,7 +300,7 @@ public class MainActivity extends Activity {
         } else if (guideStep == 3) {
             guideStep = 4;
             guideFocus = 0;
-        } else if (guideFocus < 4) {
+        } else if (guideFocus < 8) {
             guideFocus++;
         } else {
             finishGuide();
@@ -317,13 +343,14 @@ public class MainActivity extends Activity {
         cardParams.rightMargin = dp(18);
         cardParams.topMargin = dp(56);
         cardParams.bottomMargin = dp(30);
-        cardParams.gravity = target == null ? Gravity.CENTER : Gravity.BOTTOM;
+        boolean preview = guideStep == 4 && (guideFocus < 2 || guideFocus == 8);
+        cardParams.gravity = target == null && !preview ? Gravity.CENTER : Gravity.BOTTOM;
         frame.addView(card, cardParams);
         content.addView(frame, new ViewGroup.LayoutParams(-1, -1));
         guideOverlay = frame;
 
         frame.post(() -> {
-            if (guideOverlay != frame || target == null) return;
+            if (guideOverlay != frame || target == null || preview) return;
             target.requestRectangleOnScreen(new android.graphics.Rect(0, 0, target.getWidth(), target.getHeight()));
             RectF focus = scrim.focusRect();
             if (focus != null) {
@@ -391,6 +418,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, -2);
             choicesParams.topMargin = dp(14);
             card.addView(choices, choicesParams);
+        } else if (guideStep == 4 && guideFocus == 8) {
             NotificationSettings.addGuideAction(this, card);
         }
         LinearLayout actions = new LinearLayout(this);
@@ -400,7 +428,7 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v -> guideBack());
         Button skip = guideActionButton(UiLanguage.text(this, "Skip", "Пропустить"), false);
         skip.setOnClickListener(v -> finishGuide());
-        boolean last = guideStep == 4 && guideFocus == 4;
+        boolean last = guideStep == 4 && guideFocus == 8;
         Button next = guideActionButton(UiLanguage.text(this, last ? "Done" : "Next", last ? "Готово" : "Далее"), true);
         next.setOnClickListener(v -> guideNext());
         actions.addView(back, new LinearLayout.LayoutParams(0, dp(44), 1f));
@@ -431,7 +459,7 @@ public class MainActivity extends Activity {
         return button;
     }
 
-    private Button guideActionButton(String label, boolean primary) {
+    Button guideActionButton(String label, boolean primary) {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
@@ -888,6 +916,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (guideVisible && guideOverlay != null && guideOverlay.getParent() != null) { guideBack(); return; }
         if (guideVisible && currentPage != Page.NOTIFICATIONS && currentPage != Page.NOTIFICATION_HELP) { guideBack(); return; }
         navigateBack();
     }
@@ -931,7 +960,7 @@ public class MainActivity extends Activity {
         settingsMaintenanceTarget = addPageAction(content,
                 UiLanguage.text(this, "Connection maintenance", "Поддержание соединения"),
                 StabilitySettings.description(this), () -> StabilitySettings.choose(this, this::showSettingsHome));
-        addPageAction(content, UiLanguage.text(this, "Notifications", "Уведомления"), UiLanguage.text(this, "Permissions, channels and banner test", "Разрешения, каналы и проверка баннеров"), () -> NotificationSettings.show(this));
+        settingsNotificationsTarget = addPageAction(content, UiLanguage.text(this, "Notifications", "Уведомления"), UiLanguage.text(this, "Permissions, channels and banner test", "Разрешения, каналы и проверка баннеров"), () -> NotificationSettings.show(this));
         UpdatePanel.addBetaToggle(this, content);
         addPageAction(content, "Language", "Use device language or choose manually",
                 this::showLanguagePage);
@@ -1298,6 +1327,23 @@ public class MainActivity extends Activity {
         }, "MBox-profile-list").start();
     }
 
+    // Real picker layout, inert examples: the guide must not select or probe a profile.
+    private void showGuidePicker(boolean measured) {
+        String sample = UiLanguage.text(this, "Example subscription", "Учебная подписка");
+        String first = ProfilePickerLabels.SELECTED + UiLanguage.text(this, "Location A", "Локация A");
+        String second = UiLanguage.text(this, "Location B", "Локация B");
+        if (measured) {
+            first += "\n" + UiLanguage.text(this, "Example", "Пример") + ": QUIC 42 ms · HTTPS 78 ms";
+            second += "\n" + UiLanguage.text(this, "Example", "Пример") + ": QUIC 95 ms · HTTPS 120 ms";
+        }
+        java.util.List<String> rows = java.util.Arrays.asList(first, second,
+                UiLanguage.text(this, "Measure QUIC / HTTPS", "Проверить QUIC / HTTPS"));
+        Runnable inert = () -> {};
+        showProfilePickerPage(java.util.Collections.singletonList(sample), java.util.Collections.singletonList(null),
+                java.util.Collections.singletonList(rows),
+                java.util.Collections.singletonList(java.util.Arrays.asList(inert, inert, inert)), 0, Page.HOME);
+    }
+
     private void showProfilePickerPage(java.util.List<String> groups, java.util.List<String> groupIds,
                                        java.util.List<java.util.List<String>> labels,
                                        java.util.List<java.util.List<Runnable>> selections,
@@ -1319,7 +1365,7 @@ public class MainActivity extends Activity {
         back.setTextSize(16);
         back.setTextColor(getColor(R.color.mbox_accent));
         back.setPadding(0, dp(8), 0, dp(22));
-        back.setOnClickListener(v -> navigateBack());
+        back.setOnClickListener(v -> { if (guideVisible) guideBack(); else navigateBack(); });
         header.addView(back);
         TextView heading = new TextView(this);
         heading.setText(ui("Choose profile"));
@@ -1408,7 +1454,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(-1, dp(52));
         importParams.setMargins(dp(22), dp(8), dp(22), dp(18));
         root.addView(importButton, importParams);
-        importButton.setOnClickListener(v -> showImportDialog());
+        importButton.setOnClickListener(v -> { if (!guideVisible) showImportDialog(); });
 
         list.setOnChildClickListener((parent, view, group, child, rowId) -> {
             Runnable selection = selections.get(group).get(child);
