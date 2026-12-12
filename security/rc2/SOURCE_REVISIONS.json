@@ -1,0 +1,6 @@
+{
+  "upstream_snapshot": "d560aff996567faafc68569a97faaae097cbe711",
+  "research_branch_base": "d560aff996567faafc68569a97faaae097cbe711",
+  "later_rc2_development_head_at_checkpoint": "89c72e758f854a5240abce7764240ee59e59504a",
+  "scope": "snapshot provenance only; no verified model-to-code refinement or blanket claim about every historical model"
+}

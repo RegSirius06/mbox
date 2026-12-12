@@ -1,0 +1,238 @@
+theory MBox_RC2_Resumed_Output_Contract
+begin
+
+builtins: diffie-hellman, symmetric-encryption, hashing
+functions: mix/2, pskhash/2, expand/2, mac/2
+
+rule ProvisionOrigin:
+  [ Fr(~s) ]
+  -->
+  [ !Origin(~s), Out('g'^~s) ]
+
+rule Provision:
+  [ !Origin(s), Fr(~c), Fr(~p), Fr(~ident) ]
+  --[ Profile(~c,'g'^s,~ident) ]->
+  [ !Cred(~c,'g'^s,~p,~ident),
+    !ServerCred(~c,s,~p,~ident),
+    Out(<~c,'g'^s>), Out(~ident) ]
+
+rule RevealPSK:
+  [ !ServerCred(c,s,p,ident) ]
+  --[ RevealPSK(c) ]->
+  [ Out(p) ]
+
+rule RevealStatic:
+  [ !Origin(s) ]
+  --[ RevealStatic('g'^s) ]->
+  [ Out(s) ]
+
+
+/* The preceding initial handshake + mutual Bind is a separate interface.
+   This rule is NOT a proof of that interface. The root output is shared by
+   both honest endpoints and tied to the same provisioned identity. Public
+   root SID and transcript conservatively expose metadata. No final-CK,
+   ephemeral, or split key disclosure is modeled here. The control reveal
+   rule covers both root and resumed carrier control keys. */
+rule ImportBoundRoot:
+  let rk = mac(mac(~rootSeed,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+               <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',~rootTranscript,~root>)
+      ru = expand(~rootSeed,'split-c1')
+      rd = expand(~rootSeed,'split-c2')
+  in
+  [ !Cred(c,rs,p,ident), Fr(~root), Fr(~rootSeed),
+    Fr(~rootTranscript), Fr(~aptcpSID) ]
+  --[ BoundRootInterface(c,~root,rk,~aptcpSID) ]->
+  [ !ClientRootBound(c,~root,rk,ru,rd,ident,~aptcpSID),
+    !ServerRootBound(c,~root,rk,ru,rd,ident,~aptcpSID),
+    !ServerCarrierKey(c,~root,rk,ru,rd), Out(<~root,~rootTranscript>) ]
+
+rule RevealCarrierControlKey:
+  [ !ServerCarrierKey(c,sid,controlKey,upKey,downKey) ]
+  --[ CarrierControlKeyRevealed(c,sid,controlKey) ]->
+  [ Out(controlKey) ]
+
+rule ClientResumeOpen:
+  let proto = 'Noise_NKpsk0_25519_AESGCM_SHA256'
+      prologue = <'MBOX3-NOISE-CTRL2-RESUME2-NUL',c>
+      h0 = h(<proto,prologue>)
+      hpre = h(<h0,rs>)
+      ckP = mix(proto,p)
+      tempH = pskhash(proto,p)
+      hpsk = h(<hpre,tempH>)
+      xpub = 'g'^~rx
+      h1 = h(<hpsk,xpub>)
+      ckE = mix(ckP,xpub)
+      es = rs^~rx
+      ck1 = mix(ckE,es)
+      k1 = expand(ckE,es)
+      resumeProof = mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','carrier-resume-v2','NUL',root,xpub>)
+      ct1 = senc(<<'MBD3',ident,root,resumeProof>,h1>,k1)
+      after1 = h(<h1,ct1>)
+  in
+  [ !Cred(c,rs,p,ident),
+    !ClientRootBound(c,root,rootKey,upRoot,downRoot,ident,aptcpSID),
+    Fr(~rx) ]
+  --[ ResumeProofIssued(c,root,xpub,rootKey),
+      ResumeIssued(c,root,xpub) ]->
+  [ IResume(c,root,~rx,xpub,ck1,after1,ident), Out(<c,xpub,ct1>) ]
+
+rule ServerResumeHandshake:
+  let proto = 'Noise_NKpsk0_25519_AESGCM_SHA256'
+      prologue = <'MBOX3-NOISE-CTRL2-RESUME2-NUL',c>
+      rs = 'g'^s
+      h0 = h(<proto,prologue>)
+      hpre = h(<h0,rs>)
+      ckP = mix(proto,p)
+      tempH = pskhash(proto,p)
+      hpsk = h(<hpre,tempH>)
+      h1 = h(<hpsk,xpub>)
+      ckE = mix(ckP,xpub)
+      es = xpub^s
+      ck1 = mix(ckE,es)
+      k1 = expand(ckE,es)
+      ct1 = senc(<<'MBD3',ident,root,proof>,h1>,k1)
+      after1 = h(<h1,ct1>)
+      ypub = 'g'^~ry
+      h2 = h(<after1,ypub>)
+      ckY = mix(ck1,ypub)
+      ee = xpub^~ry
+      ck2 = mix(ckY,ee)
+      k2 = expand(ckY,ee)
+      ct2 = senc(<<'MBD3',~sid2>,h2>,k2)
+      hf2 = h(<h2,ct2>)
+      controlSecret2 = mac(ck2,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+      carrierKey2 = mac(controlSecret2,
+        <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',hf2,~sid2>)
+      upKey2 = expand(ck2,'split-c1')
+      downKey2 = expand(ck2,'split-c2')
+  in
+  [ !ServerCred(c,s,p,ident), In(<c,xpub,ct1>), Fr(~ry), Fr(~sid2) ]
+  --[ NoiseSplit('server',c,~sid2),
+      ControlSecretExported('server',c,~sid2,controlSecret2),
+      ControlKeyDerived('server',c,~sid2,hf2,carrierKey2,upKey2,downKey2),
+      ServerResumeHandshakeComplete(c,root,~sid2,xpub,hf2,carrierKey2,upKey2,downKey2) ]->
+  [ PendingResume(c,root,xpub,proof,ident,~sid2,ypub,hf2,carrierKey2,
+                  upKey2,downKey2,ct2) ]
+
+rule ServerAuthorizeResume:
+  [ PendingResume(c,root,xpub,
+      mac(rootKey,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','carrier-resume-v2','NUL',root,xpub>),
+      ident,sid2,ypub,hf2,carrierKey2,upKey2,downKey2,ct2),
+    !ServerRootBound(c,root,rootKey,upRoot,downRoot,ident,aptcpSID) ]
+  --[ ResumeAuthorized(c,root,xpub,rootKey) ]->
+  [ AuthorizedResume(c,root,xpub,rootKey,ident,sid2,ypub,hf2,
+                     carrierKey2,upKey2,downKey2,ct2) ]
+
+rule RegisterResumeCandidate:
+  [ AuthorizedResume(c,root,xpub,rootKey,ident,sid2,ypub,hf2,
+                     carrierKey2,upKey2,downKey2,ct2) ]
+  --[ ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,
+                     carrierKey2,upKey2,downKey2) ]->
+  [ !ServerCarrierKey(c,sid2,carrierKey2,upKey2,downKey2),
+    Out(<c,ypub,ct2>), Out(sid2) ]
+
+rule ClientResumeComplete:
+  let h2 = h(<after1,ypub>)
+      ckY = mix(ck1,ypub)
+      ee = ypub^rx
+      ck2 = mix(ckY,ee)
+      k2 = expand(ckY,ee)
+      ct2 = senc(<<'MBD3',sid2>,h2>,k2)
+      hf2 = h(<h2,ct2>)
+      controlSecret2 = mac(ck2,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+      carrierKey2 = mac(controlSecret2,
+        <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',hf2,sid2>)
+      upKey2 = expand(ck2,'split-c1')
+      downKey2 = expand(ck2,'split-c2')
+  in
+  [ IResume(c,root,rx,xpub,ck1,after1,ident), In(<c,ypub,ct2>) ]
+  --[ NoiseSplit('client',c,sid2),
+      ControlSecretExported('client',c,sid2,controlSecret2),
+      ControlKeyDerived('client',c,sid2,hf2,carrierKey2,upKey2,downKey2),
+      ClientResumeComplete(c,root,sid2,xpub,ypub,hf2,
+                           carrierKey2,upKey2,downKey2) ]->
+  [ !ClientCarrierKey(c,sid2,carrierKey2,upKey2,downKey2) ]
+
+
+/* All following claims use actual resumed DH and KDF terms; only the
+   preceding bound root is imported. Neither HTTP nor data-plane rules
+   are included. No [reuse], [sources] assumptions, or restrictions. */
+lemma resume_authorization_has_root_and_origin_or_compromise:
+  all-traces
+  "All c root ep rk #i. ResumeAuthorized(c,root,ep,rk)@i ==>
+    (Ex a #b. BoundRootInterface(c,root,rk,a)@b & #b < #i)
+    & ((Ex #j. ResumeProofIssued(c,root,ep,rk)@j & #j < #i)
+       | (Ex #r. CarrierControlKeyRevealed(c,root,rk)@r & #r < #i)
+       | (Ex #r. RevealPSK(c)@r & #r < #i))"
+
+lemma resume_registered_comes_from_authorized_noise:
+  all-traces
+  "All c root sid ep yp hf rk ck uk dk #i.
+    ResumeCandidate(c,root,sid,ep,yp,hf,rk,ck,uk,dk)@i ==>
+    (Ex #a #n. ResumeAuthorized(c,root,ep,rk)@a
+      & ServerResumeHandshakeComplete(c,root,sid,ep,hf,ck,uk,dk)@n
+      & #n < #a & #a < #i)"
+
+lemma resume_client_registered_agreement_or_credentials:
+  all-traces
+  "All c root sid ep yp hf ck uk dk #i.
+    ClientResumeComplete(c,root,sid,ep,yp,hf,ck,uk,dk)@i ==>
+      (Ex rk #j. ResumeCandidate(c,root,sid,ep,yp,hf,rk,ck,uk,dk)@j & #j < #i)
+      | (Ex pk ident #p #r #s.
+           Profile(c,pk,ident)@p & RevealPSK(c)@r & RevealStatic(pk)@s
+           & #p < #i & #r < #i & #s < #i)"
+
+lemma resume_matched_control_knowledge_requires_reveal:
+  all-traces
+  "All c root sid ep yp hf rk ck uk dk #i #j #k.
+    ResumeCandidate(c,root,sid,ep,yp,hf,rk,ck,uk,dk)@i
+    & ClientResumeComplete(c,root,sid,ep,yp,hf,ck,uk,dk)@j & K(ck)@k
+    ==> Ex #r. CarrierControlKeyRevealed(c,sid,ck)@r & #r < #k"
+
+lemma resume_matched_split_secrecy:
+  all-traces
+  "All c root sid ep yp hf rk ck uk dk #i #j.
+    ResumeCandidate(c,root,sid,ep,yp,hf,rk,ck,uk,dk)@i
+    & ClientResumeComplete(c,root,sid,ep,yp,hf,ck,uk,dk)@j
+    ==> not (Ex #k. K(uk)@k) & not (Ex #k. K(dk)@k)"
+
+lemma resume_registered_output_scope:
+  all-traces
+  "All c1 r1 s1 x1 y1 h1 rk1 ck1 uk1 dk1 c2 r2 s2 x2 y2 h2 rk2 ck2 uk2 dk2 #i #j.
+    ResumeCandidate(c1,r1,s1,x1,y1,h1,rk1,ck1,uk1,dk1)@i
+    & ResumeCandidate(c2,r2,s2,x2,y2,h2,rk2,ck2,uk2,dk2)@j
+    & (ck1 = ck2 | uk1 = uk2 | dk1 = dk2)
+    ==> c1 = c2 & r1 = r2 & s1 = s2 & x1 = x2 & y1 = y2 & h1 = h2
+        & rk1 = rk2 & ck1 = ck2 & uk1 = uk2 & dk1 = dk2 & #i = #j"
+
+lemma resume_registered_key_families_disjoint:
+  all-traces
+  "All c1 r1 s1 x1 y1 h1 rk1 ck1 uk1 dk1 c2 r2 s2 x2 y2 h2 rk2 ck2 uk2 dk2 #i #j.
+    ResumeCandidate(c1,r1,s1,x1,y1,h1,rk1,ck1,uk1,dk1)@i
+    & ResumeCandidate(c2,r2,s2,x2,y2,h2,rk2,ck2,uk2,dk2)@j
+    ==> not (ck1 = uk2) & not (ck1 = dk2) & not (uk1 = dk2)"
+
+lemma resume_root_and_new_control_disjoint:
+  all-traces
+  "All c1 root1 rk1 a c2 root2 sid ep yp hf rk2 ck uk dk #i #j.
+    BoundRootInterface(c1,root1,rk1,a)@i
+    & ResumeCandidate(c2,root2,sid,ep,yp,hf,rk2,ck,uk,dk)@j
+    ==> not (root1 = sid) & not (rk1 = ck)"
+
+/* Genuine RESUME witness including later credential disclosures and
+   disclosure of the old root control key, but not the new control key. */
+lemma resume_matching_late_compromise_reachable:
+  exists-trace
+  "Ex c pk ident root aptcp rk sid ep yp hf ck uk dk #p #b #e #a #i #j #r #s #t.
+    Profile(c,pk,ident)@p & BoundRootInterface(c,root,rk,aptcp)@b
+    & ResumeProofIssued(c,root,ep,rk)@e & ResumeAuthorized(c,root,ep,rk)@a
+    & ResumeCandidate(c,root,sid,ep,yp,hf,rk,ck,uk,dk)@i
+    & ClientResumeComplete(c,root,sid,ep,yp,hf,ck,uk,dk)@j
+    & RevealPSK(c)@r & RevealStatic(pk)@s
+    & CarrierControlKeyRevealed(c,root,rk)@t
+    & #p < #b & #b < #e & #e < #a & #a < #i & #i < #j
+    & #j < #r & #j < #s & #j < #t
+    & not (Ex #z. CarrierControlKeyRevealed(c,sid,ck)@z)"
+
+end
