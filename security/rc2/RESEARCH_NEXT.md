@@ -1,91 +1,163 @@
-# RC2 formal verification — continuation checkpoint (2026-12-12)
+# MBox RC2 formal verification — completed research checkpoint v3.3
 
-**Read this file first.** Continue from Lean v3.2, not from historical attempts
-or from a new protocol model. This checkpoint is research in progress, not a
-completed security claim or release. Protocol source revision:
-`d560aff996567faafc68569a97faaae097cbe711`.
-Original theory: `mbox-rc2-formal/noise-control-bridge-v1/models/08_joint_noise_bind_resume.spthy`
-(SHA-256 `a056a77791e9783873087ff1fc76a041f874c4a1a76c47487eb2c9a2cc537429`).
+**Status: COMPLETE for the 12 claims in the pinned RC2 joint source theory.**
+All 11 universal claims and the one existential reachability claim have
+`LEAN_SOURCE_PASS` in the final Ubuntu security-lab evidence. There is no open
+theorem in this fixed 12-claim research scope. This is a result about the
+formalized symbolic source semantics described below; it is not a proof of the
+security of the complete executable MBox release.
 
-## Current results (6 earlier results + 1 in explicit Lean semantics)
+## Pinned inputs and publication
 
-| Original goal | Status and scope |
-|---|---|
-| `joint_server_root_chain` | Tamarin verified reported; saved proof |
-| `joint_client_root_chain` | Tamarin verified reported; saved proof |
-| `joint_registered_output_scope` | Tamarin verified reported; saved proof |
-| `joint_registered_key_families_disjoint` | Tamarin verified reported; saved proof |
-| `joint_matching_bind_has_matching_noise` | Tamarin verified reported; saved proof |
-| `joint_honest_resume_reachable` | Automatic Tamarin search and replay in a restricted model; verified Lean MSR projection; saturation warning retained |
-| `joint_resume_authorization_origin` | Lean v3.2: exact four-alternative formula proved in `MBoxPSK.Wire.original_resume_authorization`, from the stronger two-alternative result `Wire.resume_indexed`; Tamarin correspondence remains a trust boundary |
-| `joint_bind_origin` | OPEN — both directions |
-| `joint_completed_origin_or_credentials` | OPEN |
-| `joint_matched_control_knowledge_requires_reveal` | OPEN |
-| `joint_matched_directional_secrecy` | OPEN — both directions/keys |
-| `joint_clean_resume_registration_chain` | OPEN as an unconditional property; conditional `final_from_contracts` verified |
+- Repository: `RegSirius06/mbox`
+- Research branch: `research/rc2-formal-minimal`
+- Previous research checkpoint: `b3d5fa80e23d2f6a20a7de302ad6db994777d168`
+- Protocol revision: `d560aff996567faafc68569a97faaae097cbe711`
+- Source theory: `noise-control-bridge-v1/models/08_joint_noise_bind_resume.spthy`
+- Source-theory SHA-256: `a056a77791e9783873087ff1fc76a041f874c4a1a76c47487eb2c9a2cc537429`
+- Verification package: `lean-joint-v3.3/`
+- Final lab evidence: `evidence/v3.3/`
 
-Do not label the seven results as seven direct Tamarin verifications. Earlier
-exported structural proofs require final independent replay with all reuse
-dependencies checked. See the historical README and evidence/results.tsv for
-that checkpoint. The v3.2 runner was successfully executed on Ubuntu using
-Lean 4.19.0: 15/15 tests, 15/15 modules and 26 audited axiom reports; final marker
-`LEAN_EXPLICIT_MSR_RESUME_FORMULA_OK`. See `evidence/lean-v3.2/`.
+Original input archive SHA-256:
+`94936afdd84849ee132332fbac751f74baff59c6948cfdd465d619d912dceaf0`
 
-Additional results: the earlier authorization structural auxiliary is in
-`proofs/authorization/`; `joint_aux_initial_observation_pairs` was searched
-and replayed in the original theory. `composition/JointComposition.lean` has
-an axiom-free conditional proof of the last original goal. Its source is
-kept with the matching input and evidence, not the failed wire-ID experiments.
+Compact final evidence archive SHA-256:
+`c4bcdf4016deb7c22c8b5ca70f0db210433455329024b19127e4ec528b578afe`
 
-## Start here
+## Final Ubuntu security-lab acceptance
 
-1. Read `lean-joint-v3.2/README.md`, `Wire.lean`, `Linear.lean`, `Algebra.lean`,
-   `Message.lean`, `Trace.lean`, `Authorization.lean`, `Rules.lean`,
-   `generated/Invariant.lean` and `generated/ExactResume.lean` in that directory.
-2. Reuse the pinned rules and the proven explicit MSR model. First prove
-   `joint_bind_origin` in both directions. Preserve the exact arguments and
-   strict event ordering, as well as all four alternatives in each implication.
-3. Prove `joint_completed_origin_or_credentials`, then the two secrecy goals.
-   Do not assume a server/client completion is honest or matching unless proved.
-   Long-term PSK/static reveals can occur at any time in the secrecy goals;
-   direct control-key reveals remain allowed. No directional, ephemeral or
-   final chaining-key disclosure is modeled by the original theory.
-   The guarded PSK invariant alone is insufficient for post-compromise secrecy.
-4. Instantiate `final_from_contracts` on a single common trace with verified
-   premises. The last goal does not require the two independent secrecy goals
-   as premises; those are still mandatory research goals.
-5. Close or explicitly delimit the shared semantic bridge: show that actual
-   source-theory executions and event/knowledge formulas are represented by
-   the Lean semantics, including attacker deduction modulo E, Fr, multiplicity,
-   persistence and timing. A parser test or checksum is not this theorem.
-   Do not mix Tamarin and Lean premises without justifying their common trace.
-   Preserve the distinction from executable Go refinement and computational
-   cryptographic security. No claim of those is currently established.
+The package's `verify.sh` was run from a fresh extraction on
+`mbox-sequrity-lab` with Lean 4.19.0. It completed with the exact marker
+`MBOX_RC2_LEAN_SOURCE_12_OK`.
 
-## Method and acceptance
+- 34 Lean modules compiled from source and replayed by the Lean kernel.
+- 2,458 declarations replayed, including 1,294 theorem declarations.
+- 77 named axiom-dependency reports audited.
+- Only `propext`, `Quot.sound`, and `Classical.choice` occur in those reports.
+- No `sorryAx`, `sorry`, `admit`, `native_decide`, or user-declared axioms are
+  accepted by the verification script.
+- 24 regression tests passed.
+- The 17 rule schemas, fixed-point invariant, certificate, authorization
+  formula, and all 12 source formulas were regenerated and compared with the
+  pinned artifacts.
+- The source-theory SHA-256 remained unchanged.
 
-The maintainer requires reproducible, machine-checked formal results. Extend
-v3.2 using inductive invariants, generated local obligations and Lean tactics;
-use independent proof search if helpful. Do not restart the prolonged series
-of Tamarin heuristic/GC/auto-sources experiments (all failed for the difficult
-universal goals). No manual witness in place of a proof, no weakened target,
-no arbitrary session bound, no removal of attacker operations or compromise
-rules, no unproved assumptions imported via reuse, no `sorry`, `admit`,
-`native_decide`, or user axioms. A genuinely different abstraction requires a
-proved transfer in the appropriate direction. Standard Lean axioms should be
-audited. A timeout is not a counterexample and is not a proof.
+The detailed compact reports are in `evidence/v3.3/`: `status.tsv`,
+`claims.tsv`, `axioms.tsv`, `summary.txt`, `lean-version.txt`,
+`package-SHA256SUMS`, `package-revisions.json`, and a manifest for this compact
+evidence directory. The package's own `SHA256SUMS` covers its complete source
+package, including the optional precompiled study artifacts. The verifier
+ignores those precompiled artifacts and builds all 34 modules from source.
 
-Keep changes as small patches to the existing framework. Compile every new
-module and audit dependencies before claiming success. Use an available Lean
-4.19.0/4.26.0 toolchain, preferably 4.19.0 to match the successful lab run;
-if not executable in your environment, say so and provide one coherent
-fail-closed lab package, not a sequence of speculative syntax fixes. Keep
-successful earlier sources and evidence immutable. The existing Ubuntu lab
-has 96 logical CPUs, ~235 GiB RAM; Lean uses 4 GiB/2 CPUs per module with no swap.
-Production source and main branches are not to be changed during this research.
+To reproduce on the designated lab host as an unprivileged user with Lean
+4.19.0 installed:
 
-Final acceptance is a clean, reproducible RC1-style verification suite for the
-actual claims and assumptions, with source revision and proof artifacts, no
-raw experimental logs or caches. Check model-to-release code changes and do
-not advertise complete implementation security without the corresponding
-proof. Continue with the four independent cryptographic goals first.
+```bash
+cd security/rc2/lean-joint-v3.3
+bash verify.sh
+```
+
+Expected final marker: `MBOX_RC2_LEAN_SOURCE_12_OK`.
+
+## Completed theorem set
+
+All rows below are `LEAN_SOURCE_PASS` in `evidence/v3.3/claims.tsv`.
+
+| Original claim | Quantifier | Result |
+|---|---|---|
+| `joint_server_root_chain` | all traces | Proved |
+| `joint_client_root_chain` | all traces | Proved |
+| `joint_registered_output_scope` | all traces | Proved |
+| `joint_registered_key_families_disjoint` | all traces | Proved |
+| `joint_matching_bind_has_matching_noise` | all traces | Proved |
+| `joint_resume_authorization_origin` | all traces | Proved |
+| `joint_bind_origin` | all traces | Proved, both directions |
+| `joint_completed_origin_or_credentials` | all traces | Proved |
+| `joint_matched_control_knowledge_requires_reveal` | all traces | Proved |
+| `joint_matched_directional_secrecy` | all traces | Proved for both directional keys |
+| `joint_clean_resume_registration_chain` | all traces | Proved |
+| `joint_honest_resume_reachable` | exists trace | Proved with a concrete 37-step source-semantics witness |
+
+The top-level theorem is `MBoxPSK.Source.verified_theory` in `Theory.lean`.
+`Source.safety` establishes the conjunction of the 11 universal claims for
+arbitrary executions of `Source.Exec`. `Source.joint_honest_resume_reachable`
+provides the existential witness directly in `Source.Exec`. The 37-step
+witness is only for reachability; no universal theorem is bounded by that
+length or by a session count.
+
+The earlier Tamarin experiments and saved Tamarin results are historical
+supporting material. The v3.3 status is deliberately named
+`LEAN_SOURCE_PASS`, not `Tamarin VERIFIED`: the final proof suite is checked
+by Lean against the formalized source semantics and does not claim that
+Tamarin's optimized search or proof replay was verified.
+
+## What the semantic bridge establishes
+
+The pinned `.spthy` input is read by the Lean parser in `Parser.lean`. The
+kernel checks exact reconstruction of this input, all 17 rule schemas, and
+all 12 trace formulas. The formal source semantics models fresh-name
+allocation, linear multiset consumption, persistent premises, protocol
+rules, attacker input/output, message deduction modulo the specified
+pairing, symmetric-decryption, and Diffie–Hellman equations, event labels,
+and trace indices.
+
+`Source.simulation` embeds each source execution into the ground semantics;
+`Ground.simulation` then constructs a wire execution preserving observations
+for every event and index. This is a forward simulation for universal claims.
+The existential reachability result is separately witnessed in the source
+semantics itself. The attacker model includes arbitrary public recipes and
+the specified disclosure rules; the proofs do not impose a session bound or
+remove the modeled attacker operations.
+
+## Explicit trust boundary and non-goals
+
+The correspondence between the formalized source semantics and the intended
+Tamarin language remains a review obligation. In particular, this project
+does not verify Tamarin's Haskell parser, Maude, variant generation, optimized
+deduction search, or Tamarin proof replay. The small Lean reader is checked
+for this pinned input and grammar fragment; it is not a verified compiler for
+arbitrary `.spthy` files. The bridge and its built-in signature should be
+independently reviewed against the Tamarin language specification if a
+stronger assurance claim is desired.
+
+The 12 theorems do **not** establish:
+
+- a refinement proof from this symbolic model to the executable Go or Android
+  implementation;
+- computational cryptographic security or a reduction to concrete
+  cryptographic assumptions;
+- security of activation, HTTP/data-plane handling, real network traffic,
+  availability, network changes, or the complete VPN deployment;
+- any property of the planned mesh extension.
+
+The recorded source-to-`develop/rc.2` comparison found changes in Android,
+installer, documentation, tests, and helper tooling, with no Go file in that
+file-name diff. That observation is not an implementation-refinement proof.
+
+## What happens next
+
+**No additional proof-search or mathematical experiment is required to close
+the 12 claims above for the pinned source theory and the declared Lean
+semantics.** Do not restart the old Tamarin heuristic/GC/auto-sources search
+campaign for these already closed goals.
+
+The current research task is publication and preservation of the v3.3 source
+and final lab evidence on `research/rc2-formal-minimal`. Release documentation
+and acceptance wording are a separate task and will be updated only after the
+maintainer supplies the requested documentation requirements.
+
+If the project later chooses to strengthen the assurance boundary, that is a
+new, explicitly scoped research task: (1) formalize or independently review
+the correspondence to the Tamarin language semantics; (2) prove a refinement
+from the pinned source model to the actual Go/Android implementation; or
+(3) develop a computational-security argument. None of these is silently
+claimed by this completed 12-theorem checkpoint.
+
+## Canonical status file
+
+This repository-level `security/rc2/RESEARCH_NEXT.md` is the current status.
+The `RESEARCH_NEXT.md` copied inside the original v3.3 archive is a historical
+v3.2 continuation snapshot and is superseded by this file. The v3.3 package's
+opening README paragraph and other release-facing documentation are retained
+unchanged for now; their wording will be reconciled in the separate
+publication/documentation task.
