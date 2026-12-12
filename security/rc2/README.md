@@ -1,3 +1,5 @@
+> **Current research checkpoint:** [RESEARCH_NEXT.md](RESEARCH_NEXT.md) records the successful Lean v3.2 RESUME proof and the remaining goals. The text below describes the earlier checkpoint.
+
 # MBox RC2 — minimal formal-research checkpoint (2026-12-12)
 
 Work in progress, not a release or a complete proof of MBox security.
