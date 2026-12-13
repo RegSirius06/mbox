@@ -1,11 +1,10 @@
-# Тестирование — MBox 1.0.0-rc.1
+# Тестирование — MBox 1.0.0-rc.2
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — релиз-кандидат (prerelease), не стабильный выпуск.** Android versionCode 15. [Состояние приёмки](STATUS.md).
+[English](../TESTING.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md) · [Состояние приёмки](STATUS.md)
 
-[English](../TESTING.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md) · [Доказательства](STATUS.md)
 
-Из корня репозитория, с фиксацией фактического коммита и среды:
+Запускайте проверки на точном проверенном коммите и фиксируйте SHA коммита, версии инструментов, платформу и среду. Команды ниже — общий план CI/локальной проверки; авторитетную конфигурацию jobs определяет workflow.
 
 ```bash
 git diff --check
@@ -16,12 +15,21 @@ python3 -m pytest -q tests
 for d in common/noise common/controlmeta common/flowctl common/wire common/udpwire common/dgram common/mbd3 common/aptcpbridge lab/aptcp client server relay; do
   (cd "$d" && go vet . && go test -race .) || exit 1
 done
-MBOX_MBD3_E2E=1 MBOX_MBD3_GATEWAYS=1 MBOX_MBD3_UDP=1 go test -race -count=3 -run '^TestMBD3HTTPIndependentSessions$' -timeout=10m ./server
 (cd native-quic && go vet ./... && go test -race -count=1 ./...)
 ```
 
-E2E с защищёнными адаптерными заглушками не равен реальному Android QUIC/Cronet. Проверить отказ MBD2 OPEN и MBD3 на целевом Origin, подписанное обновление поверх, все режимы транспорта, UDP, переключение профиля, явный egress, подписки v2, отклонение старого OPEN, неверных учётных данных и маршрутов.
+Для Android-сборки нужны настроенные Java/Android SDK/NDK. Успешная CI-сборка не является подписанным production-артефактом. Отдельно проверяйте точную подпись APK, package identity, versionName/versionCode, VCS revision и контрольную сумму.
 
-На согласованном staging проверить restart, потерю QUIC, ошибки HTTPS, длительный offline, сон/Doze, падение процесса, fallback, чистую установку/откат. Измерять первый полезный ответ приложению и физические утечки, а не только смену CONNECTED. Фиксировать потерю carrier, решение RESUME, новое ядро, подтверждённый путь и полезный ответ. Проверить TUN/HEV при recovery и отмену STOP. Сравнивать батарею/ресурсы при одинаковых устройстве, сети и нагрузке. См. [физический план](ANDROID_FAIL_CLOSED_TEST_PLAN.md).
+## Зафиксированные свидетельства RC2
 
-Пропущенные CI jobs, отчёт о reboot или CI предыдущего коммита не заменяют итоговую приёмку. См. [статус](STATUS.md).
+В CI слитого PR зафиксировано 14 успешных проверок и две пропущенные задачи `long-transport`. Go tests/race, fuzz smoke, native QUIC, Python, Android и secret scan прошли. Две пропущенные задачи не доказывают длительную transport/soak-стабильность.
+
+Проверка Lean v3.3 отделена от application CI. Она проверяет закреплённую символическую модель исходной теории, а не refinement Go/Android. См. [формальные свидетельства](../../security/rc2/evidence/v3.3/) и [каталог теорем](../../security/rc2/THEOREMS.ru.md).
+
+## Физические и staging-проверки
+
+В контролируемой разрешённой staging-среде проверяйте потерю carrier, ошибки QUIC/HTTPS, длительный offline, сон/Doze, завершение процесса, ручную остановку/старт, fresh install/upgrade/restore и явный egress. Наблюдайте реальный трафик приложения и packet capture, а не только смену UI-состояния. Фиксируйте первый полезный ответ приложению, путь carrier, решение RESUME, переход на новый core и физический IPv4/IPv6/DNS/UDP-трафик.
+
+Физический аудит RC2 имеет смешанный результат: в части сценариев failover прямой пользовательский интернет-трафик не наблюдался, в других были прямые DNS/TCP. Тест установки Origin не проверил сквозной egress, поскольку SOCKS5 upstream тестовой среды был недоступен. См. [состояние](STATUS.md).
+
+Не отмечайте пропущенный job или непроверенный сценарий устройства как PASS. Нельзя заявлять универсальное отсутствие утечек на основании unit-теста, CI или символического доказательства.

@@ -1,27 +1,20 @@
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+# REG.RU shared-hosting frontend — MBox v1.0.0-rc.2
 
-FastCGI remains optional HTTPS ingress; MBD3 uses the same relay protocol. HTTP 500 and CPU/worker quota acceptance remain open. No redeployment is needed for client-only stabilization. Keep worker rotation disabled unless independently validated.
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
+[Русская версия](ru/REG_RU_SHARED_HOSTING.md) · [RC2 architecture](ARCHITECTURE.md) · [RC2 acceptance status](STATUS.md)
 
-> **1.0.0-beta.5.1 — historical context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA51_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+> **RC2 scope:** REG.RU shared hosting/FastCGI is an optional HTTPS ingress, not an Origin or egress. The provider controls CPU/process quotas. The RC2 Origin installation lab did not test a remote REG.RU deployment, and the project has not established a universally safe worker/concurrency level.
 
-> **beta.4.4 OPEN HIGH-PRIORITY OPERATIONAL RISK — shared-host FastCGI CPU/worker exhaustion.** The frontend uses a provider CPU/process budget not controlled by MBox. Aggressive HTTPS polling, idle workers and parallel users can cause throttling or termination; current resource headroom and safe concurrency are **not measured or guaranteed**. Relay self-check only validates the binary, not CPU safety. QUIC DATAGRAM bypasses FastCGI and does not solve HTTPS frontend load. Do not silently alter a working shared-host deployment; open a reproducible issue with anonymized provider limits, worker count, representative load and timestamps, **never credentials or full subscription URLs**. Confirm provider terms permit the intended use.
+## Current RC2 integration
 
-<!-- MBOX_BETA43_DOCS10 -->
-> **beta.4.3 context:** For beta.4.3 start with [server quickstart](SERVER_QUICKSTART.md) and [installer wizard](BETA4_3_INSTALL_WIZARD.md). The following provider observations include historical beta.4.1 and older context. REG.RU resource CPU metrics are **not currently integrated** with MBox.
+FastCGI remains an optional HTTPS ingress and uses the MBD3 relay path. Remote REG.RU deployment, provider quota headroom and live traffic through a production shared-host account are outside the recorded RC2 acceptance. Keep worker rotation disabled unless separately validated. Do not infer remote deployment acceptance from a local relay build or self-check.
 
-# REG.RU shared-hosting frontend guide
+## Historical provider and network observations
 
-<!-- MBOX-BETA4.1-ACTIVE-CONTEXT -->
-> **Current beta.4.1 context:** The client checks authenticated Noise session health and can recover QUIC without restarting the VPN; see [current status](BETA4_1_STATUS.md), [transport/camouflage limits](TRAFFIC_CAMOUFLAGE_LIMITS.md), and [test evidence](TESTING.md). Older beta.2/3/4 observations in this document are historical, not proof of current P0 leak safety.
+The plan-selection, domain-category, mobile allow-list and beta-era measurements below were collected during earlier test periods. They are retained as hypotheses and historical observations, not as current RC2 acceptance evidence. Re-check the provider's current contract, support policy, plan limits and actual account before deployment.
 
-<!-- MBOX-BETA4-CURRENT-DOCS -->
-> **Version context:** Earlier beta descriptions below are historical. See [current architecture](ARCHITECTURE.md), [UDP](UDP.md) and [beta.5.1 status](BETA51_STATUS.md) for the current transport and acceptance limits.
-
-
-[Русская версия](ru/REG_RU_SHARED_HOSTING.md)
+> **Historical beta.4.4 risk note:** shared-host FastCGI CPU/worker exhaustion was identified as a high-priority operational risk. The frontend uses a provider CPU/process budget not controlled by MBox. Aggressive HTTPS polling, idle workers and parallel users can cause throttling or termination; safe concurrency was not measured or guaranteed. Relay self-check validates the binary, not CPU safety. QUIC DATAGRAM bypasses FastCGI and does not solve HTTPS frontend load. Never include credentials or full subscription URLs in issue reports.
 
 ## What this project expects
 
@@ -73,14 +66,14 @@ sudo mboxctl relay bundle
 sudo mboxctl relay paths
 ```
 
-Deploy RC1 through the **secure SSH** workflow described in
+Deploy the RC2 relay bundle through the **secure SSH** workflow described in
 [`SAFE_SSH_RELAY_DEPLOY.md`](SAFE_SSH_RELAY_DEPLOY.md). It requires explicit
 `--remote-private-dir`, `--origin-config` and `--relay-binary` inputs, and
 supports `--dry-run` and `relay rollback`. It never silently uses the old
 binary template or generates a fresh HMAC key. It also checks HTTP health
 and rolls back on failure.
 
-FTPS deployment is **disabled for HMAC-protected RC1**, because a shared-host
+FTPS deployment is **disabled for HMAC-protected relay bundles**, because a shared-host
 FTP jail often cannot access an HMAC-key directory outside the webroot.
 Normal deployment preserves existing website pages and `.htaccess`; use
 `--site` only to intentionally replace the optional decoy pages.
@@ -93,7 +86,7 @@ sudo mboxctl relay test
 
 An unauthenticated transport probe normally receives an ordinary 404. For operator diagnosis use `tools/mbox-netprobe` and the stage diagnostics rather than interpreting one browser error as proof of the failure layer.
 
-## Current white-list qualification
+## Historical white-list qualification (2026-11-05)
 
 On 2026-11-05 a single Android device running the updated beta.2.2 code (now beta.3) connected via this unchanged REG.RU FastCGI frontend to the RU VPS under active mobile allow-list restrictions; Telegram and web traffic worked. Carrier was not identified. This does not establish cross-carrier compatibility, future availability, or leak-free behavior. Published beta.2.1 APK is incompatible with strict origin `cmac`.
 
@@ -106,7 +99,6 @@ On 2026-11-05 a single Android device running the updated beta.2.2 code (now bet
 Provider plans and terms change; re-check them before deployment.
 
 
-<!-- MBOX-RELAY-RECYCLE-2026-11 -->
 ### FastCGI worker recycling after deployment
 
 A successful relay upload replaces the executable on disk, but `mod_fcgid` may

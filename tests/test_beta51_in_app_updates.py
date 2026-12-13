@@ -74,7 +74,7 @@ def test_private_apk_provider_and_modal_update():
     assert 'State.CONNECTED' not in panel
     assert 'MBoxVpnService.updateLockdownEnabled()' in panel
     assert 'R.drawable.mbox_dialog_primary' in panel
-    assert 'setBackground(bg)' not in panel
+    assert 'setBackground(bg)' not in panel.split('static void addBetaToggle(', 1)[0]
     assert 'new Thread(' not in panel
 
 

@@ -1,8 +1,8 @@
-# mboxctl command reference — 1.0.0-rc.1
+# mboxctl command reference — MBox 1.0.0-rc.2
 
 [Русский](ru/MBOXCTL_REFERENCE.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [Implementation](../tools/mboxctl/mboxctl.py)
 
-The installed `mboxctl` is the administration CLI, not a tunnel client. Run on the intended Origin with appropriate privileges. The command inventory below follows the RC.1 argument parser. Use `mboxctl GROUP COMMAND --help` for the precise argument grammar; do not assume every optional flag is valid for every subcommand. `ID`, `PATH`, `KEY`, `VALUE` and capitalized names are placeholders. Run read-only checks before changes, keep verified backups, and keep secret output off shared terminals and logs.
+The installed `mboxctl` is the administration CLI, not a tunnel client. Run on the intended Origin with appropriate privileges. The command inventory below is checked against the RC2 source snapshot. Use `mboxctl GROUP COMMAND --help` for the precise argument grammar; do not assume every optional flag is valid for every subcommand. `ID`, `PATH`, `KEY`, `VALUE` and capitalized names are placeholders. Run read-only checks before changes, keep verified backups, and keep secret output off shared terminals and logs. The `mboxctl version` command reports the CLI build identifier; compare the deployed binary with the release source revision and build manifest to establish provenance.
 
 ## General and service operations
 
@@ -38,7 +38,7 @@ The installed `mboxctl` is the administration CLI, not a tunnel client. Run on t
 | `mboxctl cover enable` / `disable` | Change optional cover setting and restart Origin |
 | `mboxctl cover simulate --hours 24 --seed 1` | Simulate cover schedule; not a deployment or security proof |
 
-`init` also supports `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Do not reinitialize to migrate to RC.1. `migrate legacy` optionally accepts public and Origin URL overrides. Source configuration and runtime JSON are different; use supported operator configuration commands and avoid hand-editing generated JSON. After a change, validate and follow the specific operation's reload/restart requirements; do not automatically restart every service.
+`init` also supports `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Do not reinitialize to upgrade to RC2; use the supported Origin upgrade procedure. `migrate legacy` optionally accepts public and Origin URL overrides. Source configuration and runtime JSON are different; use supported operator configuration commands and avoid hand-editing generated JSON. After a change, validate and follow the specific operation's reload/restart requirements; do not automatically restart every service.
 
 ### Configuration keys and limits
 

@@ -1,0 +1,12 @@
+{
+  "status": "PROJECTION_CHECKED",
+  "original_rules": 17,
+  "shadow_messages": 6,
+  "same_target_formula": true,
+  "all_original_In_Out_preserved": true,
+  "new_protocol_rules": 0,
+  "reused_lemmas_in_search": 0,
+  "scope": "exists-trace only; syntactic projection, not a Lean semantics proof",
+  "original_sha256": "a056a77791e9783873087ff1fc76a041f874c4a1a76c47487eb2c9a2cc537429",
+  "restricted_sha256": "589cebb22920646d8503e2d904d21568660330a6628cbf62020ccff6d2ad7368"
+}

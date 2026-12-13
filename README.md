@@ -1,38 +1,47 @@
-# MBox — self-hosted Android VPN over QUIC and HTTPS
+# MBox — v1.0.0-rc.2
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](docs/STATUS.md).
+> **Release candidate / prerelease. Not a stable release.**
 
-[Русский](README.ru.md) · [Android](docs/GETTING_STARTED.md) · [Server](docs/SERVER_QUICKSTART.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
+[Русская версия](README.ru.md) · [Release notes](RELEASE_NOTES.md) · [Documentation](docs/README.md) · [Security](security/README.md) · [Contributing](CONTRIBUTING.md)
 
-[Origin handbook](docs/ORIGIN_OPERATIONS.md) · [mboxctl commands](docs/MBOXCTL_REFERENCE.md) · [Tools](docs/TOOLS_REFERENCE.md) · [Security in plain language](security/README.md)
 
-**Breaking change from beta:** RC.1 hardens the cryptographic protocol. Upgrade Origin and client together; MBD3 support in beta.5.2 is not sufficient. Preserve profiles and keys. See [migration](docs/RC1_MBD3_ONLY.md).
+MBox is a self-hosted VPN system with an Android client, a trusted Origin server, optional HTTPS/FastCGI and QUIC ingress, subscription delivery and configured SOCKS5 egress. The current RC2 source path uses MBD3 over an authenticated Noise carrier and a logical APTCP session.
 
-Android 10+, ARM64, `io.mbox.android`. Published signed APKs are available from [GitHub Releases](https://github.com/RegSirius06/mbox/releases). No VPN account is bundled. The release identity is 1.0.0-rc.1, versionCode 15.
+## RC2 at a glance
 
-```text
-Android/TUN → HEV → Go core → MBD3/APTCP
-                 → Noise → QUIC/HTTP3 or HTTPS/Cronet (+ FastCGI)
-                 → Origin → allowlisted SOCKS5 exit
-```
+- **One logical session, replaceable carrier.** MBD3 carries the logical APTCP session above QUIC/HTTP3 or HTTPS/Cronet. An ordinary authenticated carrier replacement can preserve established TCP streams; it is not multipath and does not guarantee zero interruption.
+- **Unified recovery.** Manual reconnect, automatic recovery and planned promotion use one activation owner. RC2 can prepare one dormant authenticated alternate carrier in Active mode; promotion still requires authenticated RESUME and logical liveness verification.
+- **Bounded recovery.** Retry windows and the overall recovery budget are finite. After repeated authenticated RESUME rejection, the client may start a fresh logical session; old TCP streams cannot survive a fresh session.
+- **UDP.** Association control stays in the reliable logical mux. Payload may use authenticated QUIC DATAGRAM or STREAMS fallback. UDP remains best-effort; strict DATAGRAM mode may drop packets when unavailable.
+- **Android UX.** RC2 adds profile/subscription workflow improvements, stability guidance, notification settings and quick-settings entry points. Android scheduling, Doze, Lockdown and OEM behaviour remain platform constraints.
+- **Origin operations.** The installer includes dependency bootstrap for the tested Ubuntu/Debian path and explicit backup/restore operations. See the acceptance report for its exact scope.
+- **Formal research.** Lean v3.3 checks twelve claims against a pinned 17-rule symbolic Noise/BIND/RESUME model: eleven universal trace claims and one honest-RESUME reachability witness. This is not a proof of the executable implementation.
 
-## Features
+Subscription JSON v1 is no longer served; use v2. Subscription schema versions (`v1`/`v2`) are distinct from the MBD3 wire generation and the application release number.
 
-- MBD3: one logical APTCP session above the authenticated Noise carrier; ordinary QUIC/HTTPS replacement can preserve established TCP streams and UDP associations. No multipath or zero-outage guarantee.
-- Transport AUTO races available protected QUIC/HTTPS candidates at initial selection and recovery, even during QUIC cooldown. Only the first authenticated winner opens a carrier. Adaptive QUIC cooldown (30/60/120/300 s with jitter), two separated successful checks and final preflight govern promotion from healthy HTTPS; scheduled failback is disabled while Android sleeps.
-- Recovery: three consecutive rejected RESUMEs (404/410 after authenticated preflight) trigger a local budget decision to try a fresh MBD3 session. This is not authenticated proof of logical-session loss. General recovery has five windows and a 28 min 40 s target elapsed budget, subject to Android scheduling; full physical offline waits for network events instead. Active health checks wake on outer error/new traffic; 10 s active probe interval and 10 s timeout are policy parameters, not SLA.
-- MBD3 is mandatory; MBD2 fallback and protocol selection removed. Manual QUIC/HTTPS excludes transport fallback.
-- UDP: association control stays in the reliable logical mux; packet payload is sent on the active carrier, using authenticated QUIC DATAGRAM or STREAMS fallback. In-flight UDP can be lost/reordered. Strict DATAGRAM mode may drop UDP; no physical-network UDP bypass.
-- Origin requires MBD3. MBD1/MBD2 OPEN is rejected. Subscription v2, explicit `egress_id`, authenticated control, application ID and publisher signing identity remain.
-- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, direct physical-network updater and signed APK verification retained; Android Lockdown blocks direct updates. Temporary periodic CPU/RAM/battery instrumentation has been removed; passive event and connection diagnostics remain. The home footer displays the installed APK version and release type (Alpha/Beta/RC/Stable/Lab), without a network request.
+## Components and platform scope
 
-## Getting started
+- **Android:** Android 10+, ARM64, package `io.mbox.android`; the Android client is part of the MBox RC2 release line.
+- **Origin:** Linux server that authenticates MBD3 sessions, enforces account and explicit egress policy, and forwards to configured SOCKS5 exits. MBD1/MBD2 OPEN is rejected.
+- **Ingress:** optional HTTPS/FastCGI relay (including a separately operated REG.RU shared-hosting deployment) and QUIC gateway. They are ingress paths, not final egress.
+- **Web Control Center:** browser-based administration panel for Origin. It is part of the RC2 administration stack; it is not a browser VPN client.
+- **Desktop:** this RC2 branch is not a packaged Windows/Linux GUI release. A separate desktop development line must be evaluated independently.
 
-Install in place with the original signer; import an administrator-issued `mbox://` profile or secret HTTPS subscription, choose a profile and connect. Transport AUTO is recommended. Subscription v1 is no longer served; use v2. MBD1 is unsupported.
+## Security and known limitations
 
-## Known limitations
+The formal results are symbolic and tied to the pinned model. They do not prove computational security, Go/Android refinement, physical leak-freedom, availability, traffic indistinguishability, SOCKS5 exit security or mesh networking.
 
-REG.RU FastCGI HTTP 500, CPU/worker quotas and HTTPS comfort during restrictive networks remain open. No guarantee of uninterrupted application traffic or universal network availability. An unavailable SOCKS egress is not cured by a transport or protocol change. Physical leak/Lockdown, long sleep, matched power measurements and independent security review remain incomplete. See the acceptance checkpoint.
+The physical Android audit found scenarios with no direct user Internet traffic and other scenarios with direct DNS/TCP observations, especially around cold start/manual stop-start and one full outage. Do not claim absolute no-leak behaviour. Long-transport CI jobs were skipped in the recorded run. The tested Origin install did not verify end-to-end egress because its test SOCKS5 upstream was unavailable.
 
-[Release notes](RELEASE_NOTES.md) · [Checklist](RELEASE_CHECKLIST.md) · [Migration](docs/RC1_MBD3_ONLY.md) · [Issues](https://github.com/RegSirius06/mbox/issues) · [Contributing](CONTRIBUTING.md). Never publish credentials, secret subscriptions, keys or raw logs.
+## Start here
+
+- [User guide](docs/GETTING_STARTED.md)
+- [Origin installation and operations](docs/SERVER_QUICKSTART.md) · [operator handbook](docs/ORIGIN_OPERATIONS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [RC2 acceptance and remaining gates](docs/STATUS.md)
+- [RC2 release notes](RELEASE_NOTES.md)
+- [Security overview](security/README.md)
+- [RC2 theorem catalogue](security/rc2/THEOREMS.md)
+
+Never publish profiles, subscription URLs, PSKs, private keys, HMAC keys, databases or raw diagnostic logs. Use the private vulnerability-reporting path for security issues.

@@ -1,14 +1,17 @@
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+# Noise in MBox — RC2 protocol context
 
-Noise remains the outer authenticated encryption for both MBD2 and MBD3. MBD3 adds an inner APTCP session and authenticated logical binding/resume. Older OPEN examples are not current compatibility contracts.
+
+RC2 retains `Noise_NKpsk0_25519_AESGCM_SHA256` as the authenticated cryptographic carrier for MBD3. The current logical-session lifecycle adds BIND and RESUME binding above Noise. The detailed beta.2 derivation notes below are historical protocol background, not a complete RC2 specification or compatibility promise. See [RC2 theorem catalogue](../security/rc2/THEOREMS.md) and [formal architecture boundary](../security/rc2/ARCHITECTURE.md).
+
+> **Historical beta.5.2 snapshot:** Android versionCode 14 and its acceptance status describe that beta build only. They are not RC2 release metadata. See [current RC2 status](STATUS.md).
+
+The RC2 path uses Noise as the authenticated cryptographic carrier for MBD3. The beta-era MBD2 examples below are historical and do not imply an MBD2 fallback; RC2 rejects legacy MBD1/MBD2 OPEN.
 
 > Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
 
-# MBox beta.2 cryptography: Noise-only
+## Historical beta.2 cryptography background (not the RC2 compatibility contract)
 
-<!-- MBOX-BETA4-CURRENT-DOCS -->
-> **Version context:** Earlier beta descriptions below are historical. See [current architecture](ARCHITECTURE.md), [UDP](UDP.md) and [beta.5.1 status](BETA51_STATUS.md) for the current transport and acceptance limits.
+> **Historical beta.4 note:** the old transport description below predates the RC2 MBD3 recovery architecture. Use [current architecture](ARCHITECTURE.md), [UDP](UDP.md) and [RC2 acceptance](STATUS.md) for current behaviour.
 
 
 [Русская версия](ru/NOISE.md)

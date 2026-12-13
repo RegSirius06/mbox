@@ -245,18 +245,22 @@ final class SubscriptionStore {
     static String[] subscriptionLabels(Context c) throws Exception {
         List<String> list = ids(c);
         String[] labels = new String[list.size()];
-        for (int i = 0; i < list.size(); i++) {
-            String id = list.get(i);
-            JSONObject doc = cached(c,id);
-            JSONArray ps = doc.getJSONArray("profiles");
-            ProfileStore.Candidate candidate = ProfileStore.parseLink(ps.getJSONObject(0).getString("link"));
-            String prefix = id.equals(activeId(c)) ? "● " : "";
-            String name = doc.optString("name", candidate.name);
-            if (name.codePointCount(0, name.length()) > 50) name = name.substring(0, name.offsetByCodePoints(0, 50));
-            labels[i] = prefix + ProfileFlag.label(name) + UiLanguage.text(c,
-                    " · " + ps.length() + " connections", " · " + ps.length() + " подключений");
-        }
+        for (int i = 0; i < list.size(); i++) labels[i] = subscriptionLabel(c,list.get(i));
         return labels;
+    }
+    static String subscriptionLabel(Context c, String id) throws Exception {
+        return subscriptionLabel(c, id, true);
+    }
+    static String subscriptionLabel(Context c, String id, boolean selectedMarker) throws Exception {
+        JSONObject doc = cached(c,id);
+        JSONArray ps = doc.getJSONArray("profiles");
+        ProfileStore.Candidate candidate = ProfileStore.parseLink(ps.getJSONObject(0).getString("link"));
+        String prefix = selectedMarker && id.equals(activeId(c)) ? ProfilePickerLabels.SELECTED : "";
+        String name = doc.optString("name", candidate.name);
+        if (name.isEmpty()) name = candidate.name;
+        if (name.codePointCount(0, name.length()) > 50) name = name.substring(0, name.offsetByCodePoints(0, 50));
+        return prefix + ProfileFlag.label(name) + UiLanguage.text(c,
+                " · " + ps.length() + " connections", " · " + ps.length() + " подключений");
     }
     static String[] labels(Context c, String id) throws Exception {
         JSONArray ps = cached(c,id).getJSONArray("profiles");
@@ -264,9 +268,26 @@ final class SubscriptionStore {
         for (int i = 0; i < labels.length; i++) {
             JSONObject p = ps.getJSONObject(i);
             String name = p.optString("name", "Вход " + (i + 1));
-            labels[i] = (id.equals(activeId(c)) && p.getString("id").equals(selectedEndpoint(c,id)) ? "● " : "") + ProfileFlag.label(name);
+            if (name.isEmpty()) name = "Вход " + (i + 1);
+            labels[i] = (id.equals(activeId(c)) && p.getString("id").equals(selectedEndpoint(c,id))
+                    ? ProfilePickerLabels.SELECTED : "") + ProfileFlag.label(name);
         }
         return labels;
+    }
+    static final class ProbeEntry {
+        final String label;
+        final ProfileStore.Candidate candidate;
+        ProbeEntry(String label, ProfileStore.Candidate candidate) { this.label=label; this.candidate=candidate; }
+    }
+    static List<ProbeEntry> probeEntries(Context c,String id) throws Exception {
+        JSONArray ps=cached(c,id).getJSONArray("profiles");
+        ArrayList<ProbeEntry> entries=new ArrayList<>();
+        for(int i=0;i<ps.length();i++) {
+            JSONObject p=ps.getJSONObject(i);
+            ProfileStore.Candidate candidate=ProfileStore.parseLink(p.getString("link"));
+            entries.add(new ProbeEntry(ProfileFlag.label(p.optString("name",candidate.name)),candidate));
+        }
+        return entries;
     }
     /** Activate selected endpoint by generating the same runtime config as mbox://. */
     static void selectEndpoint(Context c, String id, int index) throws Exception {

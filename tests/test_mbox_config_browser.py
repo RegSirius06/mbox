@@ -119,7 +119,32 @@ def test_apply_failure_rolls_back_config_and_route(tmp_path,monkeypatch):
             {'section':'subscription','key':'public_url','value':'https://lupka.zalupka.fun/api/v2'}], 'APPLY')
     assert cp_path.read_bytes()==CONFIG
     assert caddy_path.read_text()==route
-    assert rollback_calls == [['systemctl','reload','caddy.service']]
+    assert rollback_calls == []  # validation failed before any reload
+
+
+def test_failed_caddy_reload_restores_files_and_reloads_old_route(tmp_path,monkeypatch):
+    import hashlib
+    cp_path=tmp_path/'mbox.conf';cp_path.write_bytes(CONFIG)
+    route='lupka.zalupka.fun {\n    handle /mbox/sub/* {\n        reverse_proxy 127.0.0.1:18450\n    }\n}\n'
+    caddy_path=tmp_path/'Caddyfile';caddy_path.write_text(route)
+    monkeypatch.setattr(config,'CONFIG',cp_path)
+    monkeypatch.setattr(config,'CADDY',caddy_path)
+    monkeypatch.setattr(config,'BACKUPS',tmp_path/'backups')
+    reloads=[]
+    def fail_first_reload(args):
+        if args[:2]==['systemctl','reload']:
+            reloads.append(caddy_path.read_text())
+            if len(reloads)==1:
+                raise RuntimeError('mock reload failure')
+    monkeypatch.setattr(config,'call',fail_first_reload)
+    with pytest.raises(RuntimeError, match='mock reload failure'):
+        config.apply(hashlib.sha256(CONFIG).hexdigest(),[
+            {'section':'subscription','key':'public_url','value':'https://lupka.zalupka.fun/api/v2'}], 'APPLY')
+    assert cp_path.read_bytes()==CONFIG
+    assert caddy_path.read_text()==route
+    assert len(reloads)==2 and '/api/v2/*' in reloads[0] and reloads[1]==route
+
+
 
 
 def test_apply_prevents_stale_revisions_and_unknown_keys(tmp_path,monkeypatch):

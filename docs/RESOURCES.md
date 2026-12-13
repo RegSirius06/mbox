@@ -1,5 +1,6 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 <!-- MBOX-BETA52-DOCS -->
-> **Historical beta.5.2 reference.** Examples concern the earlier release; see the current RC.1 [guide](GETTING_STARTED.md) and [acceptance status](STATUS.md).
 
 Use matched workload and same handset; do not sum app PSS with process RSS or interpret whole-device current as VPN-only power. Temporary five-minute samplers were used during private acceptance and are removed from release code. FastCGI resource acceptance remains open.
 

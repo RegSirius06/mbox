@@ -172,23 +172,38 @@ final class UpdatePanel extends LinearLayout {
 
     static void addBetaToggle(Activity a, LinearLayout content) {
         if (!ReleaseUpdates.production(a)) return;
+        float density = a.getResources().getDisplayMetrics().density;
+        int pad = Math.round(18 * density);
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(pad, pad, pad, pad);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(a.getColor(R.color.mbox_surface));
+        bg.setCornerRadius(Math.round(17 * density));
+        bg.setStroke(Math.max(1, Math.round(density)), a.getColor(R.color.mbox_border));
+        card.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Math.round(12 * density);
+        content.addView(card, lp);
         TextView heading = new TextView(a);
         heading.setText(UiLanguage.text(a, "Participation in testing", "Участие в тестировании"));
         heading.setTextSize(16);
         heading.setTextColor(a.getColor(R.color.mbox_text));
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
-        content.addView(heading);
+        card.addView(heading);
         Switch toggle = new Switch(a);
         toggle.setText(UiLanguage.text(a, "Include prereleases", "Получать предварительные версии"));
+        toggle.setTextColor(a.getColor(R.color.mbox_text));
+        toggle.setPadding(0,Math.round(6*density),0,Math.round(6*density));
         toggle.setChecked(ReleaseUpdates.beta(a));
         toggle.setOnCheckedChangeListener((button, checked) -> ReleaseUpdates.setBeta(a, checked));
-        content.addView(toggle);
+        card.addView(toggle);
         TextView warning = new TextView(a);
         warning.setText(UiLanguage.text(a,
-                "Alpha, Beta and RC may contain bugs. Enable this only if you want to participate in testing. When disabled, stable releases are preferred; if none are available, prereleases may still be offered.",
-                "Alpha, Beta и RC могут содержать ошибки. Включайте только при готовности участвовать в тестировании. При выключенном переключателе предпочтение отдаётся стабильным версиям; если их нет, могут предлагаться предварительные версии."));
-        warning.setTextSize(14);
+                "Alpha, Beta and RC may contain bugs. Off prefers stable releases; prereleases are offered if no stable release exists.",
+                "Alpha, Beta и RC могут содержать ошибки. Выкл. — предпочтение стабильных версий; если их нет, предлагаются предварительные."));
+        warning.setTextSize(13);
         warning.setTextColor(a.getColor(R.color.mbox_muted));
-        content.addView(warning);
+        card.addView(warning);
     }
 }

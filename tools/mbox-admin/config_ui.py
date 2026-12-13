@@ -227,25 +227,41 @@ def apply(revision, changes, confirmation):
             os.chmod(location/'Caddyfile',0o600)
         # Materialize config, validate, stage Caddy, then reload once.
         touched_origin=any(s not in ('quic','subscription') for s,k,v in edits)
+        caddy_staged = caddy_reload_attempted = origin_sync_attempted = False
         try:
             atomic(CONFIG,proposed)
             call(['/usr/local/bin/mboxctl','config','validate'])
             if any(s == 'subscription' for s,k,v in edits):
                 call(['/usr/local/bin/mbox-subscription','check'])
             if caddy_new is not None:
+                caddy_staged = True
                 atomic(CADDY,caddy_new)
                 call(['caddy','validate','--config',str(CADDY)])
+                caddy_reload_attempted = True
                 call(['systemctl','reload','caddy.service'])
             if touched_origin:
+                origin_sync_attempted = True
                 call(['/usr/local/bin/mboxctl','sync','--restart'])
                 call(['systemctl','is-active','--quiet','mbox-server.service'])
-        except Exception:
+        except Exception as original:
             atomic(CONFIG,old)
-            if caddy_old is not None:
+            if caddy_staged:
                 atomic(CADDY,caddy_old)
-                subprocess.run(['systemctl','reload','caddy.service'],timeout=25,check=False)
-            if touched_origin:
-                subprocess.run(['/usr/local/bin/mboxctl','sync','--restart'],timeout=25,check=False)
+            # Never reload/restart a service that was not touched. An attempted
+            # reload may have partially succeeded, even if its command failed.
+            rollback_failed = []
+            if caddy_reload_attempted:
+                try:
+                    call(['systemctl','reload','caddy.service'])
+                except Exception:
+                    rollback_failed.append('Caddy')
+            if origin_sync_attempted:
+                try:
+                    call(['/usr/local/bin/mboxctl','sync','--restart'])
+                except Exception:
+                    rollback_failed.append('MBox Origin')
+            if rollback_failed:
+                raise RuntimeError('Previous files restored; runtime rollback failed: ' + ', '.join(rollback_failed)) from original
             raise
         return {'ok':True,'backup':str(location),'restart_origin':touched_origin,
                 'url_changed':old_path!=new_path,

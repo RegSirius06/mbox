@@ -45,5 +45,6 @@ def test_one_off_alerts_use_dark_theme():
     assert (ROOT/'android/app/src/main/res/values/styles.xml').is_file()
 
 def test_all_subscriptions_refresh_moved_to_profiles():
-    assert 'this::showSubscriptions' in MAIN
+    assert 'showSubscriptionActions(id)' in MAIN
+    assert 'SubscriptionStore.ids(this)' in MAIN
     assert 'refreshSubscription(true)' in MAIN

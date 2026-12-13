@@ -1,11 +1,10 @@
-# Testing — MBox 1.0.0-rc.1
+# Testing — MBox 1.0.0-rc.2
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+[Русский](ru/TESTING.md) · [Checklist](../RELEASE_CHECKLIST.md) · [Acceptance status](STATUS.md)
 
-[Русский](ru/TESTING.md) · [Checklist](../RELEASE_CHECKLIST.md) · [Evidence](STATUS.md)
 
-Run from the repository root and record the actual commit and environment:
+Run checks from the exact reviewed source commit and record the commit SHA, tool versions, platform and environment. The commands below are a general CI/local verification outline; use the workflow for the authoritative job configuration.
 
 ```bash
 git diff --check
@@ -16,12 +15,21 @@ python3 -m pytest -q tests
 for d in common/noise common/controlmeta common/flowctl common/wire common/udpwire common/dgram common/mbd3 common/aptcpbridge lab/aptcp client server relay; do
   (cd "$d" && go vet . && go test -race .) || exit 1
 done
-MBOX_MBD3_E2E=1 MBOX_MBD3_GATEWAYS=1 MBOX_MBD3_UDP=1 go test -race -count=3 -run '^TestMBD3HTTPIndependentSessions$' -timeout=10m ./server
 (cd native-quic && go vet ./... && go test -race -count=1 ./...)
 ```
 
-Protected adapter E2E is not real Android QUIC/Cronet. Verify MBD2 OPEN rejection and MBD3 on the intended Origin, actual signed in-place upgrade, all transport modes, UDP, profile switching, explicit egress, subscription v2, rejected old OPEN, invalid credentials and route.
+Android builds require the configured Java/Android SDK/NDK environment. A successful CI build is not a signed production artifact. Verify the exact APK signer, package identity, versionName/versionCode, VCS revision and checksum separately.
 
-Use controlled, authorized staging for restart, QUIC loss, HTTPS errors, prolonged offline, sleep/Doze, process crash, fallback and fresh install/rollback. Observe the first useful application response and absence of physical leaks, not just state transitions. Record time to carrier loss, RESUME decision, fresh core, verified path and actual response. Keep TUN/HEV during recovery; verify STOP cancellation. Compare power/resources on matched device/network/workload, not mixed periods. Follow [physical plan](ANDROID_FAIL_CLOSED_TEST_PLAN.md).
+## RC2 evidence recorded
 
-Do not treat skipped jobs, a real reboot report, or a previous commit's CI as final release acceptance. See [status](STATUS.md) for precise evidence and open issues.
+The merged PR CI run recorded 14 successful checks and two skipped `long-transport` jobs. Go tests/race, fuzz smoke, native QUIC, Python, Android and secret scan succeeded. The two skipped jobs do not establish long-duration transport/soak behaviour.
+
+Lean v3.3 verification is separate from application CI. It checks the pinned symbolic source model, not Go/Android refinement. See [formal evidence](../security/rc2/evidence/v3.3/) and [the theorem catalogue](../security/rc2/THEOREMS.md).
+
+## Physical and staging tests
+
+Use controlled, authorized staging for carrier loss, QUIC/HTTPS failures, prolonged offline, sleep/Doze, process termination, manual stop/start, fresh install/upgrade/restore and explicit egress. Observe actual application traffic and packet captures, not only UI state transitions. Record the first useful application response, carrier path, RESUME decision, fresh-core transition and physical IPv4/IPv6/DNS/UDP traffic.
+
+The RC2 physical audit is mixed: some failover scenarios showed no direct user Internet traffic, while other scenarios showed direct DNS/TCP. The Origin installation test did not verify end-to-end egress because its test SOCKS5 upstream was unavailable. See [status](STATUS.md).
+
+Never mark a skipped job or untested device scenario PASS. Do not claim a universal no-leak property from a unit test, CI result or symbolic proof.

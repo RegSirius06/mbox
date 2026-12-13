@@ -30,3 +30,26 @@ paths = [
 regexes = [
   '^0123456789abcdef0123456789abcdef$',
 ]
+
+[[rules.allowlists]]
+description = "Exact Lean type annotation false positives in RC2 delivery composition"
+condition = "AND"
+regexTarget = "line"
+paths = [
+  "^security/rc2/mbox-rc2-formal/noise-control-bridge-v1/lean/RC2DeliveryComposition\\.lean$",
+]
+regexes = [
+  "^\\s*\\(key\\s*:\\s*MBoxRC2Nonce\\.Scope E → K\\)\\s*$",
+]
+
+[[rules.allowlists]]
+description = "Exact historical synthetic annotation fixtures in RC2 Gitleaks regression test"
+condition = "AND"
+regexTarget = "line"
+paths = [
+  '^tests/test_ci_supply_chain\.py$',
+]
+regexes = [
+  "^\\s*'    \\(key\\s*:\\s*MBoxRC2Nonce\\.Scope E → K\\)'$",
+  "^\\s*'    \\(key\\s*:\\s*MBoxRC2Nonce\\.Scope E → Secret\\)'$",
+]

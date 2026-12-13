@@ -1,0 +1,29 @@
+{
+  "repository": "RegSirius06/mbox",
+  "protocol": "d560aff996567faafc68569a97faaae097cbe711",
+  "checkpoint": "b3d5fa80e23d2f6a20a7de302ad6db994777d168",
+  "research_diff": {
+    "commits": 2,
+    "files": 120,
+    "all_under": "security/rc2/"
+  },
+  "develop_rc2_snapshot": "89c72e758f854a5240abce7764240ee59e59504a",
+  "protocol_to_develop_commits": 8,
+  "protocol_to_develop_files": [
+    "android/app/src/main/AndroidManifest.xml",
+    "android/app/src/main/java/io/mbox/android/MBoxVpnService.java",
+    "android/app/src/main/java/io/mbox/android/MainActivity.java",
+    "android/app/src/main/java/io/mbox/android/MaintenanceAdvice.java",
+    "android/app/src/main/java/io/mbox/android/NotificationSettings.java",
+    "android/app/src/main/java/io/mbox/android/StabilitySettings.java",
+    "docs/RC2_ORIGIN_INSTALL_ACCEPTANCE.md",
+    "docs/RC2_PHYSICAL_LEAK_AUDIT.md",
+    "install.sh",
+    "tests/test_rc2_advice_policy_runtime.py",
+    "tests/test_rc2_guide_completion.py",
+    "tests/test_rc2_notification_rework.py",
+    "tests/test_rc2_notification_settings.py",
+    "tests/test_rc2_ux_maintenance.py",
+    "tools/check-source-layout.py"
+  ]
+}

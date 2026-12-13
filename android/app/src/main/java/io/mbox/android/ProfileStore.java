@@ -112,6 +112,30 @@ public final class ProfileStore {
         RuntimeMaterialization(File config,File dir){configFile=config;directory=dir;}
         @Override public void close(){deleteTree(directory);}
     }
+    static RuntimeMaterialization materializeProbeConfig(Context c, Candidate x) throws Exception {
+        if (x.requiresDangerousConsent() || !"cronet".equals(x.androidHttpStack) ||
+                !"https".equalsIgnoreCase(new URI(x.endpoint).getScheme()))
+            throw new SecurityException("Unsupported profile for protected probe");
+        File dir=Files.createTempDirectory(c.getCacheDir().toPath(),"mbox-probe-").toFile();
+        boolean ok=false;
+        try {
+            JSONObject transport=new JSONObject().put("listen",AppRuntime.socksListen()).put("url",x.endpoint);
+            if (!x.egressId.isEmpty()) transport.put("egress_id",x.egressId);
+            JSONObject crypto=new JSONObject().put("client_id",x.clientId)
+                    .put("psk_file","stdin").put("server_public_key_file","stdin");
+            JSONObject config=new JSONObject().put("transport",transport).put("crypto",crypto)
+                    .put("camouflage",x.camouflage).put("diagnostics",new JSONObject());
+            File path=new File(dir,"client.json");
+            writePrivateFile(path,config.toString());
+            ok=true;
+            return new RuntimeMaterialization(path,dir);
+        } finally { if(!ok) deleteTree(dir); }
+    }
+    static void writeProbeKeys(Candidate x, java.io.OutputStream out) throws Exception {
+        byte[] psk=decodeHex(x.psk), pub=decodeHex(x.serverPublicKey);
+        try { out.write(psk); out.write(pub); out.flush(); }
+        finally { java.util.Arrays.fill(psk,(byte)0); java.util.Arrays.fill(pub,(byte)0); }
+    }
     public static File profileDir(Context c){return new File(c.getFilesDir(),"profile");}
     public static File configFile(Context c){return new File(profileDir(c),"client.json");}
     public static boolean hasProfile(Context c){return configFile(c).isFile();}

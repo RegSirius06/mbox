@@ -38,4 +38,5 @@ def test_final_notification_and_selected_marker_wiring():
     assert 'if (state == State.CONNECTED) return "Connected via " + activeTransport' in service
     assert 'ForegroundColorSpan(context.getColor(R.color.mbox_accent))' in picker
     assert '0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE' in picker
-    assert ui.count('ProfilePickerLabels.color(this,') == 2
+    assert ui.count('ProfilePickerLabels.color(') == 1
+    assert 'ExpandableListView' in ui

@@ -1,7 +1,11 @@
-# Subscriptions — 1.0.0-rc.1
+# Subscriptions — MBox 1.0.0-rc.2
+
+
+Subscription JSON v2 remains a separate format version from MBD3 and the application release. RC2 requires explicit `transport.egress_id` and authenticated MBD3 OPEN. The source/build metadata caveat above applies to the app/CLI labels, not to the subscription JSON version.
+
 
 <!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+> **1.0.0-rc.2 — release candidate (prerelease), not stable.** Android versionCode 16. [Acceptance status](STATUS.md).
 
 [Русский](ru/MBOX_SUBSCRIPTIONS.md) · [Admin](ADMIN.md)
 

@@ -1,4 +1,8 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 # 1.0.0-rc.1 updater: direct physical network (#31)
+
+
 
 [Русский](ru/RC1_UPDATER.md) · [Security](SECURITY.md)
 

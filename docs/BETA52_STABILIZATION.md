@@ -1,7 +1,10 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 # beta.5.2 stabilization — implementation and acceptance
 
+
+
 <!-- MBOX-BETA52-DOCS -->
-> Historical beta.5.2 or earlier material. Current RC.1 requirements: [status](STATUS.md). Results and commands below belong to the original version.
 
 Base bb3cf886171c. Issues #33, #36, #41, #54, #57, #58.
 

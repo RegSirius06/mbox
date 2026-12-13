@@ -29,9 +29,9 @@ public final class Beta51DiagnosticsHarness {
         check(ProfileFlag.label("Дания 🇩🇰").equals("Дания 🇩🇰"));
         check(ProfileFlag.label("🚀 Custom").equals("🚀 Custom"));
         check(ProfileFlag.label("☀️ Custom").equals("☀️ Custom"));
-        check(ProfileFlag.label("Kazakhstan 1").equals("○ Kazakhstan 1"));
-        check(ProfileFlag.label("dk").equals("○ dk"));
-        check(ProfileFlag.label(null).equals("○"));
+        check(ProfileFlag.label("Kazakhstan 1").equals("Kazakhstan 1"));
+        check(ProfileFlag.label("dk").equals("dk"));
+        check(ProfileFlag.label(null).isEmpty());
         System.out.println("Beta51Diagnostics OK");
     }
 }

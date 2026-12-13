@@ -17,7 +17,7 @@ def test_one_global_subscription_marker_and_local_profile_collection():
 def test_profile_switch_prevents_connect_during_credential_replacement():
     main=(ANDROID/'MainActivity.java').read_text()
     assert 'subscriptionConnecting = true;' in main
-    assert 'connectButton.setEnabled(hasProfile && !subscriptionConnecting' in main
+    assert 'connectButton.setEnabled(!subscriptionConnecting' in main
     assert 'subscriptionConnecting = false; uiMessage = "Profile selected"' in main
 
 def test_legacy_open_is_rejected_and_unrouted_tcp_udp_never_dial_default():
@@ -45,7 +45,7 @@ def test_connect_button_reacts_immediately_and_throttles_duplicate_starts():
     main=(ANDROID/'MainActivity.java').read_text()
     assert 'if (connectPending) return;' in main
     assert 'connectRequestedAt = android.os.SystemClock.elapsedRealtime();' in main
-    assert 'connectButton.setEnabled(hasProfile && !subscriptionConnecting && !connectPending' in main
+    assert 'connectButton.setEnabled(!subscriptionConnecting && !connectPending' in main
     assert 'if (result == RESULT_OK) startVpn();' in main
     assert 'VPN permission denied' in main
     assert 'Could not start VPN service' in main

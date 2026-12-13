@@ -1,0 +1,1044 @@
+{
+  "total_slots": 99,
+  "good_slots": 75,
+  "rounds": 5,
+  "rule_checks": [
+    {
+      "rule": "ProvisionOrigin",
+      "guard_variables": [
+        "~s"
+      ],
+      "known_good_variables": [
+        "~s"
+      ],
+      "obligations": [
+        {
+          "fact": "Origin",
+          "slot": 1,
+          "variables": [
+            "~s"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": []
+        }
+      ]
+    },
+    {
+      "rule": "Provision",
+      "guard_variables": [
+        "~c",
+        "~ident"
+      ],
+      "known_good_variables": [
+        "s",
+        "~c",
+        "~ident"
+      ],
+      "obligations": [
+        {
+          "fact": "Cred",
+          "slot": 1,
+          "variables": [
+            "~c"
+          ]
+        },
+        {
+          "fact": "Cred",
+          "slot": 2,
+          "variables": []
+        },
+        {
+          "fact": "Cred",
+          "slot": 4,
+          "variables": [
+            "~ident"
+          ]
+        },
+        {
+          "fact": "ServerCred",
+          "slot": 1,
+          "variables": [
+            "~c"
+          ]
+        },
+        {
+          "fact": "ServerCred",
+          "slot": 2,
+          "variables": [
+            "s"
+          ]
+        },
+        {
+          "fact": "ServerCred",
+          "slot": 4,
+          "variables": [
+            "~ident"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "~c"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "~ident"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "RevealPSK",
+      "guard_variables": [],
+      "known_good_variables": [
+        "c",
+        "ident",
+        "p",
+        "s"
+      ],
+      "obligations": [
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "p"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "RevealStatic",
+      "guard_variables": [],
+      "known_good_variables": [
+        "s"
+      ],
+      "obligations": [
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "s"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ClientOpen",
+      "guard_variables": [
+        "~x"
+      ],
+      "known_good_variables": [
+        "c",
+        "ident",
+        "rs",
+        "~x"
+      ],
+      "obligations": [
+        {
+          "fact": "IState",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "IState",
+          "slot": 2,
+          "variables": [
+            "~x"
+          ]
+        },
+        {
+          "fact": "IState",
+          "slot": 3,
+          "variables": []
+        },
+        {
+          "fact": "IState",
+          "slot": 5,
+          "variables": []
+        },
+        {
+          "fact": "IState",
+          "slot": 6,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "c",
+            "ident"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ServerOpenHandshake",
+      "guard_variables": [
+        "~sid",
+        "~y"
+      ],
+      "known_good_variables": [
+        "c",
+        "ident",
+        "s",
+        "xpub",
+        "~sid",
+        "~y"
+      ],
+      "obligations": [
+        {
+          "fact": "PendingInitialRoot",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "PendingInitialRoot",
+          "slot": 2,
+          "variables": [
+            "~sid"
+          ]
+        },
+        {
+          "fact": "PendingInitialRoot",
+          "slot": 3,
+          "variables": []
+        },
+        {
+          "fact": "PendingInitialRoot",
+          "slot": 4,
+          "variables": []
+        },
+        {
+          "fact": "PendingInitialRoot",
+          "slot": 5,
+          "variables": []
+        },
+        {
+          "fact": "PendingInitialRoot",
+          "slot": 8,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "PendingInitialRoot",
+          "slot": 9,
+          "variables": [
+            "~sid"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "RegisterInitialRoot",
+      "guard_variables": [],
+      "known_good_variables": [
+        "c",
+        "controlKey",
+        "ct2",
+        "hf",
+        "ident",
+        "sid",
+        "ypub"
+      ],
+      "obligations": [
+        {
+          "fact": "ServerRootPending",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ServerRootPending",
+          "slot": 2,
+          "variables": [
+            "sid"
+          ]
+        },
+        {
+          "fact": "ServerRootPending",
+          "slot": 3,
+          "variables": [
+            "controlKey"
+          ]
+        },
+        {
+          "fact": "ServerRootPending",
+          "slot": 6,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "ServerCarrierKey",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ServerCarrierKey",
+          "slot": 2,
+          "variables": [
+            "sid"
+          ]
+        },
+        {
+          "fact": "ServerCarrierKey",
+          "slot": 3,
+          "variables": [
+            "controlKey"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "c",
+            "ct2",
+            "ypub"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "sid"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ClientComplete",
+      "guard_variables": [],
+      "known_good_variables": [
+        "after1",
+        "c",
+        "ident",
+        "sid",
+        "x",
+        "xpub",
+        "ypub"
+      ],
+      "obligations": [
+        {
+          "fact": "ClientRootPending",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ClientRootPending",
+          "slot": 2,
+          "variables": [
+            "sid"
+          ]
+        },
+        {
+          "fact": "ClientRootPending",
+          "slot": 3,
+          "variables": []
+        },
+        {
+          "fact": "ClientRootPending",
+          "slot": 6,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "ClientCarrierKey",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ClientCarrierKey",
+          "slot": 2,
+          "variables": [
+            "sid"
+          ]
+        },
+        {
+          "fact": "ClientCarrierKey",
+          "slot": 3,
+          "variables": []
+        }
+      ]
+    },
+    {
+      "rule": "RevealCarrierControlKey",
+      "guard_variables": [],
+      "known_good_variables": [
+        "c",
+        "controlKey",
+        "sid"
+      ],
+      "obligations": [
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "controlKey"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ClientBindProof",
+      "guard_variables": [
+        "~aptcpSID"
+      ],
+      "known_good_variables": [
+        "c",
+        "ident",
+        "root",
+        "rootKey",
+        "~aptcpSID"
+      ],
+      "obligations": [
+        {
+          "fact": "ClientBindSent",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ClientBindSent",
+          "slot": 2,
+          "variables": [
+            "root"
+          ]
+        },
+        {
+          "fact": "ClientBindSent",
+          "slot": 3,
+          "variables": [
+            "rootKey"
+          ]
+        },
+        {
+          "fact": "ClientBindSent",
+          "slot": 6,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "ClientBindSent",
+          "slot": 7,
+          "variables": [
+            "~aptcpSID"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "root",
+            "~aptcpSID"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ServerBindProof",
+      "guard_variables": [],
+      "known_good_variables": [
+        "aptcpSID",
+        "c",
+        "ident",
+        "root",
+        "rootKey"
+      ],
+      "obligations": [
+        {
+          "fact": "ServerRootBound",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ServerRootBound",
+          "slot": 2,
+          "variables": [
+            "root"
+          ]
+        },
+        {
+          "fact": "ServerRootBound",
+          "slot": 3,
+          "variables": [
+            "rootKey"
+          ]
+        },
+        {
+          "fact": "ServerRootBound",
+          "slot": 6,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "ServerRootBound",
+          "slot": 7,
+          "variables": [
+            "aptcpSID"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "aptcpSID",
+            "root"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ClientBindAccept",
+      "guard_variables": [],
+      "known_good_variables": [
+        "aptcpSID",
+        "c",
+        "ident",
+        "root",
+        "rootKey"
+      ],
+      "obligations": [
+        {
+          "fact": "ClientRootBound",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ClientRootBound",
+          "slot": 2,
+          "variables": [
+            "root"
+          ]
+        },
+        {
+          "fact": "ClientRootBound",
+          "slot": 3,
+          "variables": [
+            "rootKey"
+          ]
+        },
+        {
+          "fact": "ClientRootBound",
+          "slot": 6,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "ClientRootBound",
+          "slot": 7,
+          "variables": [
+            "aptcpSID"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ClientResumeOpen",
+      "guard_variables": [
+        "~rx"
+      ],
+      "known_good_variables": [
+        "aptcpSID",
+        "c",
+        "ident",
+        "root",
+        "rootKey",
+        "rs",
+        "~rx"
+      ],
+      "obligations": [
+        {
+          "fact": "IResume",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "IResume",
+          "slot": 2,
+          "variables": [
+            "root"
+          ]
+        },
+        {
+          "fact": "IResume",
+          "slot": 3,
+          "variables": [
+            "~rx"
+          ]
+        },
+        {
+          "fact": "IResume",
+          "slot": 4,
+          "variables": []
+        },
+        {
+          "fact": "IResume",
+          "slot": 6,
+          "variables": []
+        },
+        {
+          "fact": "IResume",
+          "slot": 7,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "c",
+            "ident",
+            "root"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ServerResumeHandshake",
+      "guard_variables": [
+        "~ry",
+        "~sid2"
+      ],
+      "known_good_variables": [
+        "c",
+        "ident",
+        "proof",
+        "root",
+        "s",
+        "xpub",
+        "~ry",
+        "~sid2"
+      ],
+      "obligations": [
+        {
+          "fact": "PendingResume",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 2,
+          "variables": [
+            "root"
+          ]
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 3,
+          "variables": [
+            "xpub"
+          ]
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 4,
+          "variables": [
+            "proof"
+          ]
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 5,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 6,
+          "variables": [
+            "~sid2"
+          ]
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 7,
+          "variables": []
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 8,
+          "variables": []
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 9,
+          "variables": []
+        },
+        {
+          "fact": "PendingResume",
+          "slot": 12,
+          "variables": [
+            "~sid2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ServerAuthorizeResume",
+      "guard_variables": [],
+      "known_good_variables": [
+        "aptcpSID",
+        "c",
+        "carrierKey2",
+        "ct2",
+        "hf2",
+        "ident",
+        "root",
+        "rootKey",
+        "sid2",
+        "xpub",
+        "ypub"
+      ],
+      "obligations": [
+        {
+          "fact": "AuthorizedResume",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 2,
+          "variables": [
+            "root"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 3,
+          "variables": [
+            "xpub"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 4,
+          "variables": [
+            "rootKey"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 5,
+          "variables": [
+            "ident"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 6,
+          "variables": [
+            "sid2"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 7,
+          "variables": [
+            "ypub"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 8,
+          "variables": [
+            "hf2"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 9,
+          "variables": [
+            "carrierKey2"
+          ]
+        },
+        {
+          "fact": "AuthorizedResume",
+          "slot": 12,
+          "variables": [
+            "ct2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "RegisterResumeCandidate",
+      "guard_variables": [],
+      "known_good_variables": [
+        "c",
+        "carrierKey2",
+        "ct2",
+        "hf2",
+        "ident",
+        "root",
+        "rootKey",
+        "sid2",
+        "xpub",
+        "ypub"
+      ],
+      "obligations": [
+        {
+          "fact": "ServerCarrierKey",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ServerCarrierKey",
+          "slot": 2,
+          "variables": [
+            "sid2"
+          ]
+        },
+        {
+          "fact": "ServerCarrierKey",
+          "slot": 3,
+          "variables": [
+            "carrierKey2"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "c",
+            "ct2",
+            "ypub"
+          ]
+        },
+        {
+          "fact": "Known",
+          "slot": 1,
+          "variables": [
+            "sid2"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "ClientResumeComplete",
+      "guard_variables": [],
+      "known_good_variables": [
+        "after1",
+        "c",
+        "ident",
+        "root",
+        "rx",
+        "sid2",
+        "xpub",
+        "ypub"
+      ],
+      "obligations": [
+        {
+          "fact": "ClientCarrierKey",
+          "slot": 1,
+          "variables": [
+            "c"
+          ]
+        },
+        {
+          "fact": "ClientCarrierKey",
+          "slot": 2,
+          "variables": [
+            "sid2"
+          ]
+        },
+        {
+          "fact": "ClientCarrierKey",
+          "slot": 3,
+          "variables": []
+        }
+      ]
+    }
+  ],
+  "rule_count": 17,
+  "freshness_scope": "selected PSK allocated only in Provision.~p, same fresh client; no RevealPSK of selected client before observation",
+  "masks": {
+    "AuthorizedResume": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true
+    ],
+    "ClientBindSent": [
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "ClientCarrierKey": [
+      true,
+      true,
+      true,
+      false,
+      false
+    ],
+    "ClientRootBound": [
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "ClientRootPending": [
+      true,
+      true,
+      true,
+      false,
+      false,
+      true
+    ],
+    "Cred": [
+      true,
+      true,
+      false,
+      true
+    ],
+    "IResume": [
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true
+    ],
+    "IState": [
+      true,
+      true,
+      true,
+      false,
+      true,
+      true
+    ],
+    "Known": [
+      true
+    ],
+    "Origin": [
+      true
+    ],
+    "PendingInitialRoot": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "PendingResume": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true
+    ],
+    "ServerCarrierKey": [
+      true,
+      true,
+      true,
+      false,
+      false
+    ],
+    "ServerCred": [
+      true,
+      true,
+      false,
+      true
+    ],
+    "ServerRootBound": [
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "ServerRootPending": [
+      true,
+      true,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "original_sha256": "a056a77791e9783873087ff1fc76a041f874c4a1a76c47487eb2c9a2cc537429",
+  "formula_names": [
+    "joint_server_root_chain",
+    "joint_client_root_chain",
+    "joint_registered_output_scope",
+    "joint_registered_key_families_disjoint",
+    "joint_matching_bind_has_matching_noise",
+    "joint_honest_resume_reachable",
+    "joint_resume_authorization_origin",
+    "joint_bind_origin",
+    "joint_completed_origin_or_credentials",
+    "joint_matched_control_knowledge_requires_reveal",
+    "joint_matched_directional_secrecy",
+    "joint_clean_resume_registration_chain"
+  ],
+  "source_goal": "All c root ep rk #i. ResumeAuthorized(c,root,ep,rk)@i ==>\n      (Ex #j. ResumeProofIssued(c,root,ep,rk)@j & #j < #i)\n    | (Ex #r. CarrierControlKeyRevealed(c,root,rk)@r & #r < #i)\n    | (Ex #r. RevealPSK(c)@r & #r < #i)\n    | (Ex pk ident #p #r. Profile(c,pk,ident)@p & RevealStatic(pk)@r & #r < #i)",
+  "scope": "Lean symbolic history and linear multiset model; original Tamarin replay and parser correspondence not certified"
+}

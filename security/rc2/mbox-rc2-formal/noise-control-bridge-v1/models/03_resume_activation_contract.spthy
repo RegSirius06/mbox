@@ -1,0 +1,201 @@
+theory MBox_RC2_Resume_Activation_Contract
+begin
+
+builtins: symmetric-encryption
+functions: mac/2
+
+rule ImportNoiseRootKeyInterface:
+  [ Fr(~c), Fr(~root), Fr(~rootKey) ]
+  --[ NoiseRootKeyInterfaceAssumed(~c,~root,~rootKey) ]->
+  [ !ClientRootKey(~c,~root,~rootKey),
+    !ServerRootKey(~c,~root,~rootKey),
+    !ClientHttpKey(~c,~root,~rootKey),
+    ClientRootPending(~c,~root,~rootKey),
+    ServerRootPending(~c,~root,~rootKey),
+    Out(<~c,~root>) ]
+
+rule ClientBindProof:
+  [ ClientRootPending(c,root,rootKey), Fr(~aptcpSID) ]
+  --[ ClientBindProofIssued(c,root,~aptcpSID,rootKey) ]->
+  [ ClientBindSent(c,root,rootKey,~aptcpSID),
+    Out(<root,~aptcpSID,
+      mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','client','NUL',~aptcpSID>)>) ]
+
+rule ServerBindProof:
+  [ ServerRootPending(c,root,rootKey),
+    In(<root,aptcpSID,
+      mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','client','NUL',aptcpSID>)>) ]
+  --[ ServerBindAccepted(c,root,aptcpSID,rootKey),
+      ServerBindProofIssued(c,root,aptcpSID,rootKey) ]->
+  [ !ServerRootBound(c,root,rootKey,aptcpSID),
+    Out(<root,aptcpSID,
+      mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','server','NUL',aptcpSID>)>) ]
+
+rule ClientBindAccept:
+  [ ClientBindSent(c,root,rootKey,aptcpSID),
+    In(<root,aptcpSID,
+      mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','server','NUL',aptcpSID>)>) ]
+  --[ ClientAPTBound(c,root,aptcpSID,rootKey) ]->
+  [ !ClientRootBound(c,root,rootKey,aptcpSID) ]
+
+rule RevealRootKey:
+  [ !ServerRootKey(c,root,rootKey) ]
+  --[ RootKeyRevealed(c,root,rootKey) ]->
+  [ Out(rootKey) ]
+
+/* Old root key authenticates the new initiator's public ephemeral.
+   Making the complete proof public over-approximates its real visibility.
+   Root identity/policy/liveness checks are abstracted at the interface. */
+rule ClientResumeIssue:
+  [ !ClientRootBound(c,root,rk,aptcpSID), Fr(~ep) ]
+  --[ ResumeIssued(c,root,~ep,rk) ]->
+  [ ClientResumePending(c,root,~ep),
+    Out(<c,root,~ep,mac(rk,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','carrier-resume-v2','NUL',root,~ep>)>) ]
+
+rule ServerAuthorizeResume:
+  [ !ServerRootBound(c,root,rk,aptcpSID),
+    In(<c,root,ep,mac(rk,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','carrier-resume-v2','NUL',root,ep>)>) ]
+  --[ ResumeAuthorized(c,root,ep,rk) ]->
+  [ Authorized(c,root,ep,rk) ]
+
+/* The resumed Noise handshake is an explicit ideal key-output interface.
+   The server generates fresh independent carrier control and UP key names.
+   The private Offer models delivery of matching authenticated key outputs,
+   not a message containing these keys on the real wire. Replaying a request
+   can allocate more than one candidate. A client attempt is consumed once. */
+rule RegisterResumeCandidate:
+  [ Authorized(c,root,ep,rk), Fr(~sid), Fr(~ck), Fr(~uk) ]
+  --[ ResumeCandidate(c,root,ep,rk,~sid,~ck,~uk) ]->
+  [ Candidate(c,root,ep,rk,~sid,~ck,~uk),
+    NoiseOffer(c,root,ep,~sid,~ck,~uk),
+    !ServerCarrierKeys(c,root,~sid,~ck,~uk), Out(~sid) ]
+
+rule ClientResumeComplete:
+  [ ClientResumePending(c,root,ep), NoiseOffer(c,root,ep,sid,ck,uk) ]
+  --[ ResumeClientComplete(c,root,ep,sid,ck,uk) ]->
+  [ ClientOpenPending(c,root,sid,uk), !ClientHttpKey(c,sid,ck) ]
+
+/* Honest endpoint can sign arbitrary public HTTP metadata. This is a
+   deliberately broad tag oracle; it does not model HTTP policy or counters. */
+rule IssueHTTPTag:
+  [ !ClientHttpKey(c,sid,ck), In(<method,purpose,max,seq,ack>) ]
+  --[ HTTPTagIssued(c,sid,ck,method,purpose,max,seq,ack) ]->
+  [ Out(<sid,method,purpose,max,seq,ack,
+      mac(ck,<'MBOX-HTTP-CONTROL-V2-NUL-REQUEST-NUL',method,purpose,max,seq,ack>)>) ]
+
+/* An ideal authenticated UP record carrying a valid physical OPEN.
+   A single client-open token suffices to model the first confirmation.
+   Counter, direction and SID are bound to the record; chunking and AEAD
+   nonce allocation remain outside this model. */
+rule IssueFrameOpen:
+  [ ClientOpenPending(c,root,sid,uk), Fr(~n) ]
+  --[ FrameOpenIssued(c,root,sid,uk,~n) ]->
+  [ Out(<sid,~n,senc(<'direction-up',sid,~n,'frame-open'>,uk)>) ]
+
+/* First successful promotion of a RESUME candidate, not all calls to the
+   concrete helper. The HTTP metadata and record may be delivered separately
+   or together; both must verify under the same registered carrier's keys.
+   Generation, revocation and expiry guards are omitted here, so a valid
+   confirmation need not result in a real Go promotion. */
+rule ActivateResumeCandidate:
+  [ Candidate(c,root,ep,rk,sid,ck,uk),
+    In(<sid,'POST','UP',max,seq,ack,
+      mac(ck,<'MBOX-HTTP-CONTROL-V2-NUL-REQUEST-NUL','POST','UP',max,seq,ack>)>),
+    In(<sid,n,senc(<'direction-up',sid,n,'frame-open'>,uk)>) ]
+  --[ ResumeActivated(c,root,ep,rk,sid,ck,uk,n),
+      CarrierPromoted(c,root,sid),
+      HTTPAccepted(c,sid,ck,'POST','UP',max,seq,ack) ]->
+  [ ]
+
+rule RevealCarrierControl:
+  [ !ServerCarrierKeys(c,root,sid,ck,uk) ]
+  --[ CarrierControlRevealed(c,sid,ck) ]-> [ Out(ck) ]
+
+rule RevealCarrierUP:
+  [ !ServerCarrierKeys(c,root,sid,ck,uk) ]
+  --[ CarrierUPRevealed(c,sid,uk) ]-> [ Out(uk) ]
+
+
+lemma resume_origin_or_root_reveal:
+  all-traces
+  "All c root ep rk #i. ResumeAuthorized(c,root,ep,rk)@i ==>
+     (Ex #j. ResumeIssued(c,root,ep,rk)@j & #j < #i)
+     | (Ex #r. RootKeyRevealed(c,root,rk)@r & #r < #i)"
+
+lemma activation_has_bound_root_and_authorization:
+  all-traces
+  "All c root ep rk sid ck uk n #i.
+    ResumeActivated(c,root,ep,rk,sid,ck,uk,n)@i ==>
+      (Ex aptcpSID #b #a #j.
+        ServerBindAccepted(c,root,aptcpSID,rk)@b
+        & ResumeAuthorized(c,root,ep,rk)@a
+        & ResumeCandidate(c,root,ep,rk,sid,ck,uk)@j
+        & #b < #a & #a < #j & #j < #i)"
+
+lemma activation_frame_origin_or_up_reveal:
+  all-traces
+  "All c root ep rk sid ck uk n #i.
+    ResumeActivated(c,root,ep,rk,sid,ck,uk,n)@i ==>
+      (Ex #j. FrameOpenIssued(c,root,sid,uk,n)@j & #j < #i)
+      | (Ex #r. CarrierUPRevealed(c,sid,uk)@r & #r < #i)"
+
+lemma activation_http_origin_or_control_reveal:
+  all-traces
+  "All c sid ck method purpose max seq ack #i.
+    HTTPAccepted(c,sid,ck,method,purpose,max,seq,ack)@i ==>
+      (Ex #j. HTTPTagIssued(c,sid,ck,method,purpose,max,seq,ack)@j & #j < #i)
+      | (Ex #r. CarrierControlRevealed(c,sid,ck)@r & #r < #i)"
+
+lemma frame_open_requires_matching_client_completion:
+  all-traces
+  "All c root sid uk n #i. FrameOpenIssued(c,root,sid,uk,n)@i ==>
+      (Ex ep ck #j. ResumeClientComplete(c,root,ep,sid,ck,uk)@j & #j < #i)"
+
+lemma root_and_carrier_keys_separated:
+  all-traces
+  "All c root ep rk sid ck uk #i. ResumeCandidate(c,root,ep,rk,sid,ck,uk)@i ==>
+      not (rk = ck) & not (rk = uk) & not (ck = uk)"
+
+lemma carrier_control_knowledge_requires_own_reveal:
+  all-traces
+  "All c root ep rk sid ck uk #i #j.
+    ResumeCandidate(c,root,ep,rk,sid,ck,uk)@i & K(ck)@j ==>
+      (Ex #r. CarrierControlRevealed(c,sid,ck)@r & #r < #j)"
+
+lemma carrier_up_knowledge_requires_own_reveal:
+  all-traces
+  "All c root ep rk sid ck uk #i #j.
+    ResumeCandidate(c,root,ep,rk,sid,ck,uk)@i & K(uk)@j ==>
+      (Ex #r. CarrierUPRevealed(c,sid,uk)@r & #r < #j)"
+
+lemma first_promotion_unique:
+  all-traces
+  "All c1 c2 root1 root2 sid #i #j.
+    CarrierPromoted(c1,root1,sid)@i & CarrierPromoted(c2,root2,sid)@j ==>
+    #i = #j"
+
+lemma honest_activation_reachable:
+  exists-trace
+  "Ex c root ep rk sid ck uk n #a #b #d.
+    ResumeCandidate(c,root,ep,rk,sid,ck,uk)@a
+    & ResumeClientComplete(c,root,ep,sid,ck,uk)@b
+    & ResumeActivated(c,root,ep,rk,sid,ck,uk,n)@d
+    & #a < #b & #b < #d
+    & not (Ex #r. RootKeyRevealed(c,root,rk)@r)
+    & not (Ex #r. CarrierControlRevealed(c,sid,ck)@r)
+    & not (Ex #r. CarrierUPRevealed(c,sid,uk)@r)"
+
+lemma repeated_resume_registration_reachable:
+  exists-trace
+  "Ex c root ep rk sid1 ck1 uk1 sid2 ck2 uk2 #p #a #b.
+    ResumeIssued(c,root,ep,rk)@p
+    & ResumeCandidate(c,root,ep,rk,sid1,ck1,uk1)@a
+    & ResumeCandidate(c,root,ep,rk,sid2,ck2,uk2)@b
+    & #p < #a & #a < #b & not (sid1 = sid2)
+    & not (Ex #r. RootKeyRevealed(c,root,rk)@r)"
+
+end

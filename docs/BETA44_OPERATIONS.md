@@ -1,9 +1,9 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 <!-- MBOX-BETA52-DOCS -->
-> Historical beta.5.2 or earlier material. Current RC.1 requirements: [status](STATUS.md). Results and commands below belong to the original version.
 
-> **1.0.0-beta.5.1 — historical context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA51_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
 
-**Current beta.4.4 production context:** origin rekey, gateway and DATAGRAM Unix socket/ACL are separate deployment components. Country `egress_id` requires an origin-allowlisted loopback SOCKS5 and `egress.json` readable by `mbox` (`root:mbox 0640`). Admin changes do not upgrade the origin executable. `bash install.sh --check` is read-only; end-to-end upgrade/rollback requires staging. REG.RU CPU/worker quotas remain a high-priority operational risk.
+**Historical beta.4.4 production context:** origin rekey, gateway and DATAGRAM Unix socket/ACL are separate deployment components. Country `egress_id` requires an origin-allowlisted loopback SOCKS5 and `egress.json` readable by `mbox` (`root:mbox 0640`). Admin changes do not upgrade the origin executable. `bash install.sh --check` is read-only; end-to-end upgrade/rollback requires staging. REG.RU CPU/worker quotas remain a high-priority operational risk.
 
 # beta.4.4: on-demand operations diagnostics
 

@@ -1,16 +1,53 @@
-# Architecture — MBox 1.0.0-rc.1
+# Architecture — MBox 1.0.0-rc.2
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+[Русский](ru/ARCHITECTURE.md) · [Security boundaries](SECURITY.md) · [RC2 formal architecture](../security/rc2/ARCHITECTURE.md)
 
-[Русский](ru/ARCHITECTURE.md) · [Security](SECURITY.md) · [Integration history](BETA52_MBD3_INTEGRATION.md)
 
-Android VpnService/TUN → HEV → private peer-UID-checked Unix IPC → Go core. MBD3 runs the application mux over one logical APTCP session; its carrier uses hardened Noise and HTTP record v2 over QUIC/HTTP3 or HTTPS/Cronet, optionally FastCGI. Origin uses a private in-process APTCP bridge, logical mux and the allowlisted SOCKS5 egress. Only MBD3 is accepted; MBD2 OPEN is rejected; the beta cryptographic protocol is incompatible. See [local IPC](../security/LOCAL_IPC_RC1.md), [specification](../security/FORMAL_SECURITY.md) and [refinement](../security/formal/REFINEMENT_FINAL_RC1.md).
+## Runtime path
 
-Authenticated OPEN binds the account, device, explicit egress and protocol; resume also binds the logical identity and proof. Generation checks protect stale carriers. MBD3 and the rejected MBD2 are OPEN markers, distinct from subscription v2 and record v2. MBD1/MBD2 and implicit default egress are unsupported. Unknown or invalid routes must not select a different egress.
+```text
+Android VpnService / TUN
+  → HEV tun2socks
+  → private app-local IPC
+  → Go client core
+  → MBD3 logical APTCP session
+  → authenticated Noise carrier
+  → QUIC/HTTP3 or HTTPS/Cronet ingress
+  → Origin session registry and policy
+  → configured SOCKS5 egress
+```
 
-Protected stateless preflight authenticates a candidate without allocating/replacing a logical session. Only the selected carrier resumes. APTCP can retain TCP streams and association control across ordinary carrier replacements; physical offline or destroyed logical state requires a fresh session. UDP payload is not replayed through APTCP: it is sent over the current authenticated DATAGRAM or stream path. See [UDP](UDP.md).
+FastCGI and the QUIC gateway are optional ingress components, not exits. Origin is the trusted endpoint that authenticates the client and applies the explicit egress policy.
 
-The Android supervisor owns fresh core attempts, fail-closed TUN/HEV and physical-network waits. MBD3 has bounded carrier recovery and fresh-session recovery; no protocol fallback. See [migration](RC1_MBD3_ONLY.md). This is not seamless multipath, and CONNECTED is not proof of working egress or all application traffic.
+## MBD3 and carrier lifecycle
 
-The relay/gateway are ingress components, not exits. Different configured countries need not be independent Origins. SOCKS5 exit routing is external to MBox; see [sing-box](SINGBOX.md).
+MBD3 separates one logical APTCP session from the replaceable physical carrier. The logical mux owns application streams and UDP-association control. The carrier provides authenticated transport over QUIC/HTTP3 or HTTPS/Cronet.
+
+Manual reconnect, automatic recovery and planned promotion use one activation owner. During recovery the client can check protected candidates, but only one authenticated candidate is promoted. Active policy may keep one dormant authenticated alternate carrier; it is not attached to APTCP and carries no application payload. It is not a second logical session.
+
+RESUME is bound to the previously established logical root and the fresh carrier proof. A successful outer connection alone is insufficient: normal authenticated resume and logical liveness verification are required. Recovery is bounded; after repeated authenticated RESUME rejection a fresh logical session may be started. That fresh session cannot preserve the old TCP streams.
+
+## Noise, BIND and key separation
+
+The current suite is `Noise_NKpsk0_25519_AESGCM_SHA256`. BIND associates the local APTCP identifier with the authenticated logical root. RESUME proves possession of the root control key and binds the new carrier to the root and a fresh ephemeral value. The model describes separate carrier-control, upload and download key families.
+
+The formal v3.3 results apply to the pinned symbolic theory, not automatically to every runtime operation. See [the theorem catalogue](../security/rc2/THEOREMS.md) and [formal architecture boundary](../security/rc2/ARCHITECTURE.md).
+
+## UDP
+
+Association control stays in the reliable logical mux. Payload may use authenticated QUIC DATAGRAM or stream fallback. UDP is best-effort; in-flight packets may be lost or reordered during carrier replacement. Strict DATAGRAM mode may drop UDP when unavailable. No direct physical UDP fallback is intended.
+
+## Origin, panel and egress
+
+Origin accepts MBD3; legacy MBD1/MBD2 OPEN is rejected. A profile must name an explicit `egress_id`. An absent or invalid egress must not silently select another route. Subscription JSON v2 is a separate format version from MBD3 and from the application release number.
+
+The web Control Center is an Origin administration panel, not a browser VPN client. Keep it private by default. FastCGI/REG.RU and QUIC are ingress paths; the configured SOCKS5 service is the egress.
+
+## Platform scope
+
+Android is the integrated end-user VPN client in this source tree. Linux has server/relay and reusable Go components, including a limited direct HTTPS carrier path for desktop development; this branch is not a packaged desktop GUI client. Windows/macOS/iOS full-device clients are not delivered by this RC2 branch.
+
+## Non-goals and security limits
+
+MBD3 is not seamless multipath. There is no zero-downtime guarantee. `CONNECTED` does not prove that every application destination or exit is reachable. The formal study is not a computational cryptographic proof or Go/Android refinement. The physical Android audit has mixed results; see [RC2 physical audit](RC2_PHYSICAL_LEAK_AUDIT.md).

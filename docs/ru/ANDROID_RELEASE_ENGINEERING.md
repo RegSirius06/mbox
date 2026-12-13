@@ -1,22 +1,35 @@
-# Сборка и подпись Android — MBox 1.0.0-rc.1
+# Сборка и выпуск Android — MBox 1.0.0-rc.2
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — релиз-кандидат (prerelease), не стабильный выпуск.** Android versionCode 15. [Состояние приёмки](STATUS.md).
+[English](../ANDROID_RELEASE_ENGINEERING.md) · [Android README](../../android/README.ru.md) · [Чек-лист RC2](../../RELEASE_CHECKLIST.ru.md)
 
-Собирайте релиз с прежней подписью и проверяйте SHA-256. Не переименовывайте старый APK.
 
-[English](../ANDROID_RELEASE_ENGINEERING.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md)
+## Идентичность приложения RC2
 
-**Параметры:** `io.mbox.android`, `versionName=1.0.0-rc.1`, `versionCode=15`, Android 10+ ARM64. APK содержит `lib/arm64-v8a/libmbox.so` и `libmboxquic.so`, без debug endpoint/сертификатов.
+- Application ID: `io.mbox.android`.
+- Минимальная поддерживаемая версия Android: Android 10+.
+- ABI: ARM64 (`arm64-v8a`).
+- Идентичность выпуска продукта: `1.0.0-rc.2`.
+- Production signer и pin его сертификата должны оставаться прежними, если отдельно не утверждён проверенный план ротации ключа.
 
-Из корня репозитория после финального коммита, с прежней production-подписью и проверенным SHA-256 сертификата:
+Эта страница описывает требования к сборке и проверке Android-артефактов RC2. Она не заменяет сборку из точной ревизии выпуска и проверку APK.
 
-```bash
-bash tools/build-release-apk.sh
-bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.1-android-arm64.apk
-(cd dist/release && sha256sum -c MBox-1.0.0-rc.1-android-arm64.apk.sha256)
-```
+## Обязательные условия сборки RC2
 
-Переменные подписи и требования к SDK описаны в [Android README](../../android/README.ru.md). Ключ хранится вне Git; пароль вводится локально. Скрипт не перезаписывает существующий APK. Сохраните предыдущую сборку, проверьте установку поверх и сохранность профилей/Keystore. Подставляйте фактические хеши в текст GitHub Release вне репозитория после сборки. Не публикуйте debug/lab APK.
+До создания распространяемого APK RC2 отдельное изменение исходников должно синхронизировать:
+- корневой `VERSION`;
+- Android Gradle `versionName` и осознанно выбранный `versionCode`;
+- строки версии CLI и установщика;
+- APK build и production-check scripts;
+- имена updater/release assets и все отображаемые строки версии;
+- метку браузерного Control Center, если она должна показывать идентичность выпуска.
 
-[Историческое руководство beta.4.3](RELEASE_ENGINEERING_BETA43.md) сохранено для справки, не используйте его номера версий для текущего релиза.
+Затем из точного проверенного release-коммита:
+1. Собрать production и diagnostic варианты с прежним production signer.
+2. Проверить package ID, versionName, versionCode, ABI, встроенный VCS revision и необходимые native libraries.
+3. Сверить сертификат подписи с доверенным pin и вычислить SHA-256.
+4. Проверить установку поверх предполагаемого предыдущего выпуска с сохранением данных приложения, профилей, подписок и Keystore.
+5. Проверить updater с включённым и выключенным Android Lockdown.
+6. Публиковать только точные проверенные файлы и контрольные суммы; никогда не переименовывать APK RC1.
+
+Существующие команды и имена артефактов RC1 — исторические свидетельства. Не копируйте исторические строки версии в release body RC2. См. [состояние приёмки RC2](STATUS.md) и [чек-лист выпуска](../../RELEASE_CHECKLIST.ru.md).

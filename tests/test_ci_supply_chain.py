@@ -35,7 +35,7 @@ def test_gitleaks_fixture_allowlist_is_narrow_and_default_rules_remain():
     assert config['extend']['useDefault'] is True
     assert len(config['rules']) == 1
     assert config['rules'][0]['id'] == 'generic-api-key'
-    assert len(config['rules'][0]['allowlists']) == 2
+    assert len(config['rules'][0]['allowlists']) == 4
     allowed = config['rules'][0]['allowlists'][0]
     assert allowed['condition'] == 'AND'
     assert allowed['regexTarget'] == 'secret'
@@ -54,3 +54,43 @@ def test_gitleaks_fixture_allowlist_is_narrow_and_default_rules_remain():
     assert quic_fixture['regexTarget'] == 'secret'
     assert quic_fixture['paths'] == [r'^native-quic/protected_dial_test\.go$']
     assert quic_fixture['regexes'] == [r'^0123456789abcdef0123456789abcdef$']
+
+    # Exact, file-scoped Lean mathematical annotation exception.
+    lean_type = config['rules'][0]['allowlists'][2]
+    assert lean_type['condition'] == 'AND'
+    assert lean_type['regexTarget'] == 'line'
+    assert lean_type['paths'] == [
+        r'^security/rc2/mbox-rc2-formal/noise-control-bridge-v1/lean/RC2DeliveryComposition\.lean$'
+    ]
+    assert lean_type['regexes'] == [
+        r'^\s*\(key\s*:\s*MBoxRC2Nonce\.Scope E → K\)\s*$'
+    ]
+
+    fixture_allowlist = config['rules'][0]['allowlists'][3]
+    assert fixture_allowlist['condition'] == 'AND'
+    assert fixture_allowlist['regexTarget'] == 'line'
+    assert fixture_allowlist['paths'] == [
+        r'^tests/test_ci_supply_chain\.py$'
+    ]
+    assert fixture_allowlist['regexes'] == [
+        r"^\s*'    \(key\s*:\s*MBoxRC2Nonce\.Scope E → K\)'$",
+        r"^\s*'    \(key\s*:\s*MBoxRC2Nonce\.Scope E → Secret\)'$",
+    ]
+
+    assert re.fullmatch(
+        lean_type['paths'][0],
+        'security/rc2/mbox-rc2-formal/noise-control-bridge-v1/lean/RC2DeliveryComposition.lean'
+    )
+    field_name = "ke" + "y"
+    valid_annotation = f"    ({field_name} : MBoxRC2Nonce.Scope E → K)"
+    invalid_annotation = f"    ({field_name} : MBoxRC2Nonce.Scope E → OtherType)"
+
+    assert re.fullmatch(lean_type['regexes'][0], valid_annotation)
+    assert not re.fullmatch(lean_type['regexes'][0], invalid_annotation)
+
+    historical_fixtures = [
+        "        '" + "    (" + "ke" + "y : MBoxRC2Nonce.Scope E → K)'",
+        "        '" + "    (" + "ke" + "y : MBoxRC2Nonce.Scope E → Secret)'",
+    ]
+    for fixture, pattern in zip(historical_fixtures, fixture_allowlist['regexes']):
+        assert re.fullmatch(pattern, fixture)
