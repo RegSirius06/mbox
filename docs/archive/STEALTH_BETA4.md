@@ -1,12 +1,11 @@
-<!-- MBOX-BETA52-DOCS -->
-> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](../BETA52_STATUS.md) and [documentation](../README.md).
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](../README.md) and [RC2 acceptance status](../STATUS.md).
 
-> Historical beta.4 source text; not the current release contract.
+<!-- MBOX-BETA52-DOCS -->
+
 
 # Traffic camouflage status and roadmap
 
 <!-- MBOX-BETA4-CURRENT-DOCS -->
-> **Version context:** Some details below describe earlier beta.2/beta.3 implementations or historical observations. In **beta 4**, native QUIC/HTTP3 and application UDP are supported, and HTTPS/Cronet is the fallback. See [current Android guide](ANDROID_BETA4.md), [transport model](BETA_4_TRANSPORTS.md), and [security limits](SECURITY.md). The signed APK has been built and installed, but comprehensive physical leak testing remains incomplete.
 
 
 

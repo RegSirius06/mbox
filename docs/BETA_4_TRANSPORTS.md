@@ -1,7 +1,7 @@
-<!-- MBOX-BETA52-DOCS -->
-> **Historical material, not 1.0.0-beta.5.2 deployment guidance.** Original text, version references, commands and test evidence are preserved. Any “current” statements below refer to the period described there. For 1.0.0-beta.5.2 use [status](BETA52_STATUS.md) and [documentation](README.md).
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
 
-> Historical beta.4 behavior; see [beta.4.1 status](BETA4_1_STATUS.md) for candidate changes.
+<!-- MBOX-BETA52-DOCS -->
+
 
 # Beta 4 transport selection and UDP model
 

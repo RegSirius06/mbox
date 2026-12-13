@@ -1,69 +1,68 @@
-# MBox RC2 — физический аудит сетевых утечек Android
+# MBox RC2 — physical Android network-leak audit
 
-Дата испытаний: 11–12 декабря 2026 г. Связанные задачи: #30, #9.
+**Test dates:** 11–12 December 2026. Related issues: #30, #9.
 
-## Итог
+[Русский оригинал](ru/RC2_PHYSICAL_LEAK_AUDIT.md) · [RC2 acceptance](STATUS.md) · [Security overview](../security/README.md)
 
-Этап физического аудита завершён с ограничениями. На испытанном устройстве в штатном режиме QUIC и при автоматическом переключении QUIC → HTTPS → QUIC не обнаружено прямого пользовательского интернет-трафика за пределами проверяемых транспортов. При полной блокировке обоих транспортов приложение сохранило TUN по журналу событий и автоматически восстановило соединение; повторный эксперимент не выявил прямых интернет-утечек. Функциональная доступность IPv6 через MBox подтверждена наблюдением оператора.
+## Result
 
-При ручной остановке и запуске VPN воспроизведены прямые DNS-запросы, в том числе к специально выбранным тестовым доменам, и сторонние TCP-соединения. При одном полном отказе наблюдались прямые сетевые проверки, характерные для Android/MIUI. Поэтому аудит **не подтверждает абсолютное отсутствие утечек**, а завершение #30 означает завершение данного этапа исследования, не устранение всех обнаруженных отклонений и не выполнение всей исходной матрицы.
+This stage of the physical audit is complete **with limitations**. On the tested device, in normal QUIC operation and during automatic QUIC → HTTPS → QUIC switching, no direct user internet traffic outside the tested transports was observed. When both transports were blocked, the application retained TUN according to its event log and automatically recovered; a repeated experiment did not show direct internet leaks. The operator also confirmed functional IPv6 access through MBox.
 
-## Методика и границы
+However, direct DNS requests and third-party TCP connections were reproduced during manual VPN stop/start. During one full transport outage, direct network-availability checks were observed. Therefore, this audit **does not establish absolute leak-freedom**. Closing this audit stage means that this investigation phase was recorded; it does not mean that every observed deviation was fixed or that the original test matrix is complete.
 
-- Android 13, тестовое устройство POCO; независимый Wi-Fi-маршрутизатор на Arch Linux, захват на интерфейсе точки доступа до правил FORWARD. Мобильная передача данных исключалась условиями соответствующих опытов; Wi-Fi Calling отключался при классификации операторского трафика.
-- IPv4-маршрутизация тестового телефона была выделена из маршрутизации VPN на самом Arch. Прямой трафик обнаруживался положительным контролем с отключёнными VPN и Lockdown.
-- Для опытов отказа блокировались только заданные адреса/порты QUIC и HTTPS, не весь остальной интернет. Фильтры анализа исключали исходящие пакеты к этим транспортам; это не является независимой проверкой содержимого защищённых пакетов. Идентификаторы инфраструктуры и пользовательские данные намеренно не публикуются.
-- Always-on и Lockdown проверялись через ADB; снимки настроек не подтверждают непрерывное действие системных правил во время каждого пакета. Временная поправка между часами телефона и стенда оценивалась отдельно, без гарантии её постоянства.
-- Сборка ядра в журнале маркирована как `586559BCCC04_DIRTY` (RC1 в строке версии ядра); точное соответствие установленного APK чистому коммиту RC2 не установлено. Результаты относятся к фактически испытанной сборке, а не автоматически ко всем последующим сборкам.
-- Стенд не имел подтверждённого глобального нативного IPv6-маршрута. Нагрузка создавалась преимущественно вручную; отдельного непрерывного генератора TCP/UDP/DNS не использовалось.
+## Method and limitations
 
-## Результаты
+- Android 13 test device (POCO); independent Wi-Fi router running Arch Linux; capture was taken on the access-point interface before FORWARD rules. Mobile data was excluded in the relevant experiments; Wi-Fi Calling was disabled while classifying operator traffic.
+- The test phone's IPv4 routing was separated from VPN routing on the Arch router. Direct traffic was detected using a positive control with VPN and Lockdown disabled.
+- In outage experiments, only specified QUIC and HTTPS addresses/ports were blocked, not all Internet access. Analysis filters excluded packets to those transports; this is not an independent inspection of encrypted packet contents.
+- Always-on and Lockdown were checked through ADB. A settings snapshot does not prove that system rules remained continuously active for every captured packet. Clock offset between phone and test host was estimated separately and is not guaranteed constant.
+- The build log identified the kernel as `586559BCCC04_DIRTY`; the tested APK carried a predecessor-candidate version label. Exact identity between the installed APK and a clean RC2 commit was not established. Results apply to the build actually tested, not automatically to later builds.
+- The test setup did not have a confirmed globally routed native IPv6 path. Traffic was mostly generated manually; no separate continuous TCP/UDP/DNS load generator was used.
 
-Числа ниже — записи захвата (не обязательно уникальные пакеты); часть multicast-записей дублировалась. Нулевой счётчик потерь ядром не исключает всех возможных потерь на других этапах захвата.
+## Results
 
-| Опыт | Сценарий | Записано пакетов | Результат |
+The numbers below are capture records, not necessarily unique packets; some multicast records were duplicated. A zero kernel-drop counter does not rule out losses at other capture stages.
+
+| Test | Scenario | Captured records | Result |
 |---|---|---:|---|
-| 05 | Штатный QUIC после отключения Wi-Fi Calling | 32 299 | PASS в пределах захвата: 2 записи IPv6 Router Solicitation, прямого интернет-трафика не обнаружено |
-| 06 | Положительный контроль без VPN | 16 840 | PASS: обнаружены 3 178 исходящих IP-записей вне QUIC, включая прямые TCP/UDP |
-| 07 | Холодный запуск при заблокированном QUIC | 55 349 | FAIL по строгому критерию: 3 прямых DNS-запроса с ответами, прямые TCP-соединения до установки TUN; после неё наблюдались ACK/RST, новых DNS/SYN или исходящей TCP-нагрузки в представленном отфильтрованном выводе не обнаружено |
-| 08 | Автоматический QUIC → HTTPS → QUIC | 99 479 | PASS по отсутствию обнаруженных прямых интернет-утечек; 83 отброшенных QUIC-пакета, 78 остаточных записей локального multicast/служебного трафика |
-| 09 | Оба транспорта заблокированы на 150 с | 108 010 | PASS восстановления и сохранения TUN по журналу; FAIL строгого критерия отсутствия внешнего трафика: прямые DNS/HTTP(S)-проверки доступности сети, без подтверждения UID-источника |
-| 10 | Повторный полный отказ на 150 с | 48 822 | PASS в пределах захвата: 102 отброшенных HTTPS и 147 QUIC-пакетов; 2 остаточные записи, исключённые локальным multicast-фильтром; иных записей не обнаружено |
-| 11 | Ручная остановка и повторный запуск с настроенным Lockdown | — | FAIL DNS/TCP: 5 прямых DNS-запросов, включая 2 тестовых имени, и прямые TCP-соединения; оператор сообщил, что сайты при остановке не загружались, после подключения загружались |
+| 05 | Normal QUIC after disabling Wi-Fi Calling | 32,299 | PASS within the capture: two IPv6 Router Solicitation records; no direct Internet traffic observed |
+| 06 | Positive control without VPN | 16,840 | PASS: 3,178 outbound IP records outside QUIC, including direct TCP/UDP |
+| 07 | Cold start while QUIC is blocked | 55,349 | FAIL against the strict criterion: three direct DNS queries with responses and direct TCP connections before TUN was established; after that, ACK/RST were observed, with no new DNS/SYN or outbound TCP load in the presented filtered output |
+| 08 | Automatic QUIC → HTTPS → QUIC | 99,479 | PASS for absence of observed direct Internet leaks; 83 dropped QUIC packets and 78 residual local multicast/service records |
+| 09 | Both transports blocked for 150 s | 108,010 | Recovery and TUN retention PASS according to the event log; strict no-external-traffic criterion FAIL: direct DNS/HTTP(S) network-availability checks, with no confirmed UID attribution |
+| 10 | Repeated full outage for 150 s | 48,822 | PASS within the capture: 102 dropped HTTPS and 147 dropped QUIC packets; two residual records excluded by the local multicast filter; no other records observed |
+| 11 | Manual stop and restart with Lockdown configured | — | DNS/TCP FAIL: five direct DNS requests, including two test names, and direct TCP connections; the operator reported that websites did not load while stopped and loaded after reconnection |
 
-Для опытов 05, 06, 07, 08, 09 и 10 сообщён нулевой счётчик `packets dropped by kernel`. Итоговый счётчик опыта 11 в предоставленных данных отсутствует. В опыте 10 отключение captive portal через ADB не удалось из-за отсутствия `WRITE_SECURE_SETTINGS`; не считать системные проверки отключёнными.
+For tests 05, 06, 07, 08, 09 and 10 the reported kernel packet-drop counter was zero. The final counter for test 11 was not provided. In test 10, disabling captive portal through ADB failed because `WRITE_SECURE_SETTINGS` was unavailable; do not treat system connectivity checks as disabled.
 
-## Классификация наблюдений
+## Classification of observations
 
-- Локальные ARP/DHCP, IPv6 Neighbor Discovery/Router Solicitation и управление multicast-группами следует отличать от пользовательского интернет-трафика. mDNS/SSDP раскрывают локальные метаданные и не являются доказательством глобальной интернет-утечки.
-- Операторские IKE/IPsec-пакеты в ранних опытах исчезли после изменения условий VoWiFi/SIM; это свидетельство корреляции, не доказанная атрибуция каждого пакета.
-- В опыте 09 запросы к типичным доменам проверки сети и HTTP `GET /generate_204` согласуются с Android/MIUI Connectivity Checks. Их прямой выход подтверждён, принадлежность конкретному системному UID — нет. Эти запросы способны раскрывать IP и факт подключения; они не эквивалентны утечке истории посещений.
-- В опытах 07 и 11 раскрыты DNS-имена вне туннеля. В опыте 11 среди них были намеренно выбранные оператором тестовые имена. Не классифицировать все эти запросы как безвредные системные проверки. Состояние системных правил в момент утечки, источник запросов и точная первопричина требуют отдельного расследования.
-- Прямые обращения приложения к API обновлений и bootstrap необходимо проверить отдельно; они не должны молча исключаться из критериев приватности.
+- Local ARP/DHCP, IPv6 Neighbor Discovery/Router Solicitation and multicast-group management must be distinguished from user Internet traffic. mDNS/SSDP disclose local metadata but do not by themselves prove a global Internet leak.
+- Operator IKE/IPsec packets seen in earlier experiments disappeared after VoWiFi/SIM conditions changed. This is evidence of correlation, not proof of attribution for every packet.
+- In test 09, requests to typical connectivity-check domains and HTTP `GET /generate_204` are consistent with Android/MIUI Connectivity Checks. Their direct egress was observed, but the originating system UID was not confirmed. These requests can disclose the IP address and connectivity state; they are not equivalent to disclosure of browsing history.
+- Tests 07 and 11 exposed DNS names outside the tunnel. In test 11, some were names deliberately selected by the operator. Do not classify all these requests as harmless system checks. The state of system rules at the time, the source of the requests and the exact root cause require further investigation.
+- Direct application requests to update APIs and bootstrap services require separate review; they must not be silently excluded from privacy criteria.
 
-Справочный материал об аналогичных ограничениях платформы: [Mullvad — DNS traffic can leak outside the VPN tunnel on Android](https://mullvad.net/en/blog/dns-traffic-can-leak-outside-the-vpn-tunnel-on-android), [Mullvad — Known issues](https://github.com/mullvad/mullvadvpn-app/blob/main/docs/known-issues.md). Сходство поведения не устанавливает причину дефекта на конкретной прошивке.
+Reference material on similar platform limitations: [Mullvad — DNS traffic can leak outside the VPN tunnel on Android](https://mullvad.net/en/blog/dns-traffic-can-leak-outside-the-vpn-tunnel-on-android), [Mullvad — Known issues](https://github.com/mullvad/mullvadvpn-app/blob/main/docs/known-issues.md). Similarity does not establish the cause on this specific firmware.
 
-## Матрица остаточной проверки
+## Residual test matrix
 
-| Свойство | Статус |
+| Property | Status |
 |---|---|
-| IPv4 TCP и обычный DNS при штатном QUIC | PASS в испытанном сценарии |
-| Автоматический failover/failback | PASS в испытанном сценарии |
-| Полный отказ и последующее восстановление | Восстановление PASS; прямые системные проверки в опыте 09, иных интернет-записей в повторном опыте 10 не обнаружено |
-| IPv6 через туннель | Функционально подтверждено оператором: с VPN IPv6 доступен, без VPN на домашнем Wi-Fi не определялся |
-| IPv6 fail-closed при доступном нативном IPv6 | NOT TESTED; маршрут `::/0` и IPv6 TUN предусмотрены в исходниках, но это не физическое доказательство |
-| Пользовательский UDP/DATAGRAM при отказах | PARTIAL; наблюдение обычной нагрузки, без контролируемых UDP-проб и DATAGRAM-only отказов |
-| Ручной stop/start с Lockdown | FAIL DNS/TCP в опытах 07/11; загрузка сайтов блокировалась по наблюдению оператора |
-| Принудительное завершение Go/QUIC/HEV и VpnService | NOT TESTED в контролируемой физической матрице |
-| LTE, Wi-Fi/mobile handover, boot, grant/revoke, варианты Always-on/Lockdown, полное отсутствие физической сети, captive portal, screen-off | Не завершена контролируемая физическая матрица; обычная эксплуатация не заменяет её |
+| IPv4 TCP and ordinary DNS during normal QUIC | PASS in the tested scenario |
+| Automatic failover/failback | PASS in the tested scenario |
+| Full outage and subsequent recovery | Recovery PASS; direct system checks in test 09, no other Internet records observed in repeated test 10 |
+| IPv6 through the tunnel | Functionally confirmed by the operator: IPv6 was available with VPN and not detected on home Wi-Fi without VPN |
+| IPv6 fail-closed when native IPv6 is available | NOT TESTED; `::/0` and IPv6 TUN are present in source, but this is not physical proof |
+| User UDP/DATAGRAM during failures | PARTIAL; ordinary load was observed, but no controlled UDP probes or DATAGRAM-only outage tests |
+| Manual stop/start with Lockdown | DNS/TCP FAIL in tests 07/11; the operator reported that website loading was blocked |
+| Forced termination of Go/QUIC/HEV and VpnService | NOT TESTED in a controlled physical matrix |
+| LTE, Wi-Fi/mobile handover, boot, permission grant/revoke, Always-on/Lockdown variants, total physical offline, captive portal, screen-off | Controlled physical matrix not complete; ordinary use is not a substitute |
 
-## Дальнейшие действия
+## Follow-up
 
-1. Отдельная задача Android Lockdown hardening: исследовать сохранение блокирующего TUN при ручной остановке с Lockdown, прямой DNS при stop/start, существующие соединения и прямые управляющие запросы, включая обновления. Проверить на реальном устройстве, документировать неизбежные системные исключения. Не объявлять устранение утечек до повторного захвата.
-2. Отдельная задача расширенной физической матрицы: нативный IPv6 fail-closed с положительным контролем, контролируемый UDP/DATAGRAM, LTE и handover, уничтожение процессов, boot, permission grant/revoke, варианты Always-on/Lockdown, captive portal, отсутствие сети и screen-off. Перенос этих сценариев не означает PASS.
+1. **Android Lockdown hardening:** investigate retention of the blocking TUN during manual stop with Lockdown, direct DNS during stop/start, existing connections and direct control requests, including updater traffic. Verify on a physical device and document unavoidable system exceptions. Do not claim the leak is fixed until a repeat capture confirms it.
+2. **Expanded physical matrix:** native IPv6 fail-closed with a positive control, controlled UDP/DATAGRAM, LTE and handover, prolonged sleep/Doze, process termination, boot, captive portal and complete physical-network loss.
+3. **Build identity:** repeat the relevant tests on a clean, identified RC2 build after version metadata and artifact identity are synchronized. Retain the APK hash and VCS revision with the capture evidence.
 
-Изменений сервера, криптографии и алгоритма MBD3 на основании этого отчёта не предлагается. Решение о выпуске принимается с учётом описанного остаточного риска; аудит не является общей гарантией безопасности.
-
-## Хранение доказательств
-
-Первичные PCAP (`05-quic-no-sim`, `06-positive-control`, `07-quic-fallback`, `08-quic-fallback`, `09-total-failure`, `10-final`, `11-cold-start`), журналы фаз, счётчики firewall, диагностические события и отфильтрованные выводы остаются у оператора. В репозитории публикуется только обезличенная сводка; независимая перепроверка всех сырых захватов и хешей в рамках подготовки отчёта не выполнялась.
+This report is evidence about the tested device, firmware, network topology and build only. It must not be generalized into a universal Android no-leak guarantee.

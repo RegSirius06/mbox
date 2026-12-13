@@ -1,4 +1,8 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](../../docs/README.md) and [RC2 acceptance status](../../docs/STATUS.md).
+
 # RC.1 — source-level refinement review, part 1
+
+
 
 Reviewed code: `f3f21e9aab50a8f892ff08cd7cffec975edafc7c` (tree
 `9677cc726d6f7d883fbad03555af388df9b63f6a`). The executable source is unchanged

@@ -1,11 +1,10 @@
-<!-- MBOX-BETA52-DOCS -->
-> Historical beta.5.2 or earlier material. Current RC.1 requirements: [status](STATUS.md). Results and commands below belong to the original version.
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
 
-> **1.0.0-beta.5.1 — historical context.** The material below is retained as a historical reference, not current compatibility guidance or acceptance evidence. Use [status](BETA5_STATUS.md), [architecture](ARCHITECTURE.md) and [server setup](SERVER_QUICKSTART.md). MBD2 and explicit egress are mandatory; old formats are unsupported. FastCGI HTTP 500 remain unresolved; optional rotation is disabled on the test deployment. Physical leak testing and independent security review are incomplete.
+<!-- MBOX-BETA52-DOCS -->
+
 
 # QUIC DATAGRAM in 1.0.0-beta.4.4: implemented, experimental cryptography
 
-> **Historical version: 1.0.0-beta.5.1 (public prerelease, not RC1).** The beta.4.4 text below is historical where it discusses old compatibility, default exit or release status. See [beta.5.1 status](BETA51_STATUS.md) for the current changes, unresolved risks and acceptance gates.
 
 
 [Русский](ru/BETA44_DATAGRAM_EXPERIMENT.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md)

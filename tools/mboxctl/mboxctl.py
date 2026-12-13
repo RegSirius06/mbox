@@ -1761,7 +1761,7 @@ def _relay_deploy_payload(args):
     if not args.remote_private_dir:
         die('--remote-private-dir is required (must be outside the webroot)')
     if not args.origin_config:
-        die('--origin-config is required; choose the actual active RC1 origin server.json')
+        die('--origin-config is required; choose the actual active Origin server.json')
     if not args.relay_binary:
         die('--relay-binary is required; do not silently use the old installed template')
     webroot = _relay_deploy_path(args.remote_dir, '--remote-dir')
@@ -1817,7 +1817,7 @@ def _relay_deploy_payload(args):
     }
     # Prevent accidental changes to the only public hostname / URL.
     if not (1 <= cfg['max_slots'] <= 128 and 1024 <= cfg['max_body_bytes'] <= 16*1024*1024):
-        die('relay max_slots or max_body_bytes outside RC1 limits')
+        die('relay max_slots or max_body_bytes outside supported limits')
     files = {
         'relay.fcgi': binary_bytes,
         'relay.json': (json.dumps(cfg, indent=2) + '\n').encode(),
@@ -2176,7 +2176,7 @@ def _relay_wait_public_health(attempts=12, delay_seconds=3):
 def relay_deploy(args):
     require_root()
     if args.ftp_host:
-        die('FTPS relay deploy is disabled for HMAC-protected RC1: it cannot guarantee a private key outside webroot. Use --ssh')
+        die('FTPS relay deploy is disabled for the HMAC-protected relay: it cannot guarantee a private key outside webroot. Use --ssh')
     _relay_resolve_args(args)
     webroot, private, digest, files = _relay_deploy_payload(args)
     if args.dry_run:
@@ -2649,7 +2649,7 @@ def make_parser():
     q=bs.add_parser("verify"); q.add_argument("path"); q.set_defaults(func=backup_verify)
     q=bs.add_parser("list"); q.add_argument("--directory",default="/root"); q.set_defaults(func=backup_list)
     q=bs.add_parser("prune"); q.add_argument("--directory",default="/root"); q.add_argument("--keep",type=int,default=3); q.add_argument("--dry-run",action="store_true"); q.set_defaults(func=backup_prune)
-    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-rc.1"))
+    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-rc.2"))
     return p
 
 

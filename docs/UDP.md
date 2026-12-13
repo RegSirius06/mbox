@@ -1,15 +1,16 @@
-# UDP transport — 1.0.0-beta.5.2
+# UDP transport — MBox 1.0.0-rc.2
 
-<!-- MBOX-BETA52-DOCS -->
-> **Historical beta.5.2 reference.** Examples concern the earlier release; see the current RC.1 [guide](GETTING_STARTED.md) and [acceptance status](STATUS.md).
+[Русский](ru/UDP.md) · [Architecture](ARCHITECTURE.md) · [QUIC DATAGRAM design](QUIC_DATAGRAM_DESIGN.md)
 
-In MBD3 association control survives ordinary carrier replacement in the logical mux; payload never traverses APTCP. DATAGRAM epoch/key are fresh per physical carrier. UDP AUTO may use streams, strict DATAGRAM may drop packets.
 
-[Русский](ru/UDP.md) · [Architecture](ARCHITECTURE.md) · [DATAGRAM design](QUIC_DATAGRAM_DESIGN.md)
+In MBD3, UDP association control remains in the reliable logical mux. UDP payload is carried over the current authenticated physical carrier; it does not become an APTCP byte stream.
 
-- HTTPS/Cronet carries authenticated application UDP inside reliable MBox streams over TCP.
-- QUIC/HTTP3 uses real UDP to the gateway. Application UDP can use the on-demand authenticated DATAGRAM lane with independent AEAD epochs and replay protection. TCP/control remain on reliable streams.
-- UDP AUTO falls back to streams; STREAMS-only and DATAGRAM-only are diagnostic modes. DATAGRAM-only may drop UDP if unavailable. There is no direct physical UDP fallback.
-- The lane retires when idle and reattaches on demand; no periodic DATAGRAM PING. A real Telegram call and subsequent idle retirement were observed in beta.5.1.
+- **QUIC/HTTP3:** application UDP may use the authenticated DATAGRAM lane with independent epochs and replay protection.
+- **HTTPS/Cronet:** application UDP uses the permitted reliable stream path.
+- **AUTO:** may use DATAGRAM when available and fall back to streams according to the configured policy.
+- **STREAMS-only:** keeps application UDP on reliable streams.
+- **DATAGRAM-only:** may drop application UDP when the DATAGRAM lane is unavailable. It is a strict diagnostic/selection mode, not a guarantee of UDP delivery.
 
-Physical IPv4/IPv6/DNS/UDP capture and Lockdown validation remain open (#30). Do not disable TLS checks or claim universal UDP availability. See [release notes](../RELEASE_NOTES.md).
+The DATAGRAM lane is created on demand and can retire when idle. TCP and control remain on reliable streams. A carrier replacement can lose packets already in flight; UDP is best-effort. There is no direct physical UDP fallback.
+
+The physical Android audit did not establish universal UDP/IPv6 leak-freedom or delivery under all failure modes. Controlled DATAGRAM-only outage and broader physical UDP capture remain separate acceptance work. See [RC2 physical audit](RC2_PHYSICAL_LEAK_AUDIT.md) and [status](STATUS.md).

@@ -1,41 +1,18 @@
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](../../docs/BETA52_STATUS.md).
+# REG.RU shared-hosting relay deployment
 
-FastCGI remains optional HTTPS ingress; MBD3 uses the same relay protocol. HTTP 500 and CPU/worker quota acceptance remain open. No redeployment is needed for client-only stabilization. Keep worker rotation disabled unless independently validated.
+[Русский](README.ru.md) · [Origin operations](../../docs/ORIGIN_OPERATIONS.md) · [RC2 status](../../docs/STATUS.md)
 
-<!-- MBOX_BETA43_DOCS10 -->
-> **1.0.0-beta.5.1 context:** see [server guide](../../docs/SERVER_QUICKSTART.md). REG.RU remains separate from Origin; its relay implementation is unchanged and resource/HTTP 500 acceptance remains open. Do not redeploy the remote relay solely because the client was updated.
 
-# REG.RU shared-hosting deployment
-
-The REG.RU/shared-hosting frontend is a separate component from the MBox origin VPS and from the eventual Internet exit.
-
-A typical layout is:
+The REG.RU/shared-hosting frontend is an optional HTTPS/FastCGI ingress component, separate from the MBox Origin VPS and from the final Internet egress.
 
 ```text
-client -> HTTPS -> REG.RU shared-host site/FastCGI -> HTTPS -> MBox origin -> sing-box -> chosen exit
+client → HTTPS → REG.RU shared host / FastCGI relay → Origin → configured SOCKS5 exit
 ```
 
-The origin can be RU/FI/PL/etc.; sing-box can route onward to another server. Do not install the decoy website on the origin merely because the origin currently happens to be an RU VPS.
+The relay forwards the authenticated MBox records to Origin. It is not the final egress and does not issue client credentials. QUIC ingress is a separate optional path and does not make the shared-host CPU/worker quota unlimited.
 
-`mboxctl relay bundle/deploy` manages generated `relay.fcgi` and `relay.json`. The bundle also contains:
+`mboxctl relay bundle/deploy` manages the generated relay bundle. The bundle may contain decoy site pages; a normal relay deployment deliberately leaves an existing website untouched. Use an explicit site-deployment option only after reviewing the target webroot and preserving a rollback copy.
 
-```text
-site/index.html
-site/404.html
-```
+Provider-specific FastCGI activation rules are not guessed here. Preserve the currently working mapping and test on an authorized disposable path before changing a live site. Provider terms and CPU/process quotas are outside MBox's control. The RC2 install acceptance did not test a remote REG.RU deployment or prove safe concurrency/CPU headroom.
 
-These are the current `Private Rooms` decoy pages. A normal relay deploy deliberately leaves an existing web site untouched. Add `--site` only when you intentionally want MBox to publish these pages into the chosen shared-host web root:
-
-```bash
-mboxctl relay deploy \
-  --ssh USER@HOST \
-  --remote-dir /path/to/webroot \
-  --site
-```
-
-Existing site files receive timestamped rollback names before replacement.
-
-The exact `.htaccess`/FastCGI activation rule is provider/account specific and is intentionally not guessed here. Preserve the currently working FastCGI mapping. Before publishing a generic `.htaccess` example, sanitize account/domain-specific values and verify it on a disposable/shared-host test path.
-
-Do not replace a working shared-host `.htaccess` blindly: it may contain unrelated website configuration.
+Never include real SSH credentials, private paths, tokens, subscription URLs or server configuration in this repository.

@@ -1,4 +1,4 @@
-# Repository tools — MBox 1.0.0-rc.1
+# Repository tools — MBox 1.0.0-rc.2
 
 [Русский](ru/TOOLS_REFERENCE.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [CLI reference](MBOXCTL_REFERENCE.md)
 
@@ -45,9 +45,9 @@ This inventory distinguishes operator tools, development checks and historical e
 
 | Path | Purpose |
 |---|---|
-| `tools/build-release-apk.sh` | Signed production RC.1 APK build; `MBOX_DIAGNOSTICS=0` or `1`; [release engineering](ANDROID_RELEASE_ENGINEERING.md) |
+| `tools/build-release-apk.sh` | Signed production RC2 APK build; `MBOX_DIAGNOSTICS=0` or `1`; [release engineering](ANDROID_RELEASE_ENGINEERING.md) |
 | `tools/build-apk.sh` | Development APK build helper; do not treat output as published production |
-| `tools/build-beta5-production-apk.sh` | Historical-name wrapper; inspect current implementation; prefer release script for RC.1 |
+| `tools/build-beta5-production-apk.sh` | Historical-name wrapper; inspect current implementation; prefer release script for RC2 |
 | `tools/check-production-apk.sh` | Structure, production signer and manifest checks |
 | `tools/check-unsigned-apk.py` | Structure only; not a signature check |
 | `tools/check-diagnostics-apk.py` | Check diagnostic implementation markers for expected `true`/`false` |
@@ -65,9 +65,9 @@ Example read-only verification of prepared source and already-built production a
 git diff --check
 python3 tools/check-release-docs.py
 python3 tools/check-source-layout.py
-bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.1-android-arm64.apk
-python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.1-android-arm64.apk false
-(cd dist/release && sha256sum -c MBox-1.0.0-rc.1-android-arm64.apk.sha256)
+bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.2-android-arm64.apk
+python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.2-android-arm64.apk false
+(cd dist/release && sha256sum -c MBox-1.0.0-rc.2-android-arm64.apk.sha256)
 ```
 
 Build both variants from the same clean reviewed source. The build script refuses to overwrite an existing artifact. Move previous APKs and their checksums to a private backup directory deliberately before rebuilding. Set `JAVA_HOME` to the required JDK, `ANDROID_HOME` to the SDK, and `MBOX_RELEASE_KEYSTORE`, `MBOX_RELEASE_KEY_ALIAS`, `MBOX_RELEASE_SIGNER_SHA256` to the publisher's externally stored keystore, alias and separately trusted certificate pin. Do not pass the keystore password on the command line.
@@ -75,24 +75,24 @@ Build both variants from the same clean reviewed source. The build script refuse
 ```bash
 MBOX_DIAGNOSTICS=0 bash tools/build-release-apk.sh
 MBOX_DIAGNOSTICS=1 bash tools/build-release-apk.sh
-python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.1-android-arm64.apk false
-python3 tools/check-diagnostics-apk.py dist/diagnostics/MBox-1.0.0-rc.1-android-arm64.apk true
-(cd dist/diagnostics && sha256sum -c MBox-1.0.0-rc.1-android-arm64.apk.sha256)
+python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.2-android-arm64.apk false
+python3 tools/check-diagnostics-apk.py dist/diagnostics/MBox-1.0.0-rc.2-android-arm64.apk true
+(cd dist/diagnostics && sha256sum -c MBox-1.0.0-rc.2-android-arm64.apk.sha256)
 ```
 
-Compare the embedded VCS revision of both APKs with the reviewed source by extracting `lib/arm64-v8a/libmbox.so` to a temporary file and running `go version -m` on it. Do not rely on versionName alone: two different RC.1 builds can have the same displayed version. Preserve the original build outputs; copy them into a separate release staging directory and generate checksums for the distribution filenames.
+Compare the embedded VCS revision of both APKs with the reviewed source by extracting `lib/arm64-v8a/libmbox.so` to a temporary file and running `go version -m` on it. Do not rely on versionName alone: two different RC2 builds can have the same displayed version. Preserve the original build outputs; copy them into a separate release staging directory and generate checksums for the distribution filenames.
 
-RC.1 has two signed variants of the same ARM64 package/version. Publish the diagnostic build from `dist/diagnostics` as the canonical `MBox-1.0.0-rc.1-android-arm64.apk`. Publish the build from `dist/release` as `MBox-1.0.0-rc.1-android-arm64-no-diagnostics.apk`. Both retain the user-facing Event Log export; only the first includes Debug Tools. The updater selects the canonical asset, so a future RC update may restore Debug Tools. These are not separate applications. A future stable release must increase `versionCode`, retain the publisher signer and publish its non-diagnostic build under the canonical stable filename. Do not distribute either build until its actual source revision, signature, diagnostic markers, shared export markers and digest have been verified.
+RC2 has two signed variants of the same ARM64 package/version. Publish the diagnostic build from `dist/diagnostics` as the canonical `MBox-1.0.0-rc.2-android-arm64.apk`. Publish the build from `dist/release` as `MBox-1.0.0-rc.2-android-arm64-no-diagnostics.apk`. Both retain the user-facing Event Log export; only the first includes Debug Tools. The updater selects the canonical asset, so a future RC update may restore Debug Tools. These are not separate applications. A future stable release must increase `versionCode`, retain the publisher signer and publish its non-diagnostic build under the canonical stable filename. Do not distribute either build until its actual source revision, signature, diagnostic markers, shared export markers and digest have been verified.
 
 ## Historical and developer-only tools
 
 | Path | Purpose |
 |---|---|
-| `tools/create-beta44-issues.sh` | Historical issue creation; mutates GitHub, do not rerun for RC.1 |
-| `tools/prepare-beta44-prerelease.sh` | Historical release preparation; not the RC.1 publication path |
+| `tools/create-beta44-issues.sh` | Historical issue creation; mutates GitHub, do not rerun for RC2 |
+| `tools/prepare-beta44-prerelease.sh` | Historical release preparation; not the RC2 publication path |
 | `tools/plan-beta5-routes.py` | Historical routing migration planning; inspect source before any use |
 | `security/check-linux.sh` | Reproducible Linux security/regression suite; use isolated lab |
 | `security/formal/replay.sh`, `replay.py` | Proof replay and evidence checks; [results](../security/formal/RESULTS.md) |
 | `security/formal/verify-local-relay.sh`, `verify.sh` | Formal model check scripts; read corresponding research documentation and requirements before executing |
 
-Historical reports are preserved, not rebranded as evidence for RC.1. See [testing](TESTING.md) and [security overview](../security/README.md).
+Historical reports are preserved, not rebranded as evidence for RC2. See [testing](TESTING.md) and [security overview](../security/README.md).

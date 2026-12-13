@@ -1,5 +1,6 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 <!-- MBOX-BETA52-DOCS -->
-> **Historical beta.5.2 reference.** Examples concern the earlier release; see the current RC.1 [guide](GETTING_STARTED.md) and [acceptance status](STATUS.md).
 
 Use the build ID and MBD3_APTCP_BOUND, MBD3_CARRIER_LOST, MBD3_RESUME_REJECT_BUDGET, MBD3_PATH_VERIFIED_* and VPN_STATE_* to correlate recovery with useful traffic. CORE_FATAL_HEALTH can be followed by automatic retry. Periodic resource samplers are removed; passive Event Log remains. Older stack examples are historical.
 
@@ -10,7 +11,6 @@ Use the build ID and MBD3_APTCP_BOUND, MBD3_CARRIER_LOST, MBD3_RESUME_REJECT_BUD
 # Network diagnostics
 
 <!-- MBOX-BETA4.1-ACTIVE-CONTEXT -->
-> **Historical beta.5.1 context:** seven taps on the title open diagnostics and bounded event export. `CORE_BUILD_*`, `CORE_HTTP_*`, `CORE_EXIT_NETWORK_CHANGE`, `TRANSPORT_RACE_*`, `SESSION_VERIFIED_*` distinguish build, errors, transport preparation and verified sessions. See [status](BETA51_STATUS.md). Older observations below are historical, not proof of leak safety.
 
 [Русская версия](ru/NETWORK_DIAGNOSTICS.md)
 

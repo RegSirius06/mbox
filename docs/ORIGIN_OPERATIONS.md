@@ -1,12 +1,13 @@
-# Origin operations handbook — MBox 1.0.0-rc.1
+# Origin operations handbook — MBox 1.0.0-rc.2
 
 [Русский](ru/ORIGIN_OPERATIONS.md) · [Documentation](README.md) · [CLI reference](MBOXCTL_REFERENCE.md) · [Tools](TOOLS_REFERENCE.md)
+
 
 ## 1. Scope and compatibility
 
 Origin is the trusted server endpoint of the MBox tunnel. It authenticates clients, manages logical MBD3 sessions and their physical carriers, enforces account/resource policy and forwards traffic to configured SOCKS5 exits. A FastCGI relay and a QUIC gateway are optional ingress components; neither is an exit or a trusted issuer of client credentials. An administrator-controlled Linux host, its OS and local egress are trusted. Do not expose administration or unauthenticated SOCKS listeners to the public network.
 
-RC.1 introduces an incompatible cryptographic protocol revision (Noise prologue, control-key derivation, authenticated control and resume binding). MBD3 support in beta.5.2 alone does not make it compatible. Update the client and Origin together; the beta clients and final RC.1 Origin are not a supported combination in either direction. Keep existing accounts, server key pair, PSKs, subscription tokens, explicit egress IDs and TLS trust unless independently rotating them. Wire compatibility is distinct from subscription JSON v2 and Android package/signing compatibility. See [migration](RC1_MBD3_ONLY.md) and [security](../security/README.md).
+RC2 retains the MBD3-only path and the hardened Noise/BIND/RESUME protocol integration introduced for RC1; it does not restore MBD1/MBD2 fallback. Do not infer compatibility with earlier beta clients from their MBD3 support. Update the client and Origin as a coordinated, tested pair. Preserve accounts, server key pair, PSKs, subscription tokens, explicit egress IDs and TLS trust unless independently rotating them. Wire generation, subscription JSON v2 and Android package/signing identity are separate version dimensions. The historical [RC1 migration guide](RC1_MBD3_ONLY.md) remains relevant to the beta-to-RC transition; see also [security](../security/README.md).
 
 ## 2. Prerequisites and component inventory
 
@@ -29,11 +30,12 @@ Paths can be customized in an isolated installation. Inspect `systemctl show` an
 
 ## 3. Fresh installation on a new VPS
 
-Obtain the release source, verify the release identity, then run from the source directory on the VPS. For an unpublished candidate, use the reviewed commit rather than assuming a tag exists. After publication the `v1.0.0-rc.1` tag is the intended release reference. For example, on a fresh machine after publication:
+Obtain the release source, verify the release identity, then run from the source directory on the VPS. For an unpublished candidate, use the reviewed commit rather than assuming a tag exists. The RC2 tag is not assumed to exist until publication; use the exact reviewed commit recorded by the release checklist. For example, on a fresh machine after publication:
 
 ```bash
-git clone --branch v1.0.0-rc.1 --single-branch https://github.com/RegSirius06/mbox.git mbox
+git clone https://github.com/RegSirius06/mbox.git mbox
 cd mbox
+git checkout --detach ebbb5a9e6e657f11d6271e8b4d1001dcccb7590c
 ```
 
 Before publication use a trusted exact commit instead of the tag (ordinary clone, then `git checkout --detach COMMIT`). If transferring source from a workstation, transfer the full selected commit tree including local Go modules and `third_party`, not just `install.sh` or `server/`. Do not include signing keys, local config, working credentials or built artifacts in a source archive.
@@ -71,7 +73,7 @@ sudo mboxctl resources
 sudo systemctl status mbox-server --no-pager
 ```
 
-Configure the local egress according to [SOCKS routing](SINGBOX.md), then install the admin/subscription service if wanted (section 6). Configure and validate public TLS/ingress using the dedicated guides: [shared hosting](REG_RU_SHARED_HOSTING.md), [native QUIC](../native-quic/README.md), [QUIC domain TLS](QUIC_DOMAIN_TLS.md), [TLS rotation](QUIC_TLS_ROTATION.md). Check each actual service, not just Origin. An unauthenticated relay probe returning 404 checks reachability only. Test a real signed RC.1 client with a valid profile and confirm the intended exit address. The RC.1 lab did not establish a fresh-install pass on a clean VPS merely by running the script's preflight; see [status](STATUS.md).
+Configure the local egress according to [SOCKS routing](SINGBOX.md), then install the admin/subscription service if wanted (section 6). Configure and validate public TLS/ingress using the dedicated guides: [shared hosting](REG_RU_SHARED_HOSTING.md), [native QUIC](../native-quic/README.md), [QUIC domain TLS](QUIC_DOMAIN_TLS.md), [TLS rotation](QUIC_TLS_ROTATION.md). Check each actual service, not just Origin. An unauthenticated relay probe returning 404 checks reachability only. Test a signed RC2 client with a valid profile and confirm the intended exit address. For recorded installer evidence, see [RC2 Origin installation acceptance](RC2_ORIGIN_INSTALL_ACCEPTANCE.md). A dependency preflight is not a successful clean installation test.
 
 ## 4. Upgrading an existing deployment
 
@@ -103,7 +105,7 @@ sudo mboxctl doctor
 
 Or choose menu item 5. This path builds and installs Origin, CLI, local client/key/link tools and local relay; upgrades/migrates configuration and renders runtime config; preserves the existing Origin systemd unit and DATAGRAM ACL hooks; leaves existing QUIC services and remote relay unchanged. It stages renewal tooling without enabling it. Save the printed `BACKUP` directory. Item 9 can roll back software from this backup within the same release; full state recovery remains a manual operation.
 
-### B. Narrow update from a Linux workstation (the RC.1 field-tested path)
+### B. Narrow update from a Linux workstation (historical RC1 field-tested procedure; revalidate on the exact RC2 build)
 
 Use this only for an existing root-managed Origin on a compatible target. The target host key must already be independently verified and in SSH known_hosts. For an x86-64 Linux VPS, from the reviewed checkout:
 

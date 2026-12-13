@@ -1,5 +1,9 @@
 # MBox RC2 formal verification — completed research checkpoint v3.3
 
+
+> **Current publication status:** the v3.3 source verification is complete and merged into `develop/rc.2` by merge commit `ebbb5a9e6e657f11d6271e8b4d1001dcccb7590c`. The human-readable theorem catalogue is [THEOREMS.md](THEOREMS.md) / [THEOREMS.ru.md](THEOREMS.ru.md); the architecture boundary is [ARCHITECTURE.md](ARCHITECTURE.md) / [ARCHITECTURE.ru.md](ARCHITECTURE.ru.md). The twelve v3.3 claims are no longer open proof goals. Further work, if undertaken, must be labelled as new research rather than a condition for closing this pinned claim set.
+
+
 **Status: COMPLETE for the 12 claims in the pinned RC2 joint source theory.**
 All 11 universal claims and the one existential reachability claim have
 `LEAN_SOURCE_PASS` in the final Ubuntu security-lab evidence. There is no open
@@ -141,16 +145,17 @@ the 12 claims above for the pinned source theory and the declared Lean
 semantics.** Do not restart the old Tamarin heuristic/GC/auto-sources search
 campaign for these already closed goals.
 
-The current research task is publication and preservation of the v3.3 source
-and final lab evidence on `research/rc2-formal-minimal`. Release documentation
-and acceptance wording are a separate task and will be updated only after the
-maintainer supplies the requested documentation requirements.
+The v3.3 source package and final lab evidence have been merged into
+`develop/rc.2` by PR #68. The human-readable theorem catalogue and architecture
+boundary are published alongside the immutable package. The current
+documentation pass describes the completed results without changing the
+source model, Lean package, evidence manifests or executable implementation.
 
 If the project later chooses to strengthen the assurance boundary, that is a
 new, explicitly scoped research task: (1) formalize or independently review
 the correspondence to the Tamarin language semantics; (2) prove a refinement
-from the pinned source model to the actual Go/Android implementation; or
-(3) develop a computational-security argument. None of these is silently
+from the pinned source model to the actual Go/Android implementation; or (3)
+develop a computational-security argument. None of these is silently
 claimed by this completed 12-theorem checkpoint.
 
 ## Canonical status file
@@ -158,6 +163,5 @@ claimed by this completed 12-theorem checkpoint.
 This repository-level `security/rc2/RESEARCH_NEXT.md` is the current status.
 The `RESEARCH_NEXT.md` copied inside the original v3.3 archive is a historical
 v3.2 continuation snapshot and is superseded by this file. The v3.3 package's
-opening README paragraph and other release-facing documentation are retained
-unchanged for now; their wording will be reconciled in the separate
-publication/documentation task.
+source and evidence manifests remain immutable; explanatory material belongs
+beside the package.

@@ -1,22 +1,35 @@
-# Android release engineering — MBox 1.0.0-rc.1
+# Android release engineering — MBox 1.0.0-rc.2
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+[Русский](ru/ANDROID_RELEASE_ENGINEERING.md) · [Android README](../android/README.md) · [RC2 checklist](../RELEASE_CHECKLIST.md)
 
-Build the release with the original signer, verify the SHA-256 and do not rename a previous APK.
 
-[Русский](ru/ANDROID_RELEASE_ENGINEERING.md) · [Checklist](../RELEASE_CHECKLIST.md)
+## RC2 application identity
 
-**Identity:** `io.mbox.android`, `versionName=1.0.0-rc.1`, `versionCode=15`, Android 10+ ARM64. The APK contains `lib/arm64-v8a/libmbox.so` and `libmboxquic.so`, without debug endpoint/certificate assets.
+- Application ID: `io.mbox.android`.
+- Minimum supported Android version: Android 10+.
+- ABI: ARM64 (`arm64-v8a`).
+- Product release identity: `1.0.0-rc.2`.
+- The production signer and its certificate pin must remain unchanged unless a separately reviewed key-rotation plan is approved.
 
-From the repository root after the final commit, using the original production key and a trusted signing-certificate SHA-256 pin:
+This page records the Android RC2 build and verification requirements. It does not replace a build from the exact release source or APK validation.
 
-```bash
-bash tools/build-release-apk.sh
-bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.1-android-arm64.apk
-(cd dist/release && sha256sum -c MBox-1.0.0-rc.1-android-arm64.apk.sha256)
-```
+## Required RC2 build gate
 
-Signing variables and SDK requirements: [Android README](../android/README.md). Keep the key outside Git; enter the password locally. The script refuses overwriting an existing APK. Archive the previous build and verify in-place installation and profile/Keystore preservation. Insert actual hashes into the GitHub release text outside the checkout after building. Never publish debug/lab APKs.
+Before producing a distributable RC2 APK, a separate source change must synchronise:
+- root `VERSION`;
+- Android Gradle `versionName` and the deliberately chosen `versionCode`;
+- CLI and installer version strings;
+- APK build and production-check scripts;
+- updater/release asset naming and any displayed version strings;
+- the browser Control Center label, if it is intended to show the release identity.
 
-The [historical beta.4.3 runbook](RELEASE_ENGINEERING_BETA43.md) is preserved for reference, not current release identity.
+Then, from the exact reviewed release commit:
+1. Build production and diagnostic variants with the original production signer.
+2. Verify package ID, versionName, versionCode, ABI, embedded VCS revision and required native libraries.
+3. Verify signer certificate against the trusted pin and calculate SHA-256.
+4. Test in-place installation over the intended previous release, preserving app data, profiles, subscriptions and Keystore state.
+5. Test updater behaviour with Android Lockdown enabled and disabled.
+6. Publish only the exact verified files and checksums; never rename an RC1 APK to RC2.
+
+The existing RC1 commands and artifact names are historical evidence. Do not copy historical version strings into an RC2 release body. See [RC2 acceptance status](STATUS.md) and [release checklist](../RELEASE_CHECKLIST.md).
