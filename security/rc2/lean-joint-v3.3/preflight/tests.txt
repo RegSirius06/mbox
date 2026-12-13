@@ -1,0 +1,52 @@
+test_exact
+test_all_formulas (__main__.ExactTests.test_all_formulas) ... ok
+test_matches_v32 (__main__.ExactTests.test_matches_v32) ... ok
+test_order_and_precedence (__main__.ExactTests.test_order_and_precedence) ... ok
+test_reject_ill_typed_or_malformed (__main__.ExactTests.test_reject_ill_typed_or_malformed) ... ok
+test_reject_missing_or_relabelled (__main__.ExactTests.test_reject_missing_or_relabelled) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.018s
+
+OK
+
+test_invariant
+test_audit_rejects_missing_duplicate_and_extra_axioms (__main__.InvariantTests.test_audit_rejects_missing_duplicate_and_extra_axioms) ... ok
+test_exact_input (__main__.InvariantTests.test_exact_input) ... ok
+test_fixed_point (__main__.InvariantTests.test_fixed_point) ... ok
+test_let_expansion (__main__.InvariantTests.test_let_expansion) ... ok
+test_reject_direct_psk_leak (__main__.InvariantTests.test_reject_direct_psk_leak) ... ok
+test_reject_leak_via_identifier (__main__.InvariantTests.test_reject_leak_via_identifier) ... ok
+test_reject_second_credential_producer (__main__.InvariantTests.test_reject_second_credential_producer) ... ok
+test_reject_unknown (__main__.InvariantTests.test_reject_unknown) ... ok
+test_reject_wrong_credential_owner (__main__.InvariantTests.test_reject_wrong_credential_owner) ... ok
+test_resume_event_shape (__main__.InvariantTests.test_resume_event_shape) ... ok
+test_tuple (__main__.InvariantTests.test_tuple) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.041s
+
+OK
+
+test_runner
+test_reject_bad_dependency (__main__.Audit.test_reject_bad_dependency) ... ok
+test_reject_partial_or_duplicate (__main__.Audit.test_reject_partial_or_duplicate) ... ok
+test_reject_shortcuts (__main__.Audit.test_reject_shortcuts) ... ok
+test_wrapped_and_empty (__main__.Audit.test_wrapped_and_empty) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK
+
+test_source_formula
+test_exact_four_alternatives (__main__.FormulaTests.test_exact_four_alternatives) ... ok
+test_order_preserved (__main__.FormulaTests.test_order_preserved) ... ok
+test_quantifier_order (__main__.FormulaTests.test_quantifier_order) ... ok
+test_reject_bad_inputs (__main__.FormulaTests.test_reject_bad_inputs) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.013s
+
+OK
+

@@ -1,0 +1,472 @@
+theory MBox_RC2_Noise_Control_HTTP_Composition
+begin
+
+builtins: diffie-hellman, symmetric-encryption, hashing
+functions: mix/2, pskhash/2, expand/2, mac/2
+
+
+rule ProvisionOrigin:
+  [ Fr(~s) ]
+  -->
+  [ !Origin(~s), Out('g'^~s) ]
+
+rule Provision:
+  [ !Origin(s), Fr(~c), Fr(~p), Fr(~ident) ]
+  --[ Profile(~c,'g'^s,~ident) ]->
+  [ !Cred(~c,'g'^s,~p,~ident),
+    !ServerCred(~c,s,~p,~ident),
+    Out(<~c,'g'^s>), Out(~ident) ]
+
+rule RevealPSK:
+  [ !ServerCred(c,s,p,ident) ]
+  --[ RevealPSK(c) ]->
+  [ Out(p) ]
+
+rule RevealStatic:
+  [ !Origin(s) ]
+  --[ RevealStatic('g'^s) ]->
+  [ Out(s) ]
+
+/*
+ Exact structural abstraction of common/noise/noise.go at d560aff:
+ - protocol name is exactly 32 bytes, so it initializes h and ck directly;
+ - NoisePrologue is MBOX3-NOISE-CTRL2-RESUME2\\0 || clientID;
+ - mixKeyAndHash(psk) updates ck and mixes its second output into h;
+ - initiator e, es, responder e, ee update the chaining key in order;
+ - Split is represented by two distinct labelled outputs;
+ - ControlSecret is HMAC(final ck, exporter label);
+ - controlmeta.Derive is HMAC(ControlSecret, KEY label || final transcript || SID).
+
+The functions mix/pskhash/expand/mac are free symbolic constructors.
+This is an ideal Dolev-Yao abstraction, not a computational reduction.
+*/
+
+rule ClientOpen:
+  let proto = 'Noise_NKpsk0_25519_AESGCM_SHA256'
+      prologue = <'MBOX3-NOISE-CTRL2-RESUME2-NUL',c>
+      h0 = h(<proto,prologue>)
+      hpre = h(<h0,rs>)
+      ckP = mix(proto,p)
+      tempH = pskhash(proto,p)
+      hpsk = h(<hpre,tempH>)
+      xpub = 'g'^~x
+      h1 = h(<hpsk,xpub>)
+      ckE = mix(ckP,xpub)
+      es = rs^~x
+      ck1 = mix(ckE,es)
+      k1 = expand(ckE,es)
+      ct1 = senc(<<'MBD3',ident>,h1>,k1)
+      after1 = h(<h1,ct1>)
+  in
+  [ !Cred(c,rs,p,ident), Fr(~x) ]
+  --[ ClientOpenIssued(c,xpub) ]->
+  [ IState(c,~x,xpub,ck1,after1,ident), Out(<c,xpub,ct1>) ]
+
+rule ServerOpenHandshake:
+  let proto = 'Noise_NKpsk0_25519_AESGCM_SHA256'
+      prologue = <'MBOX3-NOISE-CTRL2-RESUME2-NUL',c>
+      rs = 'g'^s
+      h0 = h(<proto,prologue>)
+      hpre = h(<h0,rs>)
+      ckP = mix(proto,p)
+      tempH = pskhash(proto,p)
+      hpsk = h(<hpre,tempH>)
+      h1 = h(<hpsk,xpub>)
+      ckE = mix(ckP,xpub)
+      es = xpub^s
+      ck1 = mix(ckE,es)
+      k1 = expand(ckE,es)
+      ct1 = senc(<<'MBD3',ident>,h1>,k1)
+      after1 = h(<h1,ct1>)
+      ypub = 'g'^~y
+      h2 = h(<after1,ypub>)
+      ckY = mix(ck1,ypub)
+      ee = xpub^~y
+      ck2 = mix(ckY,ee)
+      k2 = expand(ckY,ee)
+      ct2 = senc(<<'MBD3',~sid>,h2>,k2)
+      hf = h(<h2,ct2>)
+      controlSecret = mac(ck2,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+      controlKey = mac(controlSecret,<'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',hf,~sid>)
+      upKey = expand(ck2,'split-c1')
+      downKey = expand(ck2,'split-c2')
+  in
+  [ !ServerCred(c,s,p,ident), In(<c,xpub,ct1>), Fr(~y), Fr(~sid) ]
+  --[ NoiseSplit('server',c,~sid),
+      ControlSecretExported('server',c,~sid,controlSecret),
+      ControlKeyDerived('server',c,~sid,hf,controlKey,upKey,downKey),
+      ServerNoiseHandshakeComplete(c,~sid,hf,controlKey,upKey,downKey) ]->
+  [ PendingInitialRoot(c,~sid,ypub,hf,controlKey,upKey,downKey,ident,ct2) ]
+
+rule RegisterInitialRoot:
+  [ PendingInitialRoot(c,sid,ypub,hf,controlKey,upKey,downKey,ident,ct2) ]
+  --[ ServerCandidate(c,sid,hf,controlKey,upKey,downKey) ]->
+  [ ServerRootPending(c,sid,controlKey,upKey,downKey,ident),
+    !ServerCarrierKey(c,sid,controlKey,upKey,downKey),
+    Out(<c,ypub,ct2>), Out(sid) ]
+
+rule ClientComplete:
+  let h2 = h(<after1,ypub>)
+      ckY = mix(ck1,ypub)
+      ee = ypub^x
+      ck2 = mix(ckY,ee)
+      k2 = expand(ckY,ee)
+      ct2 = senc(<<'MBD3',sid>,h2>,k2)
+      hf = h(<h2,ct2>)
+      controlSecret = mac(ck2,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+      controlKey = mac(controlSecret,<'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',hf,sid>)
+      upKey = expand(ck2,'split-c1')
+      downKey = expand(ck2,'split-c2')
+  in
+  [ IState(c,x,xpub,ck1,after1,ident), In(<c,ypub,ct2>) ]
+  --[ NoiseSplit('client',c,sid),
+      ControlSecretExported('client',c,sid,controlSecret),
+      ControlKeyDerived('client',c,sid,hf,controlKey,upKey,downKey),
+      ClientNoiseComplete(c,sid,hf,controlKey,upKey,downKey) ]->
+  [ ClientRootPending(c,sid,controlKey,upKey,downKey,ident),
+    !ClientCarrierKey(c,sid,controlKey,upKey,downKey) ]
+
+rule RevealCarrierControlKey:
+  [ !ServerCarrierKey(c,sid,controlKey,upKey,downKey) ]
+  --[ CarrierControlKeyRevealed(c,sid,controlKey) ]->
+  [ Out(controlKey) ]
+
+/* APTCP Bind is performed once for the logical root, not on every resumed
+   physical carrier. The SID is the 16-byte APTCP SessionID. */
+
+rule ClientBindProof:
+  [ ClientRootPending(c,root,rootKey,upKey,downKey,ident), Fr(~aptcpSID) ]
+  --[ ClientBindProofIssued(c,root,~aptcpSID,rootKey) ]->
+  [ ClientBindSent(c,root,rootKey,upKey,downKey,ident,~aptcpSID),
+    Out(<root,~aptcpSID,
+      mac(rootKey,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','client','NUL',~aptcpSID>)>) ]
+
+rule ServerBindProof:
+  [ ServerRootPending(c,root,rootKey,upKey,downKey,ident),
+    In(<root,aptcpSID,
+      mac(rootKey,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','client','NUL',aptcpSID>)>) ]
+  --[ ServerBindAccepted(c,root,aptcpSID,rootKey),
+      RootBound(c,root,rootKey,aptcpSID) ]->
+  [ !ServerRootBound(c,root,rootKey,upKey,downKey,ident,aptcpSID),
+    Out(<root,aptcpSID,
+      mac(rootKey,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','server','NUL',aptcpSID>)>) ]
+
+rule ClientBindAccept:
+  [ ClientBindSent(c,root,rootKey,upKey,downKey,ident,aptcpSID),
+    In(<root,aptcpSID,
+      mac(rootKey,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','server','NUL',aptcpSID>)>) ]
+  --[ ClientAPTBound(c,root,aptcpSID,rootKey) ]->
+  [ !ClientRootBound(c,root,rootKey,upKey,downKey,ident,aptcpSID) ]
+
+/* RESUME proof uses the OLD logical root control key. The resumed Noise
+   handshake derives a NEW carrier control key and new directional keys.
+   findMBD3Resume checks root-bound state and the same identity term before
+   registerSession publishes the candidate. */
+
+rule ClientResumeOpen:
+  let proto = 'Noise_NKpsk0_25519_AESGCM_SHA256'
+      prologue = <'MBOX3-NOISE-CTRL2-RESUME2-NUL',c>
+      h0 = h(<proto,prologue>)
+      hpre = h(<h0,rs>)
+      ckP = mix(proto,p)
+      tempH = pskhash(proto,p)
+      hpsk = h(<hpre,tempH>)
+      xpub = 'g'^~rx
+      h1 = h(<hpsk,xpub>)
+      ckE = mix(ckP,xpub)
+      es = rs^~rx
+      ck1 = mix(ckE,es)
+      k1 = expand(ckE,es)
+      resumeProof = mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','carrier-resume-v2','NUL',root,xpub>)
+      ct1 = senc(<<'MBD3',ident,root,resumeProof>,h1>,k1)
+      after1 = h(<h1,ct1>)
+  in
+  [ !Cred(c,rs,p,ident),
+    !ClientRootBound(c,root,rootKey,upRoot,downRoot,ident,aptcpSID),
+    Fr(~rx) ]
+  --[ ResumeProofIssued(c,root,xpub,rootKey),
+      ResumeIssued(c,root,xpub) ]->
+  [ IResume(c,root,~rx,xpub,ck1,after1,ident), Out(<c,xpub,ct1>) ]
+
+rule ServerResumeHandshake:
+  let proto = 'Noise_NKpsk0_25519_AESGCM_SHA256'
+      prologue = <'MBOX3-NOISE-CTRL2-RESUME2-NUL',c>
+      rs = 'g'^s
+      h0 = h(<proto,prologue>)
+      hpre = h(<h0,rs>)
+      ckP = mix(proto,p)
+      tempH = pskhash(proto,p)
+      hpsk = h(<hpre,tempH>)
+      h1 = h(<hpsk,xpub>)
+      ckE = mix(ckP,xpub)
+      es = xpub^s
+      ck1 = mix(ckE,es)
+      k1 = expand(ckE,es)
+      ct1 = senc(<<'MBD3',ident,root,proof>,h1>,k1)
+      after1 = h(<h1,ct1>)
+      ypub = 'g'^~ry
+      h2 = h(<after1,ypub>)
+      ckY = mix(ck1,ypub)
+      ee = xpub^~ry
+      ck2 = mix(ckY,ee)
+      k2 = expand(ckY,ee)
+      ct2 = senc(<<'MBD3',~sid2>,h2>,k2)
+      hf2 = h(<h2,ct2>)
+      controlSecret2 = mac(ck2,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+      carrierKey2 = mac(controlSecret2,
+        <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',hf2,~sid2>)
+      upKey2 = expand(ck2,'split-c1')
+      downKey2 = expand(ck2,'split-c2')
+  in
+  [ !ServerCred(c,s,p,ident), In(<c,xpub,ct1>), Fr(~ry), Fr(~sid2) ]
+  --[ NoiseSplit('server',c,~sid2),
+      ControlSecretExported('server',c,~sid2,controlSecret2),
+      ControlKeyDerived('server',c,~sid2,hf2,carrierKey2,upKey2,downKey2),
+      ServerResumeHandshakeComplete(c,root,~sid2,xpub,hf2,carrierKey2,upKey2,downKey2) ]->
+  [ PendingResume(c,root,xpub,proof,ident,~sid2,ypub,hf2,carrierKey2,
+                  upKey2,downKey2,ct2) ]
+
+rule ServerAuthorizeResume:
+  [ PendingResume(c,root,xpub,
+      mac(rootKey,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','carrier-resume-v2','NUL',root,xpub>),
+      ident,sid2,ypub,hf2,carrierKey2,upKey2,downKey2,ct2),
+    !ServerRootBound(c,root,rootKey,upRoot,downRoot,ident,aptcpSID) ]
+  --[ ResumeAuthorized(c,root,xpub,rootKey) ]->
+  [ AuthorizedResume(c,root,xpub,rootKey,ident,sid2,ypub,hf2,
+                     carrierKey2,upKey2,downKey2,ct2) ]
+
+rule RegisterResumeCandidate:
+  [ AuthorizedResume(c,root,xpub,rootKey,ident,sid2,ypub,hf2,
+                     carrierKey2,upKey2,downKey2,ct2) ]
+  --[ ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,
+                     carrierKey2,upKey2,downKey2) ]->
+  [ !ServerCarrierKey(c,sid2,carrierKey2,upKey2,downKey2),
+    Out(<c,ypub,ct2>), Out(sid2) ]
+
+rule ClientResumeComplete:
+  let h2 = h(<after1,ypub>)
+      ckY = mix(ck1,ypub)
+      ee = ypub^rx
+      ck2 = mix(ckY,ee)
+      k2 = expand(ckY,ee)
+      ct2 = senc(<<'MBD3',sid2>,h2>,k2)
+      hf2 = h(<h2,ct2>)
+      controlSecret2 = mac(ck2,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+      carrierKey2 = mac(controlSecret2,
+        <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',hf2,sid2>)
+      upKey2 = expand(ck2,'split-c1')
+      downKey2 = expand(ck2,'split-c2')
+  in
+  [ IResume(c,root,rx,xpub,ck1,after1,ident), In(<c,ypub,ct2>) ]
+  --[ NoiseSplit('client',c,sid2),
+      ControlSecretExported('client',c,sid2,controlSecret2),
+      ControlKeyDerived('client',c,sid2,hf2,carrierKey2,upKey2,downKey2),
+      ClientResumeComplete(c,root,sid2,xpub,ypub,hf2,
+                           carrierKey2,upKey2,downKey2) ]->
+  [ !ClientCarrierKey(c,sid2,carrierKey2,upKey2,downKey2) ]
+
+/* HTTP cmac is scoped to the current physical Noise session. For the root
+   carrier it uses rootKey; after RESUME it uses the NEW carrierKey2. */
+
+rule ClientHTTPTag:
+  [ !ClientCarrierKey(c,sid,carrierKey,upKey,downKey),
+    Fr(~method), Fr(~purpose), Fr(~max), Fr(~seq), Fr(~ack) ]
+  --[ HTTPTagIssued(c,sid,carrierKey,~method,~purpose,~max,~seq,~ack) ]->
+  [ Out(<sid,~method,~purpose,~max,~seq,~ack,
+      mac(carrierKey,<'MBOX-HTTP-CONTROL-V2-NUL-REQUEST-NUL',
+                    ~method,~purpose,~max,~seq,~ack>)>) ]
+
+rule ServerHTTPAccept:
+  [ !ServerCarrierKey(c,sid,carrierKey,upKey,downKey),
+    In(<sid,method,purpose,max,seq,ack,
+      mac(carrierKey,<'MBOX-HTTP-CONTROL-V2-NUL-REQUEST-NUL',
+                    method,purpose,max,seq,ack>)>) ]
+  --[ HTTPAccepted(c,sid,carrierKey,method,purpose,max,seq,ack) ]->
+  [ ]
+
+
+lemma control_secret_exported_only_after_split:
+  "All side c sid secret #i.
+    ControlSecretExported(side,c,sid,secret)@i
+    ==> NoiseSplit(side,c,sid)@i"
+
+lemma control_key_derived_from_exporter:
+  "All side c sid hf carrierKey upKey downKey #i.
+    ControlKeyDerived(side,c,sid,hf,carrierKey,upKey,downKey)@i
+    ==> (Ex secret. ControlSecretExported(side,c,sid,secret)@i)"
+
+lemma client_noise_agreement_or_credential_compromise:
+  "All c sid hf carrierKey upKey downKey #i.
+    ClientNoiseComplete(c,sid,hf,carrierKey,upKey,downKey)@i
+    ==> (Ex #j. ServerNoiseHandshakeComplete(c,sid,hf,carrierKey,upKey,downKey)@j
+         & #j < #i)
+        | (Ex pk ident #p #r #s.
+           Profile(c,pk,ident)@p
+           & RevealPSK(c)@r & RevealStatic(pk)@s
+           & #p < #i & #r < #i & #s < #i)"
+
+lemma server_noise_agreement_or_psk_compromise:
+  "All c sid hf carrierKey upKey downKey #i.
+    ServerNoiseHandshakeComplete(c,sid,hf,carrierKey,upKey,downKey)@i
+    ==> (Ex xpub #j. ClientOpenIssued(c,xpub)@j & #j < #i)
+        | (Ex pk ident #p #r.
+           Profile(c,pk,ident)@p & RevealPSK(c)@r
+           & #p < #i & #r < #i)"
+
+lemma control_key_context_injective:
+  "All side1 side2 c1 c2 sid1 sid2 hf1 hf2 carrierKey upKey downKey #i #j.
+    ControlKeyDerived(side1,c1,sid1,hf1,carrierKey,upKey,downKey)@i
+    & ControlKeyDerived(side2,c2,sid2,hf2,carrierKey,upKey,downKey)@j
+    ==> c1 = c2 & sid1 = sid2 & hf1 = hf2"
+
+lemma control_and_directional_keys_are_separated:
+  "All side c sid hf carrierKey upKey downKey #i.
+    ControlKeyDerived(side,c,sid,hf,carrierKey,upKey,downKey)@i
+    ==> not (carrierKey = upKey)
+        & not (carrierKey = downKey)
+        & not (upKey = downKey)"
+
+lemma matching_initial_control_key_secret_after_late_compromise:
+  "All c pk ident sid hf carrierKey upKey downKey #p #i #j #r #s.
+    Profile(c,pk,ident)@p
+    & ServerNoiseHandshakeComplete(c,sid,hf,carrierKey,upKey,downKey)@i
+    & ClientNoiseComplete(c,sid,hf,carrierKey,upKey,downKey)@j
+    & RevealPSK(c)@r & RevealStatic(pk)@s
+    & #p < #i & #i < #r & #j < #r & #i < #s & #j < #s
+    & not (Ex #b. CarrierControlKeyRevealed(c,sid,carrierKey)@b)
+    ==> not (Ex #k. K(carrierKey)@k)"
+
+lemma root_bind_server_origin_or_compromise:
+  "All c root aptcpSID rootKey #i.
+    ServerBindAccepted(c,root,aptcpSID,rootKey)@i
+    ==> (Ex #j. ClientBindProofIssued(c,root,aptcpSID,rootKey)@j & #j < #i)
+        | (Ex #r. CarrierControlKeyRevealed(c,root,rootKey)@r & #r < #i)
+        | (Ex #r. RevealPSK(c)@r & #r < #i)"
+
+lemma root_bind_client_origin_or_compromise:
+  "All c root aptcpSID rootKey #i.
+    ClientAPTBound(c,root,aptcpSID,rootKey)@i
+    ==> (Ex #j. ServerBindAccepted(c,root,aptcpSID,rootKey)@j & #j < #i)
+        | (Ex #r. CarrierControlKeyRevealed(c,root,rootKey)@r & #r < #i)
+        | (Ex pk ident #p #r #s.
+           Profile(c,pk,ident)@p
+           & RevealPSK(c)@r & RevealStatic(pk)@s
+           & #p < #i & #r < #i & #s < #i)"
+
+lemma root_bind_uses_noise_derived_key:
+  "All c root rootKey aptcpSID #i.
+    RootBound(c,root,rootKey,aptcpSID)@i
+    ==> (Ex hf upKey downKey #j.
+         ServerNoiseHandshakeComplete(c,root,hf,rootKey,upKey,downKey)@j
+         & #j < #i)"
+
+lemma resume_proof_uses_bound_root_key:
+  "All c root xpub rootKey #i.
+    ResumeProofIssued(c,root,xpub,rootKey)@i
+    ==> (Ex aptcpSID #j.
+         ClientAPTBound(c,root,aptcpSID,rootKey)@j & #j < #i)"
+
+lemma resume_authorization_origin_or_compromise:
+  "All c root xpub rootKey #i.
+    ResumeAuthorized(c,root,xpub,rootKey)@i
+    ==> (Ex #j. ResumeProofIssued(c,root,xpub,rootKey)@j & #j < #i)
+        | (Ex #r. RevealPSK(c)@r & #r < #i)
+        | (Ex #r. CarrierControlKeyRevealed(c,root,rootKey)@r & #r < #i)"
+
+lemma resume_candidate_requires_prior_authorization:
+  "All c root sid2 xpub ypub hf2 rootKey carrierKey upKey downKey #i.
+    ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,
+                    carrierKey,upKey,downKey)@i
+    ==> (Ex #j. ResumeAuthorized(c,root,xpub,rootKey)@j & #j < #i)"
+
+lemma client_resume_matches_candidate_or_compromise:
+  "All c root sid2 xpub ypub hf2 carrierKey upKey downKey #i.
+    ClientResumeComplete(c,root,sid2,xpub,ypub,hf2,
+                         carrierKey,upKey,downKey)@i
+    ==> (Ex rootKey #j.
+         ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,
+                         carrierKey,upKey,downKey)@j & #j < #i)
+        | (Ex pk ident #p #r #s.
+           Profile(c,pk,ident)@p
+           & RevealPSK(c)@r & RevealStatic(pk)@s
+           & #p < #i & #r < #i & #s < #i)"
+
+lemma resumed_carrier_key_is_distinct_from_root_key:
+  "All c root aptcpSID sid2 xpub ypub hf2 rootKey carrierKey upKey downKey #i #j.
+    RootBound(c,root,rootKey,aptcpSID)@i
+    & ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,
+                      carrierKey,upKey,downKey)@j
+    ==> not (carrierKey = rootKey)"
+
+lemma matching_resumed_control_key_secret_after_late_compromise:
+  "All c pk ident root sid2 xpub ypub hf2 rootKey carrierKey upKey downKey #p #i #j #k #r #s.
+    Profile(c,pk,ident)@p
+    & ServerResumeHandshakeComplete(c,root,sid2,xpub,hf2,carrierKey,upKey,downKey)@i
+    & ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,carrierKey,upKey,downKey)@j
+    & ClientResumeComplete(c,root,sid2,xpub,ypub,hf2,carrierKey,upKey,downKey)@k
+    & RevealPSK(c)@r & RevealStatic(pk)@s
+    & #p < #i & #i < #r & #j < #r & #k < #r
+    & #i < #s & #j < #s & #k < #s
+    & not (Ex #b. CarrierControlKeyRevealed(c,sid2,carrierKey)@b)
+    ==> not (Ex #z. K(carrierKey)@z)"
+
+lemma http_accept_origin_or_carrier_key_reveal:
+  "All c sid carrierKey method purpose max seq ack #i.
+    HTTPAccepted(c,sid,carrierKey,method,purpose,max,seq,ack)@i
+    ==> (Ex #j. HTTPTagIssued(c,sid,carrierKey,method,purpose,max,seq,ack)@j & #j < #i)
+        | (Ex #r. CarrierControlKeyRevealed(c,sid,carrierKey)@r & #r < #i)"
+
+lemma http_tag_uses_noise_derived_session_key:
+  "All c sid carrierKey method purpose max seq ack #i.
+    HTTPTagIssued(c,sid,carrierKey,method,purpose,max,seq,ack)@i
+    ==> (Ex hf upKey downKey #j.
+         ControlKeyDerived('client',c,sid,hf,carrierKey,upKey,downKey)@j
+         & #j < #i)"
+
+lemma http_accept_requires_registered_carrier:
+  "All c sid carrierKey method purpose max seq ack #i.
+    HTTPAccepted(c,sid,carrierKey,method,purpose,max,seq,ack)@i
+    ==> (Ex hf upKey downKey #j.
+         ServerCandidate(c,sid,hf,carrierKey,upKey,downKey)@j
+         & #j < #i)
+        | (Ex root xpub ypub hf2 rootKey upKey downKey #j.
+           ResumeCandidate(c,root,sid,xpub,ypub,hf2,rootKey,
+                           carrierKey,upKey,downKey)@j
+           & #j < #i)"
+
+lemma resumed_http_tag_uses_new_carrier_key_not_root_key:
+  "All c root sid2 aptcpSID xpub ypub hf2 rootKey carrierKey upKey downKey
+       method purpose max seq ack #i #j #k.
+    RootBound(c,root,rootKey,aptcpSID)@i
+    & ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,
+                      carrierKey,upKey,downKey)@j
+    & HTTPTagIssued(c,sid2,carrierKey,method,purpose,max,seq,ack)@k
+    ==> not (carrierKey = rootKey)"
+
+lemma resumed_carrier_key_comes_from_new_noise:
+  "All c root sid2 xpub ypub hf2 rootKey carrierKey upKey downKey #i.
+    ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,
+                    carrierKey,upKey,downKey)@i
+    ==> (Ex #j. ServerResumeHandshakeComplete(c,root,sid2,xpub,hf2,
+                                               carrierKey,upKey,downKey)@j
+         & #j < #i)"
+
+lemma honest_http_control_request_reachable:
+  exists-trace
+  "Ex c sid carrierKey method purpose max seq ack #i #j.
+     HTTPTagIssued(c,sid,carrierKey,method,purpose,max,seq,ack)@i
+     & HTTPAccepted(c,sid,carrierKey,method,purpose,max,seq,ack)@j
+     & #i < #j"
+
+lemma resumed_http_control_request_reachable:
+  exists-trace
+  "Ex c root sid2 xpub ypub hf2 rootKey carrierKey upKey downKey
+       method purpose max seq ack #a #b #d #e.
+     ResumeCandidate(c,root,sid2,xpub,ypub,hf2,rootKey,carrierKey,upKey,downKey)@a
+     & ClientResumeComplete(c,root,sid2,xpub,ypub,hf2,carrierKey,upKey,downKey)@b
+     & HTTPTagIssued(c,sid2,carrierKey,method,purpose,max,seq,ack)@d
+     & HTTPAccepted(c,sid2,carrierKey,method,purpose,max,seq,ack)@e
+     & #a < #b & #b < #d & #d < #e"
+
+end

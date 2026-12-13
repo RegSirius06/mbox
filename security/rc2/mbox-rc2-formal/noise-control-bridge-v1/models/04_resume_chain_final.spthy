@@ -1,0 +1,151 @@
+theory MBox_RC2_Resume_Activation_Contract
+begin
+
+builtins: symmetric-encryption
+functions: mac/2
+
+rule ImportNoiseRootKeyInterface:
+  [ Fr(~c), Fr(~root), Fr(~rootKey) ]
+  --[ NoiseRootKeyInterfaceAssumed(~c,~root,~rootKey) ]->
+  [ !ClientRootKey(~c,~root,~rootKey),
+    !ServerRootKey(~c,~root,~rootKey),
+    !ClientHttpKey(~c,~root,~rootKey),
+    ClientRootPending(~c,~root,~rootKey),
+    ServerRootPending(~c,~root,~rootKey),
+    Out(<~c,~root>) ]
+
+rule ClientBindProof:
+  [ ClientRootPending(c,root,rootKey), Fr(~aptcpSID) ]
+  --[ ClientBindProofIssued(c,root,~aptcpSID,rootKey) ]->
+  [ ClientBindSent(c,root,rootKey,~aptcpSID),
+    Out(<root,~aptcpSID,
+      mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','client','NUL',~aptcpSID>)>) ]
+
+rule ServerBindProof:
+  [ ServerRootPending(c,root,rootKey),
+    In(<root,aptcpSID,
+      mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','client','NUL',aptcpSID>)>) ]
+  --[ ServerBindAccepted(c,root,aptcpSID,rootKey),
+      ServerBindProofIssued(c,root,aptcpSID,rootKey) ]->
+  [ !ServerRootBound(c,root,rootKey,aptcpSID),
+    Out(<root,aptcpSID,
+      mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','server','NUL',aptcpSID>)>) ]
+
+rule ClientBindAccept:
+  [ ClientBindSent(c,root,rootKey,aptcpSID),
+    In(<root,aptcpSID,
+      mac(rootKey,
+        <'MBOX/MBD3/LOCAL-BINDING/v1-NUL','server','NUL',aptcpSID>)>) ]
+  --[ ClientAPTBound(c,root,aptcpSID,rootKey) ]->
+  [ !ClientRootBound(c,root,rootKey,aptcpSID) ]
+
+rule RevealRootKey:
+  [ !ServerRootKey(c,root,rootKey) ]
+  --[ RootKeyRevealed(c,root,rootKey) ]->
+  [ Out(rootKey) ]
+
+/* Old root key authenticates the new initiator's public ephemeral.
+   Making the complete proof public over-approximates its real visibility.
+   Root identity/policy/liveness checks are abstracted at the interface. */
+rule ClientResumeIssue:
+  [ !ClientRootBound(c,root,rk,aptcpSID), Fr(~ep) ]
+  --[ ResumeIssued(c,root,~ep,rk) ]->
+  [ ClientResumePending(c,root,~ep),
+    Out(<c,root,~ep,mac(rk,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','carrier-resume-v2','NUL',root,~ep>)>) ]
+
+rule ServerAuthorizeResume:
+  [ !ServerRootBound(c,root,rk,aptcpSID),
+    In(<c,root,ep,mac(rk,<'MBOX/MBD3/LOCAL-BINDING/v1-NUL','carrier-resume-v2','NUL',root,ep>)>) ]
+  --[ ResumeAuthorized(c,root,ep,rk) ]->
+  [ Authorized(c,root,ep,rk) ]
+
+/* The resumed Noise handshake is an explicit ideal key-output interface.
+   The server generates fresh independent carrier control and UP key names.
+   The private Offer models delivery of matching authenticated key outputs,
+   not a message containing these keys on the real wire. Replaying a request
+   can allocate more than one candidate. A client attempt is consumed once. */
+rule RegisterResumeCandidate:
+  [ Authorized(c,root,ep,rk), Fr(~sid), Fr(~ck), Fr(~uk) ]
+  --[ ResumeCandidate(c,root,ep,rk,~sid,~ck,~uk) ]->
+  [ Candidate(c,root,ep,rk,~sid,~ck,~uk),
+    NoiseOffer(c,root,ep,~sid,~ck,~uk),
+    !ServerCarrierKeys(c,root,~sid,~ck,~uk), Out(~sid) ]
+
+rule ClientResumeComplete:
+  [ ClientResumePending(c,root,ep), NoiseOffer(c,root,ep,sid,ck,uk) ]
+  --[ ResumeClientComplete(c,root,ep,sid,ck,uk) ]->
+  [ ClientOpenPending(c,root,sid,uk), !ClientHttpKey(c,sid,ck) ]
+
+/* Honest endpoint can sign arbitrary public HTTP metadata. This is a
+   deliberately broad tag oracle; it does not model HTTP policy or counters. */
+rule IssueHTTPTag:
+  [ !ClientHttpKey(c,sid,ck), In(<method,purpose,max,seq,ack>) ]
+  --[ HTTPTagIssued(c,sid,ck,method,purpose,max,seq,ack) ]->
+  [ Out(<sid,method,purpose,max,seq,ack,
+      mac(ck,<'MBOX-HTTP-CONTROL-V2-NUL-REQUEST-NUL',method,purpose,max,seq,ack>)>) ]
+
+/* An ideal authenticated UP record carrying a valid physical OPEN.
+   A single client-open token suffices to model the first confirmation.
+   Counter, direction and SID are bound to the record; chunking and AEAD
+   nonce allocation remain outside this model. */
+rule IssueFrameOpen:
+  [ ClientOpenPending(c,root,sid,uk), Fr(~n) ]
+  --[ FrameOpenIssued(c,root,sid,uk,~n) ]->
+  [ Out(<sid,~n,senc(<'direction-up',sid,~n,'frame-open'>,uk)>) ]
+
+/* First successful promotion of a RESUME candidate, not all calls to the
+   concrete helper. The HTTP metadata and record may be delivered separately
+   or together; both must verify under the same registered carrier's keys.
+   Generation, revocation and expiry guards are omitted here, so a valid
+   confirmation need not result in a real Go promotion. */
+rule ActivateResumeCandidate:
+  [ Candidate(c,root,ep,rk,sid,ck,uk),
+    In(<sid,'POST','UP',max,seq,ack,
+      mac(ck,<'MBOX-HTTP-CONTROL-V2-NUL-REQUEST-NUL','POST','UP',max,seq,ack>)>),
+    In(<sid,n,senc(<'direction-up',sid,n,'frame-open'>,uk)>) ]
+  --[ ResumeActivated(c,root,ep,rk,sid,ck,uk,n),
+      CarrierPromoted(c,root,sid),
+      HTTPAccepted(c,sid,ck,'POST','UP',max,seq,ack) ]->
+  [ ]
+
+rule RevealCarrierControl:
+  [ !ServerCarrierKeys(c,root,sid,ck,uk) ]
+  --[ CarrierControlRevealed(c,sid,ck) ]-> [ Out(ck) ]
+
+rule RevealCarrierUP:
+  [ !ServerCarrierKeys(c,root,sid,ck,uk) ]
+  --[ CarrierUPRevealed(c,sid,uk) ]-> [ Out(uk) ]
+
+/* Same transition system as 03_resume_activation_contract.spthy.
+   No new rules, restrictions, or assumed/reused lemmas. */
+lemma resume_issued_after_matching_bind_or_reveal:
+  all-traces
+  "All c root ep rk #i. ResumeIssued(c,root,ep,rk)@i ==>
+      (Ex aptcpSID #b #k.
+        ServerBindAccepted(c,root,aptcpSID,rk)@b
+        & ClientAPTBound(c,root,aptcpSID,rk)@k
+        & #b < #k & #k < #i)
+      | (Ex #r. RootKeyRevealed(c,root,rk)@r & #r < #i)"
+
+lemma resume_completion_has_candidate:
+  all-traces
+  "All c root ep sid ck uk #i. ResumeClientComplete(c,root,ep,sid,ck,uk)@i ==>
+      (Ex rk #j. ResumeCandidate(c,root,ep,rk,sid,ck,uk)@j & #j < #i)"
+
+lemma candidate_sid_agreement:
+  all-traces
+  "All c root sid uk ep1 rk1 ck1 ep2 rk2 ck2 #i #j.
+    ResumeCandidate(c,root,ep1,rk1,sid,ck1,uk)@i
+    & ResumeCandidate(c,root,ep2,rk2,sid,ck2,uk)@j ==>
+    ep1 = ep2 & rk1 = rk2 & ck1 = ck2 & #i = #j"
+
+lemma activation_emits_authenticated_up:
+  all-traces
+  "All c root ep rk sid ck uk n #i.
+    ResumeActivated(c,root,ep,rk,sid,ck,uk,n)@i ==>
+      (Ex max seq ack. HTTPAccepted(c,sid,ck,'POST','UP',max,seq,ack)@i)"
+
+end
