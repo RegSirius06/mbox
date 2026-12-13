@@ -1,5 +1,6 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 <!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
 
 Cover traffic is an optional operator-controlled feature, not a security guarantee. Keep current authenticated transport checks and limits; do not expose private deployment paths.
 
@@ -8,7 +9,6 @@ Cover traffic is an optional operator-controlled feature, not a security guarant
 # Server cover traffic
 
 <!-- MBOX-BETA4-CURRENT-DOCS -->
-> **Version context:** Earlier beta descriptions below are historical. See [current architecture](ARCHITECTURE.md), [UDP](UDP.md) and [beta.5.1 status](BETA51_STATUS.md) for the current transport and acceptance limits.
 
 
 [Русская версия](ru/COVER.md)

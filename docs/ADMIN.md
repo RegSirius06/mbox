@@ -1,27 +1,40 @@
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+# Administration — MBox 1.0.0-rc.2
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-Keep explicit egress IDs and account/credential state. MBD3 enablement is an Origin configuration decision; do not expose admin or SOCKS ports publicly.
+[Русский](ru/ADMIN.md) · [Server setup](SERVER_QUICKSTART.md) · [CLI reference](MBOXCTL_REFERENCE.md)
 
-> Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
 
-# Administration — 1.0.0-rc.1
-[Русский](ru/ADMIN.md) · [Server setup](SERVER_QUICKSTART.md)
-
-Keep the web admin private by default. Connect from your workstation using `ssh -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@YOUR_VPS` and open `http://127.0.0.1:8765/`. Public access is optional and requires explicit TLS/access control; see [public admin access](MBOX_ADMIN_PUBLIC_ACCESS.md).
-
-Manage users, expiry, concurrent-session limits, subscriptions, ingress endpoints and country exits in the panel. Configure explicit exit IDs and working local SOCKS5 endpoints. Ingress URLs and exits are different objects. There is no implicit legacy default route for an absent egress. Preserve stable IDs, PSKs and subscription URLs. Verify the exit from the VPS and with a refreshed client profile. Do not expose SOCKS5 or admin directly to the public network.
-
-CLI examples (replace the example user):
+The browser Control Center is the Origin administration panel included in MBox v1.0.0-rc.2. It is not a browser VPN client. Keep it private by default. A component-local display label does not define the product release or wire-protocol generation. The preferred access path is an SSH tunnel to the private Unix socket:
 
 ```bash
-mboxctl user add alice --max-devices 2 --days 30
-mboxctl user devices alice 3
-mboxctl user expiry alice --days 30
-mboxctl resources
+ssh -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@YOUR_VPS
+```
+
+Then open `http://127.0.0.1:8765/` locally. Public access is optional and requires an explicitly configured TLS frontend and access control; see [public admin access](MBOX_ADMIN_PUBLIC_ACCESS.md).
+
+## What the panel manages
+
+The panel is intended for day-to-day Origin administration:
+- users, expiry and concurrent-session limits;
+- credentials and subscription issuance/revocation;
+- ingress endpoints and explicit country/egress choices;
+- Origin configuration and operational/diagnostic views.
+
+The panel is not a replacement for the full `mboxctl` CLI. Some operations remain CLI-only or require a maintenance window. Ingress URLs and egress destinations are different objects. A profile must contain an explicit `egress_id`; do not rely on an implicit default route.
+
+## Operational safety
+
+- Never expose the admin socket or SOCKS5 listener directly to the public Internet.
+- Back up `/etc/mbox/mbox.conf`, server keys, `/var/lib/mbox/users.db`, subscription state and the subscription-link key.
+- Treat generated runtime JSON, database exports, tokens, PSKs and panel session cookies as secrets.
+- Use supported CLI/config operations rather than editing generated runtime files.
+- Verify the actual egress from the VPS and a refreshed client profile.
+
+Useful checks:
+
+```bash
+mboxctl admin status
 mboxctl config validate
 mboxctl doctor
 mboxctl backup list
 ```
-
-Concurrent session limits are not a hardware enrollment system. Keep `/etc/mbox/mbox.conf`, generated `server.json`, server keys, `/var/lib/mbox/users.db`, and subscription data backed up; do not publish them. Check generated exit configuration permissions (`root:mbox 0640`). Prefer supported config/CLI operations over manual runtime JSON edits. See [subscriptions](MBOX_SUBSCRIPTIONS.md), [resources](RESOURCES.md), and [shared hosting](REG_RU_SHARED_HOSTING.md).

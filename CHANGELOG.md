@@ -1,9 +1,22 @@
 # Changelog
 
-<!-- MBOX-RC1-DOCS -->
-## 1.0.0-rc.1 — field-tested candidate (publication separate)
+<!-- MBOX-RC2-DOCS -->
+## 1.0.0-rc.2 — unified recovery, Android UX and formal research / 2026-12-13
 
-MBD3-only, unified QUIC/HTTPS recovery; hardened Noise, control keys, RESUME, nonce/key budgets and private IPC. **Wire-incompatible with beta.** VPN-independent updater respecting Lockdown, SHA-256, signer and version checks; corrected dialog. versionCode 15. Two signed RC.1 variants, with and without diagnostics. Internal formal/dynamic tests and basic production smoke testing recorded; see [status](docs/STATUS.md) and [security](security/README.md) for limitations.
+- **MBD3 recovery:** manual reconnect, automatic recovery and planned carrier promotion share one activation owner. The client can prepare one dormant authenticated alternate carrier in Active mode; it is single-use, generation-checked and never carries application payload before promotion.
+- **Session continuity:** the logical APTCP session is kept separate from the QUIC/HTTPS physical carrier. Authenticated RESUME is required before a replacement carrier is accepted. Recovery is bounded; after repeated authenticated RESUME rejection a fresh logical session may be started, and old TCP streams cannot be preserved across that fresh session.
+- **Android UX:** profile/subscription workflow, localized guidance, notification settings, stability recommendations and quick-settings entry points were updated. These changes do not override Android Doze, Lockdown or OEM scheduling.
+- **Origin installer:** dependency bootstrap was added for the exercised Ubuntu/Debian fresh-install path. Explicit upgrade, backup and software restore operations remain separate; the installation report documents the tested scenarios and limits.
+- **Security research:** the RC2 v3.3 Lean package and compact evidence were merged by PR #68. It checks 12 claims over the pinned 17-rule symbolic Noise/BIND/RESUME theory: 11 universal trace claims and one existential honest-RESUME witness. This is not a computational proof or a Go/Android refinement proof.
+- **CI:** the recorded merged-PR run had 14 successful checks and two skipped `long-transport` jobs. Go tests/race, fuzz smoke, native QUIC, Python, Android and secret scan succeeded.
+- **Physical audit:** Android leak testing recorded both clean tested QUIC/failover scenarios and direct DNS/TCP observations in other scenarios. Absolute leak-freedom is not claimed; see the RC2 physical audit.
+- **Compatibility:** MBD3 remains mandatory; legacy MBD1/MBD2 OPEN is rejected. Subscription JSON v2, MBD3 protocol generation and the release number are separate version dimensions.
+
+
+<!-- MBOX-RC1-DOCS -->
+## 1.0.0-rc.2 — field-tested candidate (publication separate)
+
+MBD3-only, unified QUIC/HTTPS recovery; hardened Noise, control keys, RESUME, nonce/key budgets and private IPC. **Wire-incompatible with beta.** VPN-independent updater respecting Lockdown, SHA-256, signer and version checks; corrected dialog. versionCode 16. Two signed RC.1 variants, with and without diagnostics. Internal formal/dynamic tests and basic production smoke testing recorded; see [status](docs/STATUS.md) and [security](security/README.md) for limitations.
 
 ## 1.0.0-beta.5.2 — published prerelease
 

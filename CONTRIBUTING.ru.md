@@ -1,10 +1,11 @@
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — релиз-кандидат (prerelease), не стабильный выпуск.** Android versionCode 15. [Состояние приёмки](docs/ru/STATUS.md).
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+<!-- MBOX-RC2-DOCS -->
+# Как помочь разработке MBox — RC2
 
-Новые изменения RC.1 сопровождайте RU/EN документацией, тестами MBD3 и отказа MBD2 OPEN, проверкой отмены и fail-closed; не закрывайте задачи на основании только unit-тестов.
+[English](CONTRIBUTING.md) · [Состояние RC2](docs/ru/STATUS.md) · [Планы платформ](docs/ru/PLATFORM_ROADMAP.md)
 
-<!-- MBOX_BETA43_DOCS10 -->
-> **beta.4.3 context:** Актуальный процесс выпуска beta.4.3: [подробная инструкция](docs/ru/RELEASE_ENGINEERING_BETA43.md) и [чек-лист](RELEASE_CHECKLIST.ru.md). Не коммитить подписывающие ключи, профили Android и секреты серверов.
+
+При изменении поведения RC2 обновляйте документацию на русском и английском и проверяйте MBD3-only path, отказ legacy MBD1/MBD2 OPEN, отмену reconnect, проверки carrier generation и fail-closed границы. Не закрывайте задачи приёмки только по unit-тестам или символическим доказательствам. Набор формальных теорем не доказывает refinement реализации или отсутствие физических утечек.
 
 # Как помочь разработке MBox
 

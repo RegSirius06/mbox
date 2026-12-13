@@ -1,19 +1,19 @@
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](../docs/BETA52_STATUS.md).
+# MBox native QUIC / HTTP3 — RC2 transport component
 
-The gateway remains the physical QUIC/HTTP3 carrier for both protocols; APTCP logical state is owned by client/Origin, not the gateway. Client stabilization patch 8 does not require a separate gateway upgrade. Verify actual compatibility and TLS.
+[Русский](README.ru.md) · [Android](../android/README.md) · [Architecture](../docs/ARCHITECTURE.md) · [UDP](../docs/UDP.md)
 
-**1.0.0-beta.5.1:** native QUIC supports a separate on-demand UDP DATAGRAM lane, idle close/reattach with origin authenticated epochs and no persistent DATAGRAM keepalive. This is distinct from reliable HTTP/3 streams used for TCP and control. See [DATAGRAM documentation](../docs/BETA44_DATAGRAM_EXPERIMENT.md).
 
-# MBox native QUIC / HTTP3 — 1.0.0-beta.5.1
+The native QUIC module provides HTTP/3 over UDP for authenticated MBox records. It is an outer physical carrier, not the logical MBD3 session owner. The logical APTCP session and recovery decisions belong to the client/Origin MBD3 layer.
 
-[Русский](README.ru.md) · [Android](../docs/GETTING_STARTED.md) · [TLS rotation](../docs/QUIC_TLS_ROTATION.md)
+## Runtime roles
 
-The native QUIC module implements **HTTP/3 over UDP** for existing authenticated MBox HTTP/Noise records. The Android gateway exposes a private Unix HTTP socket to the local Go core and obtains protected outbound UDP sockets from the Android broker. Application UDP may use the separate authenticated DATAGRAM lane or reliable streams; see UDP AUTO/diagnostic modes.
+- `serve`: optional VPS QUIC listener with path allowlisting and authenticated forwarding to the configured Origin endpoint. Deployment and TLS trust are operator-controlled.
+- Android gateway: exposes a private Unix HTTP socket to the local Go core and obtains protected outbound UDP sockets through the Android networking layer.
+- Client core: verifies authenticated Noise/MBD3 liveness. A successful QUIC handshake alone does not mean the logical MBox session is healthy.
 
-- `serve`: additional VPS QUIC listener, path allowlist, signed authenticated forwarding to loopback origin. Deployment requires an operator's separate authorization; beta.5.1 does not require replacing the existing beta.5 gateway.
-- `client`: protected UDP to numeric IPv4 endpoint configured per profile; standard TLS 1.3 + X.509 chain, expiry and endpoint IP SAN checks; no `InsecureSkipVerify`.
-- QUIC availability is **not** evidence of MBox session health. The Go core verifies an authenticated Noise ping/pong. Auto may fall back to Cronet HTTPS with an application-flow reset.
+TCP and control use reliable HTTP/3 streams. Application UDP may use the separate authenticated DATAGRAM lane or a reliable stream path, depending on the selected mode. DATAGRAM is best-effort and can be unavailable; strict DATAGRAM mode may drop UDP. There is no direct physical UDP bypass.
+
+## Checks
 
 ```bash
 cd native-quic
@@ -21,4 +21,4 @@ go vet ./...
 go test -race -count=1 ./...
 ```
 
-For operator TLS CA/leaf trust, rollback, and test migration use [the runbook](../docs/QUIC_TLS_ROTATION.md). Existing beta.4 signed-leaf profiles may need an authenticated one-time reimport before the December 7, 2026 expiry. The operator must not enable the renewal timer automatically while reviewing a client release.
+Use the current [RC2 architecture](../docs/ARCHITECTURE.md), [UDP guide](../docs/UDP.md) and [TLS runbook](../docs/QUIC_TLS_ROTATION.md). The TLS runbook contains historical deployment context; verify certificates, CA/leaf trust and live gateway configuration on the actual host before operating it.

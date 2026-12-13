@@ -1,4 +1,4 @@
-# Инструменты репозитория — MBox 1.0.0-rc.1
+# Инструменты репозитория — MBox 1.0.0-rc.2
 
 [English](../TOOLS_REFERENCE.md) · [Эксплуатация Origin](ORIGIN_OPERATIONS.md) · [Справочник CLI](MBOXCTL_REFERENCE.md)
 
@@ -45,9 +45,9 @@
 
 | Путь | Назначение |
 |---|---|
-| `tools/build-release-apk.sh` | Подписанный production APK RC.1; `MBOX_DIAGNOSTICS=0` или `1`; [сборка](ANDROID_RELEASE_ENGINEERING.md) |
+| `tools/build-release-apk.sh` | Подписанный production APK RC2; `MBOX_DIAGNOSTICS=0` или `1`; [сборка](ANDROID_RELEASE_ENGINEERING.md) |
 | `tools/build-apk.sh` | Вспомогательная сборка APK; не считать автоматически публичным production |
-| `tools/build-beta5-production-apk.sh` | Обёртка с историческим именем; проверить реализацию, для RC.1 использовать release-скрипт |
+| `tools/build-beta5-production-apk.sh` | Обёртка с историческим именем; проверить реализацию, для RC2 использовать release-скрипт |
 | `tools/check-production-apk.sh` | Проверка структуры, production-подписи, manifest |
 | `tools/check-unsigned-apk.py` | Только структура, не проверка подписи |
 | `tools/check-diagnostics-apk.py` | Проверка маркеров диагностики для ожидаемого `true`/`false` |
@@ -65,9 +65,9 @@
 git diff --check
 python3 tools/check-release-docs.py
 python3 tools/check-source-layout.py
-bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.1-android-arm64.apk
-python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.1-android-arm64.apk false
-(cd dist/release && sha256sum -c MBox-1.0.0-rc.1-android-arm64.apk.sha256)
+bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.2-android-arm64.apk
+python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.2-android-arm64.apk false
+(cd dist/release && sha256sum -c MBox-1.0.0-rc.2-android-arm64.apk.sha256)
 ```
 
 Собирайте оба варианта из одного чистого проверенного дерева. Скрипт отказывается перезаписывать существующий артефакт: при повторной сборке сначала перенесите старые APK и checksum-файлы в приватный каталог копий. Задайте `JAVA_HOME` для требуемого JDK, `ANDROID_HOME` для SDK, `MBOX_RELEASE_KEYSTORE`, `MBOX_RELEASE_KEY_ALIAS`, `MBOX_RELEASE_SIGNER_SHA256` для внешнего keystore издателя, alias и независимо сохранённого доверенного отпечатка сертификата. Не передавайте пароль keystore через аргументы командной строки.
@@ -75,24 +75,24 @@ python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.1-android-arm6
 ```bash
 MBOX_DIAGNOSTICS=0 bash tools/build-release-apk.sh
 MBOX_DIAGNOSTICS=1 bash tools/build-release-apk.sh
-python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.1-android-arm64.apk false
-python3 tools/check-diagnostics-apk.py dist/diagnostics/MBox-1.0.0-rc.1-android-arm64.apk true
-(cd dist/diagnostics && sha256sum -c MBox-1.0.0-rc.1-android-arm64.apk.sha256)
+python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.2-android-arm64.apk false
+python3 tools/check-diagnostics-apk.py dist/diagnostics/MBox-1.0.0-rc.2-android-arm64.apk true
+(cd dist/diagnostics && sha256sum -c MBox-1.0.0-rc.2-android-arm64.apk.sha256)
 ```
 
-Сверьте встроенный VCS revision обоих APK с выбранным исходником: извлеките `lib/arm64-v8a/libmbox.so` во временный файл и выполните `go version -m` для него. Одного versionName недостаточно: две разные сборки RC.1 могут показывать одинаковую версию. Сохраните исходные результаты сборки; копируйте их в отдельный каталог для публикации и формируйте контрольные суммы по публикуемым именам файлов.
+Сверьте встроенный VCS revision обоих APK с выбранным исходником: извлеките `lib/arm64-v8a/libmbox.so` во временный файл и выполните `go version -m` для него. Одного versionName недостаточно: две разные сборки RC2 могут показывать одинаковую версию. Сохраните исходные результаты сборки; копируйте их в отдельный каталог для публикации и формируйте контрольные суммы по публикуемым именам файлов.
 
-В RC.1 два подписанных варианта одного ARM64-пакета/версии. Диагностическую сборку из `dist/diagnostics` публикуйте как основной `MBox-1.0.0-rc.1-android-arm64.apk`. Сборку из `dist/release` публикуйте как `MBox-1.0.0-rc.1-android-arm64-no-diagnostics.apk`. В обеих доступен пользовательский экспорт Event Log; только первая содержит Debug Tools. Updater выбирает основной файл, поэтому следующее обновление RC может вернуть Debug Tools. Это не два независимых приложения. Будущая стабильная версия должна увеличить `versionCode`, сохранить подпись издателя и использовать каноническое имя стабильного APK без Debug Tools. Не распространяйте сборки до проверки фактической ревизии, подписи, маркеров диагностики, общего экспорта и хеша.
+В RC2 два подписанных варианта одного ARM64-пакета/версии. Диагностическую сборку из `dist/diagnostics` публикуйте как основной `MBox-1.0.0-rc.2-android-arm64.apk`. Сборку из `dist/release` публикуйте как `MBox-1.0.0-rc.2-android-arm64-no-diagnostics.apk`. В обеих доступен пользовательский экспорт Event Log; только первая содержит Debug Tools. Updater выбирает основной файл, поэтому следующее обновление RC может вернуть Debug Tools. Это не два независимых приложения. Будущая стабильная версия должна увеличить `versionCode`, сохранить подпись издателя и использовать каноническое имя стабильного APK без Debug Tools. Не распространяйте сборки до проверки фактической ревизии, подписи, маркеров диагностики, общего экспорта и хеша.
 
 ## История и разработка
 
 | Путь | Назначение |
 |---|---|
-| `tools/create-beta44-issues.sh` | Историческое создание issues, меняет GitHub; не повторять для RC.1 |
-| `tools/prepare-beta44-prerelease.sh` | Историческая подготовка выпуска, не способ публикации RC.1 |
+| `tools/create-beta44-issues.sh` | Историческое создание issues, меняет GitHub; не повторять для RC2 |
+| `tools/prepare-beta44-prerelease.sh` | Историческая подготовка выпуска, не способ публикации RC2 |
 | `tools/plan-beta5-routes.py` | Историческое планирование миграции маршрутов, читать исходник |
 | `security/check-linux.sh` | Воспроизводимая проверка Linux и регрессий, только отдельный стенд |
 | `security/formal/replay.sh`, `replay.py` | Повтор доказательств и проверка артефактов; [результаты](../../security/formal/RESULTS.md) |
 | `security/formal/verify-local-relay.sh`, `verify.sh` | Проверки формальных моделей; сверить требования и исследовательскую документацию |
 
-Исторические отчёты сохранены, а не переименованы в доказательства для RC.1. См. [тестирование](TESTING.md) и [обзор безопасности](../../security/README.ru.md).
+Исторические отчёты сохранены, а не переименованы в доказательства для RC2. См. [тестирование](TESTING.md) и [обзор безопасности](../../security/README.ru.md).

@@ -198,10 +198,10 @@ public class MonitorHarness {
         cm.networks.remove(mobile);
         check(!ReleaseUpdates.networkUsable(ctx,mobile));
         check(ReleaseUpdates.updateNetwork(ctx)==null);
-        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"").downloadable());
-        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"sha256:invalid").downloadable());
-        check(new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"sha256:"+"a".repeat(64)).downloadable());
-        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",ReleaseUpdates.MAX_APK+1,"sha256:"+"a".repeat(64)).downloadable());
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.2",12,"").downloadable());
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.2",12,"sha256:invalid").downloadable());
+        check(new ReleaseUpdates.Offer("v1.0.0-rc.2",12,"sha256:"+"a".repeat(64)).downloadable());
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.2",ReleaseUpdates.MAX_APK+1,"sha256:"+"a".repeat(64)).downloadable());
         System.out.println("Monitor OK");
     }
 }""",

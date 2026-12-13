@@ -1,4 +1,8 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 # 1.0.0-rc.1 development: MBD3-only (#60)
+
+
 
 This describes the development branch, not the published beta.5.2 release.
 MBD3 OPEN and its authenticated version reply are now mandatory on both

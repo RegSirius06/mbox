@@ -1,5 +1,11 @@
 # RC2 Origin installation, upgrade and rollback acceptance
 
+[Русский](ru/RC2_ORIGIN_INSTALL_ACCEPTANCE.md) · [Overall RC2 status](STATUS.md)
+
+
+> **RC2 installation evidence — scope note.** This report records a disposable Ubuntu 24.04 lab run against the `ccdb2d8` checkout with a local dependency-bootstrap patch. It is evidence for the scenarios listed below, not a clean replay of the exact final merge commit `ebbb5a9` and not full production/egress acceptance. See [overall RC2 status](STATUS.md).
+
+
 Date: 2026-12-11 UTC. Tracking: #32.
 
 ## Scope and reproducibility
@@ -8,7 +14,7 @@ A disposable Ubuntu 24.04 (Noble), amd64 security-lab VM was used as an
 initially uninstalled Origin host. The source checkout was `develop/rc.2`,
 commit `ccdb2d84928ae07ec28fefd8dd8a89bb8e48e8a9`, with a local installer
 patch for dependency bootstrap (`vcs.modified=true` in the Go build metadata).
-The checkout still identifies the server and CLI as `1.0.0-rc.1`.
+The tested checkout carried predecessor-candidate build identifiers for the server and CLI. This is a historical lab observation, not the release identity of MBox RC2 and not an artifact-signing check.
 No production credentials, public DNS/TLS frontend or remote relay deployment
 were needed. Placeholder `.invalid` URLs and two disposable accounts were used.
 The observations below are based on the operator's terminal output, not on
@@ -71,8 +77,7 @@ performed.
   menu was tested; a separate clean-VM run of the explicit flag was not.
 - A fault during the upgrade itself, failed-restore recovery, and a distinct
   second staged host were not tested. No automatic upgrade rollback is claimed.
-- The version metadata remains RC1 in the tested RC2 checkout. Synchronize
-  release metadata as part of the eventual release process.
+- Release identity and signed distribution artifacts were not part of this installation test. Verify the exact embedded release identity, signer and checksums in the separate release-artifact acceptance step.
 
 ## Verdict
 

@@ -1,28 +1,74 @@
-# MBox v1.0.0-rc.1 — release notes
+# MBox v1.0.0-rc.2 — release notes
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](docs/STATUS.md).
+> **Release candidate / prerelease. Not a stable release.**
 
-[Русский](RELEASE_NOTES.ru.md)
+[Русский](RELEASE_NOTES.ru.md) · [Acceptance status](docs/STATUS.md) · [Security research](security/rc2/README.md)
 
-Android 10+, ARM64, `io.mbox.android`. Release candidate for field testing; not stable.
 
-## Changes
+MBox RC2 continues the MBD3-only protocol path and focuses on connection recovery, Android operation and a reproducible formal study.
 
-- MBD3: one logical APTCP session above the authenticated Noise carrier; ordinary QUIC/HTTPS replacement can preserve established TCP streams and UDP associations. No multipath or zero-outage guarantee.
-- Transport AUTO races available protected QUIC/HTTPS candidates at initial selection and recovery, even during QUIC cooldown. Only the first authenticated winner opens a carrier. Adaptive QUIC cooldown (30/60/120/300 s with jitter), two separated successful checks and final preflight govern promotion from healthy HTTPS; scheduled failback is disabled while Android sleeps.
-- Recovery: three consecutive rejected RESUMEs (404/410 after authenticated preflight) trigger a local budget decision to try a fresh MBD3 session. This is not authenticated proof of logical-session loss. General recovery has five windows and a 28 min 40 s target elapsed budget, subject to Android scheduling; full physical offline waits for network events instead. Active health checks wake on outer error/new traffic; 10 s active probe interval and 10 s timeout are policy parameters, not SLA.
-- MBD3 is mandatory; MBD2 fallback and protocol selection removed. Manual QUIC/HTTPS excludes transport fallback.
-- UDP: association control stays in the reliable logical mux; packet payload is sent on the active carrier, using authenticated QUIC DATAGRAM or STREAMS fallback. In-flight UDP can be lost/reordered. Strict DATAGRAM mode may drop UDP; no physical-network UDP bypass.
-- Origin requires MBD3. MBD1/MBD2 OPEN is rejected. Subscription v2, explicit `egress_id`, authenticated control, application ID and publisher signing identity remain.
-- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, direct physical-network updater and signed APK verification retained; Android Lockdown blocks direct updates. Temporary periodic CPU/RAM/battery instrumentation has been removed; passive event and connection diagnostics remain. The home footer displays the installed APK version and release type (Alpha/Beta/RC/Stable/Lab), without a network request.
+## What changed
 
-## Upgrade and known limitations
+### Connection and transport recovery
 
-Upgrade in place with the original signer, do not delete profiles. See [migration](docs/RC1_MBD3_ONLY.md), [acceptance](docs/STATUS.md) and [checklist](RELEASE_CHECKLIST.md).
+- Manual reconnect, automatic recovery and planned carrier promotion now share one activation owner.
+- MBD3 keeps the logical APTCP session above the physical QUIC/HTTPS carrier. An ordinary authenticated carrier replacement can preserve established TCP streams.
+- Recovery may check eligible protected QUIC/HTTPS candidates in parallel, but only one authenticated candidate is promoted for the existing logical session.
+- Active policy can prepare one dormant authenticated alternate carrier. It is not attached to APTCP and does not carry application data before promotion.
+- RESUME remains authenticated and bound to the logical root. A replacement carrier is accepted only after the normal resume and logical liveness checks.
+- Recovery is bounded by five windows and a 28 min 40 s overall budget. Three consecutive authenticated RESUME rejections can cause the client to abandon the old logical session and try a fresh one.
 
-**Breaking change from beta:** Noise prologue, control-key derivation and RESUME binding were hardened. Upgrade client and Origin together, including migration from beta.5.2. Older clients may need manual installation of the official signed APK. Direct updater requests reveal the physical IP to GitHub; Android Lockdown remains enforced.
+This is not multipath, seamless roaming or a guarantee of zero packet loss. A fresh logical session cannot preserve the old TCP streams. When the physical network or Origin is unavailable, successful recovery cannot be guaranteed.
 
-RC.1 also hardens private Android IPC and APTCP boundaries and bounds key/counter lifecycles. The internal study includes Tamarin symbolic proofs, finite models, manual source refinement and dynamic testing; it is not an independent audit or a proof of every program property.
+### Android
 
-Field smoke testing confirmed QUIC, HTTPS, network handover, recovery from airplane mode and subscription refresh. Long-term stability, physical leak/Lockdown tests, battery and REG.RU FastCGI quotas require separate evidence. No guarantee of uninterrupted traffic, universal availability or operation with an unavailable SOCKS exit. See the acceptance checkpoint.
+- Updated profile and subscription workflows, including grouped profile presentation and subscription actions.
+- Improved first-run and in-app guidance, RU/EN text and stability settings.
+- Notification settings and stability recommendations after repeated unexpected losses.
+- Quick-settings entry points and reconnect guidance.
+- Active/passive maintenance policy to balance background liveness traffic and power use.
+
+Android Doze, vendor scheduling, Always-on/Lockdown and the underlying physical network still affect behaviour. A UI state or authenticated carrier does not prove that every application destination or SOCKS5 exit is reachable.
+
+### UDP and ingress
+
+Application UDP can use the authenticated QUIC DATAGRAM lane or the permitted reliable-stream path. DATAGRAM is best-effort; strict DATAGRAM mode may drop packets when the lane is unavailable. REG.RU shared hosting/FastCGI remains an optional ingress with provider-controlled CPU/worker quotas; the RC2 Origin lab did not test a remote REG.RU deployment.
+
+### Origin and administration
+
+- Fresh-install dependency bootstrap for the exercised Ubuntu/Debian path.
+- Explicit upgrade, backup and software restore operations.
+- The browser Control Center remains an administration panel for Origin; it is not an end-user browser VPN client.
+- FastCGI/REG.RU remains an optional ingress. Provider CPU/worker quotas are external and have not been established as safe for every workload.
+
+### Formal security research
+
+The v3.3 Lean package is merged into the RC2 branch. It checks twelve claims against a pinned 17-rule symbolic model of Noise, BIND and RESUME:
+
+- eleven universal trace properties;
+- one existential witness showing an honest RESUME execution is reachable.
+
+The package records 34 Lean modules replayed, 77 axiom reports and 24 passing regression tests. The dependency audit lists only Lean's standard `propext`, `Quot.sound` and `Classical.choice`.
+
+This is a symbolic source-model result. It is not a computational cryptographic proof, independent certification, Tamarin verification of all twelve claims or a machine-checked refinement of the Go/Android implementation. The model does not prove mesh networking.
+
+## Compatibility and upgrade
+
+MBD3 is mandatory in the current client/Origin path. Legacy MBD1/MBD2 OPEN is rejected. Do not infer compatibility with earlier beta clients merely because they supported MBD3. Update matched client and Origin revisions together and retain verified backups of configuration, server keys, SQLite state and subscription material.
+
+The subscription JSON version (`v2`), MBD3 wire generation and application release version are different identifiers.
+
+## Known limitations and acceptance
+
+- The physical Android audit found scenarios with no direct user Internet traffic and other scenarios with direct DNS/TCP observations, including manual stop/start and one full-outage case. See [the full audit](docs/RC2_PHYSICAL_LEAK_AUDIT.md). Absolute no-leak behaviour is not claimed.
+- The recorded CI run had 14 successful checks and two skipped `long-transport` jobs. Long-duration transport/soak acceptance is not established by those skipped jobs.
+- The disposable Ubuntu Origin installation test passed the listed fresh-install, same-version upgrade, state-preservation and explicit software-restore scenarios. It did not establish end-to-end egress because the test SOCKS5 upstream was unavailable; remote relay deployment was not tested.
+- No independent external security audit has been completed.
+
+## Release artifacts
+
+The Android package uses `versionCode 16`; this is the Android package build counter, not the MBox product release identifier.
+
+
+MBox `v1.0.0-rc.2` is a prerelease. Publish only artifacts built from the exact reviewed RC2 release source. Before distribution, verify the embedded release identity, package identity, signer, updater metadata and SHA-256 for every client/server artifact. A source documentation update is not a substitute for building and validating the binaries.

@@ -1,7 +1,10 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 # MBox 1.0.0-beta.5.2 — acceptance checkpoint
 
+
+
 <!-- MBOX-BETA52-DOCS -->
-> Historical beta.5.2 or earlier material. Current RC.1 requirements: [status](STATUS.md). Results and commands below belong to the original version.
 
 [Русский](ru/BETA52_STATUS.md) · [Release checklist](../RELEASE_CHECKLIST.md) · [Issues](https://github.com/RegSirius06/mbox/milestone/3)
 

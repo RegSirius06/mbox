@@ -1,7 +1,10 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+
 # MBD3 integration boundary — beta.5.2
 
+
+
 <!-- MBOX-BETA52-DOCS -->
-> Historical beta.5.2 or earlier material. Current RC.1 requirements: [status](STATUS.md). Results and commands below belong to the original version.
 
 [Acceptance](BETA52_STATUS.md) · [Architecture](ARCHITECTURE.md) · [Stabilization](BETA52_STABILIZATION.md)
 

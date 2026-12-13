@@ -1,28 +1,51 @@
-# Android — MBox 1.0.0-rc.1
+# Android — MBox 1.0.0-rc.2
+<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+[Русский](ru/GETTING_STARTED.md) · [Project home](../README.md) · [RC2 acceptance](STATUS.md)
 
-[Русский](ru/GETTING_STARTED.md) · [Home](../README.md)
 
-Android 10+, ARM64. Install a published production-signed APK from [Releases](https://github.com/RegSirius06/mbox/releases), keeping the original signer and app data. The release filename is `MBox-1.0.0-rc.1-android-arm64.apk`, versionCode 15, only after release gates. See [migration](RC1_MBD3_ONLY.md).
+This guide describes MBox v1.0.0-rc.2. Install only the official RC2 client artifact after the release checklist records its source revision, signer, version metadata and SHA-256.
 
-**Important:** RC.1 requires an upgraded Origin. Earlier betas are incompatible with the hardened cryptographic protocol even if they support MBD3. Check server readiness with your administrator. Do not delete profiles to update. If the older beta updater is unavailable, download the official signed APK manually. ARM64 is Android ABI `arm64-v8a`. The canonical RC.1 APK includes hidden Debug Tools; the optional `MBox-1.0.0-rc.1-android-arm64-no-diagnostics.apk` excludes them. Both are the same signed application and both support Event Log export. They replace each other rather than install side by side. The updater selects the canonical APK; a later RC update may therefore restore Debug Tools. The planned stable release excludes Debug Tools but retains Event Log export.
+## Requirements and installation
 
-In Profiles, add an administrator-issued `mbox://` connection or secret HTTPS subscription, select a location, tap Connect and approve Android VPN permission. Switching profiles while VPN is active may interrupt existing flows.
+- Android 10 or later, ARM64 (`arm64-v8a`).
+- Package identity: `io.mbox.android`.
+- Install only an official production-signed APK from the project's GitHub Releases after its identity and checksum have been verified.
+- Do not uninstall an existing app to update it; preserve its application data, profiles, subscriptions and Android Keystore state.
+- The client and Origin must be from a compatible, coordinated release. Earlier beta protocol generations are not supported by the current MBD3-only path.
 
-For normal use, keep transport AUTO. MBD3 is mandatory; manual QUIC/HTTPS modes are available in diagnostics.
+## Connect
 
-If a carrier fails, MBD3 tries to retain its logical session. If the server restarts and the session is lost, the client can start a fresh session automatically. With no physical network, it waits for network events. A fresh logical session cannot preserve old TCP connections. A CONNECTED indicator is not proof of a functioning exit. Try actual application traffic; verify the selected exit if necessary.
+1. Obtain a direct `mbox://` profile or a secret HTTPS subscription from the administrator.
+2. Import it in Profiles/Subscriptions.
+3. Select the intended profile/egress and tap Connect.
+4. Approve Android's VPN permission.
+5. Verify actual application traffic and, where required, the expected egress. A `CONNECTED` indicator alone is not proof that every destination is reachable.
 
-In both APKs: Settings → Bug reporting → Export event logs. Save `MBox-events-YYYY-MM-DD.txt` in the Android document picker, even when disconnected. Export promptly after a failure: the journal is local and bounded to the current and previous files (512 KiB each, up to 1 MiB total). Rotation happens on the next event after the UTC date changes or when a file reaches its size limit; it is not a strict rolling 24-hour retention window. Older entries may remain if no events occur. Export never clears or uploads the journal. Review the file before sharing, describe the failure and reproduction steps, include the version, device, Android version and approximate time, then attach the log to [GitHub Issues](https://github.com/RegSirius06/mbox/issues) or the appropriate [Telegram](https://t.me/github_mailbox) topic. Do not attach secret profiles, keys or tokens. A failed or cancelled export does not delete the journal.
+Keep transport selection on AUTO for normal use unless an administrator asks you to test a specific mode. MBD3 is the current logical session protocol. QUIC and HTTPS are physical carrier choices, not separate VPN accounts.
 
-In the diagnostic APK only, seven taps on the title open Debug Tools. Record build ID, actual protocol/path, UDP mode and recovery reason; the same export action is also available there. UDP AUTO is recommended; DATAGRAM-only may drop UDP when unavailable. The UI supports EN/RU and system light/dark themes. Periodic battery, memory and CPU sampling is removed.
+## Recovery and stability
 
-The installed app version and release type appear below the GitHub and Telegram links on the home screen (for example, `1.0.0-rc.1 (RC)`). This does not require a VPN connection.
+RC2 routes manual reconnect, automatic recovery and planned carrier promotion through one activation owner. The client can prepare one dormant authenticated alternate carrier in Active mode. The standby is not attached to APTCP and does not carry application data before promotion. Promotion requires authenticated RESUME and logical liveness verification.
 
-In-app updates: direct GitHub access on an eligible physical network; SHA-256, package, version and signer checks. Install only after user confirmation. Dismissal lasts for the foreground visit. In both APKs, Settings → Bug reporting → Include prereleases controls the existing release channel. It is off by default and retains your saved preference. Stable releases are preferred when off; if none are available, prereleases may still be offered. Enable it only if you accept potentially unstable Alpha, Beta and RC updates. See [acceptance](RC1_UPDATER.md).
+Passive mode avoids periodic logical liveness maintenance while idle; traffic, wake, startup and recovery still trigger required operations. Active mode performs bounded maintenance and may prepare the alternate carrier. Neither mode guarantees background execution on every Android build. Doze, vendor battery management, Always-on VPN and Lockdown affect behaviour.
 
-Enable Android Always-on VPN and Block connections without VPN where required, and test the device-specific behavior. Never publish credentials, secret URLs or raw logs. See [security](SECURITY.md), [known limitations](../RELEASE_NOTES.md).
+A carrier replacement may preserve established TCP streams. If the logical session has expired or been destroyed, a fresh session is required and old TCP streams cannot be preserved. Recovery is bounded and may fail if the network, Origin or configured egress is unavailable.
 
-**RC.1 (#31):** this build checks GitHub and downloads a signed APK directly on a selected physical network, without requiring a connected MBox tunnel. Android Lockdown blocks direct updates. The dialog offers retry on network failure and requires the release asset SHA-256. The published beta.5.2 retains its old VPN-only updater. See [updater acceptance](RC1_UPDATER.md).
+## Profiles, subscriptions and notifications
+
+Use the subscription workflow to refresh or remove a subscription and select one of its profiles. Do not share subscription URLs: they are bearer secrets. Notification settings and stability recommendations are local guidance; they do not prove a network failure's cause or automatically change the transport policy without the user's action.
+
+## Diagnostics and updater
+
+Export the local Event Log from Settings → Bug reporting. The log is bounded and stored locally; export it promptly after a failure. Review it before sharing and remove profile URLs, tokens, identifiers and other private data.
+
+The updater may contact public release metadata and download an APK over the physical network. This can reveal the device's physical IP to the update host. Android Lockdown may block direct update traffic. Verify the signer and SHA-256; do not install an APK from an untrusted mirror.
+
+## Safety notes
+
+- Keep Android Always-on VPN and Block connections without VPN enabled where appropriate for the device and threat model; test the actual device behaviour.
+- The physical RC2 audit recorded direct DNS/TCP observations in specific cold-start and manual stop/start scenarios. Do not interpret the design intent as a guarantee of no leaks.
+- Do not publish profile links, credentials, PSKs, keys or raw logs.
+
+See [security](SECURITY.md), [physical audit](RC2_PHYSICAL_LEAK_AUDIT.md) and [release status](STATUS.md).
