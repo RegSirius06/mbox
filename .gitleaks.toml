@@ -41,3 +41,15 @@ paths = [
 regexes = [
   "^\\s*\\(key\\s*:\\s*MBoxRC2Nonce\\.Scope E → K\\)\\s*$",
 ]
+
+[[rules.allowlists]]
+description = "Exact historical synthetic annotation fixtures in RC2 Gitleaks regression test"
+condition = "AND"
+regexTarget = "line"
+paths = [
+  '^tests/test_ci_supply_chain\.py$',
+]
+regexes = [
+  "^\\s*'    \\(key\\s*:\\s*MBoxRC2Nonce\\.Scope E → K\\)'$",
+  "^\\s*'    \\(key\\s*:\\s*MBoxRC2Nonce\\.Scope E → Secret\\)'$",
+]
