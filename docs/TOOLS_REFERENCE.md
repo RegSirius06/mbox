@@ -1,4 +1,4 @@
-# Repository tools — MBox 1.0.0-rc.2
+# Repository tools — MBox 1.0.0-rc.3
 
 [Русский](ru/TOOLS_REFERENCE.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [CLI reference](MBOXCTL_REFERENCE.md)
 
@@ -45,12 +45,11 @@ This inventory distinguishes operator tools, development checks and historical e
 
 | Path | Purpose |
 |---|---|
-| `tools/build-release-apk.sh` | Signed production RC2 APK build; `MBOX_DIAGNOSTICS=0` or `1`; [release engineering](ANDROID_RELEASE_ENGINEERING.md) |
+| `tools/build-release-apk.sh` | Single signed RC3 APK · [release engineering](ANDROID_RELEASE_ENGINEERING.md) |
 | `tools/build-apk.sh` | Development APK build helper; do not treat output as published production |
-| `tools/build-beta5-production-apk.sh` | Historical-name wrapper; inspect current implementation; prefer release script for RC2 |
+| `tools/build-beta5-production-apk.sh` | Historical-name wrapper; inspect current implementation; prefer release script for RC3 |
 | `tools/check-production-apk.sh` | Structure, production signer and manifest checks |
-| `tools/check-unsigned-apk.py` | Structure only; not a signature check |
-| `tools/check-diagnostics-apk.py` | Check diagnostic implementation markers for expected `true`/`false` |
+| `tools/check-unsigned-apk.py` | Native libraries, DEX and export checks before and after signing |
 | `tools/check-release-docs.py` | Read-only release identity and active documentation/link gate |
 | `tools/check-source-layout.py` | Source tree layout gate |
 | `tools/secret-scan.sh` | Repository secret scan; review findings, not proof of no secrets |
@@ -65,24 +64,17 @@ Example read-only verification of prepared source and already-built production a
 git diff --check
 python3 tools/check-release-docs.py
 python3 tools/check-source-layout.py
-bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.2-android-arm64.apk
-python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.2-android-arm64.apk false
-(cd dist/release && sha256sum -c MBox-1.0.0-rc.2-android-arm64.apk.sha256)
+bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.3-android-arm64.apk
+(cd dist/release && sha256sum -c MBox-1.0.0-rc.3-android-arm64.apk.sha256)
 ```
 
-Build both variants from the same clean reviewed source. The build script refuses to overwrite an existing artifact. Move previous APKs and their checksums to a private backup directory deliberately before rebuilding. Set `JAVA_HOME` to the required JDK, `ANDROID_HOME` to the SDK, and `MBOX_RELEASE_KEYSTORE`, `MBOX_RELEASE_KEY_ALIAS`, `MBOX_RELEASE_SIGNER_SHA256` to the publisher's externally stored keystore, alias and separately trusted certificate pin. Do not pass the keystore password on the command line.
+Build the APK from the same clean reviewed source. The build script refuses to overwrite an existing artifact. Move previous APKs and their checksums to a private backup directory deliberately before rebuilding. Set `JAVA_HOME` to the required JDK, `ANDROID_HOME` to the SDK, and `MBOX_RELEASE_KEYSTORE`, `MBOX_RELEASE_KEY_ALIAS`, `MBOX_RELEASE_SIGNER_SHA256` to the publisher's externally stored keystore, alias and separately trusted certificate pin. Do not pass the keystore password on the command line.
 
 ```bash
-MBOX_DIAGNOSTICS=0 bash tools/build-release-apk.sh
-MBOX_DIAGNOSTICS=1 bash tools/build-release-apk.sh
-python3 tools/check-diagnostics-apk.py dist/release/MBox-1.0.0-rc.2-android-arm64.apk false
-python3 tools/check-diagnostics-apk.py dist/diagnostics/MBox-1.0.0-rc.2-android-arm64.apk true
-(cd dist/diagnostics && sha256sum -c MBox-1.0.0-rc.2-android-arm64.apk.sha256)
+bash tools/build-release-apk.sh
 ```
 
-Compare the embedded VCS revision of both APKs with the reviewed source by extracting `lib/arm64-v8a/libmbox.so` to a temporary file and running `go version -m` on it. Do not rely on versionName alone: two different RC2 builds can have the same displayed version. Preserve the original build outputs; copy them into a separate release staging directory and generate checksums for the distribution filenames.
-
-RC2 has two signed variants of the same ARM64 package/version. Publish the diagnostic build from `dist/diagnostics` as the canonical `MBox-1.0.0-rc.2-android-arm64.apk`. Publish the build from `dist/release` as `MBox-1.0.0-rc.2-android-arm64-no-diagnostics.apk`. Both retain the user-facing Event Log export; only the first includes Debug Tools. The updater selects the canonical asset, so a future RC update may restore Debug Tools. These are not separate applications. A future stable release must increase `versionCode`, retain the publisher signer and publish its non-diagnostic build under the canonical stable filename. Do not distribute either build until its actual source revision, signature, diagnostic markers, shared export markers and digest have been verified.
+Check the revision with `go version -m` on the extracted `lib/arm64-v8a/libmbox.so`. Use only the verified APK in dist/release under its original name and its SHA-256 for updates.
 
 ## Historical and developer-only tools
 

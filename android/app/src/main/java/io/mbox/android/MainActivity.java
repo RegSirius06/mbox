@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
 
     private View homeChooseProfileTarget, homeProfilesTarget, homeSettingsTarget;
     private View profileSubscriptionsTarget, profileLocationTarget, profileClipboardTarget, profileAddTarget;
-    private View settingsMaintenanceTarget, settingsNotificationsTarget;
+    private View settingsTransportTarget, settingsNotificationsTarget;
     private boolean guideVisible;
     private int guideStep, guideFocus;
     private FrameLayout guideOverlay;
@@ -244,7 +244,7 @@ public class MainActivity extends Activity {
                         "Проверить QUIC / HTTPS измеряет задержку локаций подписки. Результаты появляются под каждой локацией: меньше — быстрее. Android Lockdown может не разрешить проверку. Здесь показаны условные значения.");
             } else if (guideFocus == 6 || guideFocus == 7) {
                 showSettingsHome();
-                target = guideFocus == 6 ? settingsMaintenanceTarget : settingsNotificationsTarget;
+                target = guideFocus == 6 ? settingsTransportTarget : settingsNotificationsTarget;
                 body = guideFocus == 6 ? UiLanguage.text(this,
                         "Choose transport independently. AUTO switches when needed. Force QUIC or HTTPS to test a route. An unavailable forced route keeps retrying without switching.\nAUTO + Active / AUTO + Passive\nQUIC + Active / QUIC + Passive\nHTTPS + Active / HTTPS + Passive",
                         "Транспорт выбирается независимо. AUTO меняет путь при необходимости. Для проверки выберите только QUIC или HTTPS. При сбое клиент повторит попытку без смены транспорта.\nAUTO + Active / AUTO + Passive\nQUIC + Active / QUIC + Passive\nHTTPS + Active / HTTPS + Passive")
@@ -871,7 +871,9 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Android 10–12 dispatch Back here. API 33+ registers handleBack in onCreate.
     @Override
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @SuppressWarnings("deprecation")
     public void onBackPressed() { handleBack(); }
 
@@ -917,9 +919,9 @@ public class MainActivity extends Activity {
     private void showSettingsHome() {
         LinearLayout content = openPage("Settings", "Everything you need, in one place.",
                 Page.SETTINGS);
-        addPageAction(content, UiLanguage.text(this, "Transport", "Транспорт"),
+        settingsTransportTarget = addPageAction(content, UiLanguage.text(this, "Transport", "Транспорт"),
                 TransportSettings.summary(this), () -> TransportSettings.show(this, this::showSettingsHome));
-        settingsMaintenanceTarget = addPageAction(content,
+        addPageAction(content,
                 UiLanguage.text(this, "Connection maintenance", "Поддержание соединения"),
                 StabilitySettings.description(this), () -> StabilitySettings.choose(this, this::showSettingsHome));
         settingsNotificationsTarget = addPageAction(content, UiLanguage.text(this, "Notifications", "Уведомления"), UiLanguage.text(this, "Permissions, channels and banner test", "Разрешения, каналы и проверка баннеров"), () -> NotificationSettings.show(this));

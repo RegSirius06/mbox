@@ -48,7 +48,6 @@ final class UpdateDownload {
         ReleaseUpdates.Offer offer = ReleaseUpdates.available(context);
         if (offer == null || !offer.tag.equals(requested.tag) || !offer.downloadable()) return;
         if (!busy.compareAndSet(false, true)) return;
-        boolean diagnostic = UpdateTest.ENABLED && UpdateTest.isOffer(offer);
         cancelled = false;
         snapshot = new Snapshot(offer.tag, "downloading", 0, offer.size);
         Context app = context.getApplicationContext();
@@ -65,15 +64,7 @@ final class UpdateDownload {
                     return;
                 }
                 download(network, offer, tmp, app);
-                if (!verify(app, tmp, offer.tag, diagnostic)) {
-                    if (UpdateTest.ENABLED) {
-                        if (cancelled) throw new IllegalStateException("cancelled");
-                        snapshot = new Snapshot(offer.tag, "test_downgrade", offer.size, offer.size);
-                        MBoxEventLog.event(app, "UPDATE_TEST_DOWNGRADE_BLOCKED");
-                        return; // finally deletes the verified but non-installable APK
-                    }
-                    throw new SecurityException("Wrong APK identity/version");
-                }
+                verify(app, tmp, offer.tag);
                 if (cancelled || !tmp.renameTo(apk)) throw new IllegalStateException("cancelled or rename");
                 snapshot = new Snapshot(offer.tag, "ready", offer.size, offer.size);
             } catch (Exception failure) {
@@ -128,7 +119,7 @@ final class UpdateDownload {
         throw new IllegalStateException("Too many redirects");
     }
 
-    private static boolean verify(Context c, File apk, String tag, boolean diagnostic) throws Exception {
+    private static void verify(Context c, File apk, String tag) throws Exception {
         PackageManager pm = c.getPackageManager();
         PackageInfo installed = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
         PackageInfo candidate = pm.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
@@ -144,8 +135,7 @@ final class UpdateDownload {
             throw new SecurityException("Wrong APK signer");
         boolean upgrade = ReleaseVersion.newer(candidate.versionName, installed.versionName)
                 && candidate.getLongVersionCode() > installed.getLongVersionCode();
-        if (!upgrade && !diagnostic) throw new SecurityException("Wrong APK identity/version");
-        return upgrade;
+        if (!upgrade) throw new SecurityException("Wrong APK identity/version");
     }
 
     static void install(Activity a, ReleaseUpdates.Offer offer) {

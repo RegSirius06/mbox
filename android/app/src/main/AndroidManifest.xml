@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- MBOX_BETA43_THEME_BRAND8 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -34,6 +35,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:enableOnBackInvokedCallback="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -78,8 +80,11 @@
              across system-managed Always-on lifecycle transitions. BIND_VPN_SERVICE is a signature
              permission, so exporting the component does not let third-party
              applications bind to or start it. -->
+        <!-- Android 14+ permits systemExempted for a configured VPN. Lint cannot
+             infer VPN consent from the manifest. No exact-alarm permission is needed. -->
         <service
             android:name=".MBoxVpnService"
+            tools:ignore="ForegroundServicePermission"
             android:exported="true"
             android:foregroundServiceType="systemExempted"
             android:permission="android.permission.BIND_VPN_SERVICE">

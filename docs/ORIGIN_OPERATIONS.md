@@ -77,7 +77,7 @@ Configure the local egress according to [SOCKS routing](SINGBOX.md), then instal
 
 ## 4. Upgrading an existing deployment
 
-Prepare both matched signed Android APKs and the server source/binary before the maintenance window. Save old APK, old binaries, keys, configuration, a verified SQLite snapshot, subscription data and service units/drop-ins. Warn users of the incompatibility. Ensure console/SSH access independent of the VPN. Active tunnels will be interrupted; do not rely on APTCP to survive an Origin process restart.
+Prepare the matching signed Android APK and the server source/binary before the maintenance window. Save old APK, old binaries, keys, configuration, a verified SQLite snapshot, subscription data and service units/drop-ins. Warn users of the incompatibility. Ensure console/SSH access independent of the VPN. Active tunnels will be interrupted; do not rely on APTCP to survive an Origin process restart.
 
 ```bash
 sudo mboxctl status

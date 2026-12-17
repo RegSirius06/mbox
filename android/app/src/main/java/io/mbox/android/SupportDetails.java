@@ -1,6 +1,8 @@
 package io.mbox.android;
 
 final class SupportDetails {
+    private SupportDetails() {}
+
     static String extra(android.content.Context c) {
         android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
         android.app.NotificationChannel channel = nm.getNotificationChannel(MBoxVpnService.getNotificationChannelId());

@@ -40,7 +40,7 @@ def test_notification_intent_and_channel_diagnostics():
     assert '.setContentIntent(open)' in builder
     assert '.setOngoing(true)' in builder
     assert '.setOnlyAlertOnce(true)' in builder
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/SupportDetails.java').read_text()
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/SupportDetails.java').read_text()
     assert 'getNotificationChannelId()' in diagnostics
     assert 'channel.getImportance()' in diagnostics
     assert 'nm.getActiveNotifications()' in diagnostics

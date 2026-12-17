@@ -76,8 +76,10 @@ final class JournalSnapshot {
             PowerManager pm = app.getSystemService(PowerManager.class);
             text.append("\nScreen interactive=").append(pm.isInteractive()).append(" Doze=").append(pm.isDeviceIdleMode());
             text.append("\nLockdown=").append(MBoxVpnService.hasUpdateService() ? MBoxVpnService.updateLockdownEnabled() : "unknown");
-            text.append(SupportDetails.extra(app));
         } catch (RuntimeException ignored) { text.append("\nSome platform details unavailable"); }
+        try {
+            text.append(SupportDetails.extra(app));
+        } catch (RuntimeException ignored) { text.append("\nNotification details unavailable"); }
         return text.append("\n\nCORE\nQUIC DATAGRAM=").append(MBoxVpnService.getDatagramState())
                 .append('\n').append(MBoxVpnService.getCoreDiagnostics())
                 .append("\n\nEVENT JOURNAL\nQueue drops this process=").append(lost).append('\n').toString();

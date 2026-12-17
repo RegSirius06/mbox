@@ -59,8 +59,9 @@ def test_getting_started_has_exactly_five_numbered_steps_and_real_spotlights():
     for target in ('connectButton', 'homeChooseProfileTarget', 'homeProfilesTarget',
                    'homeSettingsTarget', 'profileSubscriptionsTarget',
                    'profileLocationTarget', 'profileClipboardTarget', 'profileAddTarget',
-                   'settingsMaintenanceTarget'):
+                   'settingsTransportTarget', 'settingsNotificationsTarget'):
         assert target in src
+    assert 'settingsTransportTarget = addPageAction(content, UiLanguage.text(this, "Transport", "Транспорт")' in src
     for action in ('guideBack()', 'guideNext()', 'finishGuide()'):
         assert action in src
     assert 'showGuide()' in src

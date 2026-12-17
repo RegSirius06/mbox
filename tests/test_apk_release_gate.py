@@ -8,11 +8,18 @@ ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / 'tools/check-production-apk.sh'
 
 
-def run_gate(tmp_path, signer_output, manifest_output, signer_exit=0, pinned=True, hev=True):
+DEX = (b"Channel importance= Notifications allowed= VPN notification posted= Last probe RTT= "
+       b"MBox-events- Save a local event journal for support Event log exported "
+       b"EVENT JOURNAL mbox-traffic-stats-")
+
+
+def run_gate(tmp_path, signer_output, manifest_output, signer_exit=0, pinned=True, hev=True, dex=DEX):
     bindir = tmp_path / 'bin'
     bindir.mkdir()
     apk = tmp_path / 'release.apk'
     with zipfile.ZipFile(apk, 'w') as archive:
+        if dex:
+            archive.writestr("classes.dex", dex)
         archive.writestr('lib/arm64-v8a/libmbox.so', b'fake-core')
         archive.writestr('lib/arm64-v8a/libmboxquic.so', b'fake-quic')
         if hev:
@@ -111,3 +118,18 @@ def test_release_wrong_version_name_rejected(tmp_path):
     r = run_gate(tmp_path, SIGNATURE, wrong_manifest)
     assert r.returncode != 0
     assert 'manifest version' in r.stderr
+
+
+def test_no_dex_rejected(tmp_path):
+    r = run_gate(tmp_path, SIGNATURE, MANIFEST, dex=b'')
+    assert r.returncode and 'no DEX' in r.stderr
+
+
+def test_missing_notification_detail_rejected(tmp_path):
+    r = run_gate(tmp_path, SIGNATURE, MANIFEST, dex=DEX.replace(b'Notifications allowed=', b''))
+    assert r.returncode and 'Notifications allowed=' in r.stderr
+
+
+def test_debug_menu_rejected(tmp_path):
+    r = run_gate(tmp_path, SIGNATURE, MANIFEST, dex=DEX + b'DiagnosticsPage;')
+    assert r.returncode and 'removed debug action' in r.stderr

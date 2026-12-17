@@ -61,10 +61,6 @@ final class ReleaseUpdates {
     }
     static Offer available(Context c) {
         if (!production(c)) return null;
-        if (UpdateTest.ENABLED) {
-            UpdateTest.TestRun run = UpdateTest.currentRun();
-            if (run != null) return run.offer;
-        }
         SharedPreferences p = prefs(c);
         String k = key(beta(c));
         String tag = p.getString(k + "tag", "");

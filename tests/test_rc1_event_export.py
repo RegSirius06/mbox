@@ -5,7 +5,7 @@ SRC = ROOT / 'android/app/src'
 JAVA = 'java/io/mbox/android'
 
 
-def test_event_export_shared_by_both_variants():
+def test_event_export_from_settings():
     main = (SRC / 'main' / JAVA / 'MainActivity.java').read_text()
     settings = main.split('private void showSettingsHome()', 1)[1].split('private void showAdvancedSettings()', 1)[0]
     assert 'this::showAdvancedSettings' in settings
@@ -32,11 +32,11 @@ def test_event_export_shared_by_both_variants():
     assert 'eventExportMessage("Event log exported")' in result
     assert 'eventExportMessage("Event log export failed")' in result
     assert 'currentPage == Page.ADVANCED' in main
-    diag = (SRC / 'diagnostics' / JAVA / 'SupportDetails.java').read_text()
+    diag = (SRC / 'main' / JAVA / 'SupportDetails.java').read_text()
     assert 'exportEventLogs' not in diag
     assert 'UpdatePanel.addBetaToggle' not in diag
     assert 'Intent.ACTION_CREATE_DOCUMENT' not in diag
-    assert 'return "";' in (SRC / 'noDiagnostics' / JAVA / 'SupportDetails.java').read_text()
+    assert 'SupportDetails.extra(app)' in (SRC / 'main' / JAVA / 'JournalSnapshot.java').read_text()
 
 
 def test_event_export_localization():

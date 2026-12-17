@@ -23,7 +23,7 @@ def test_guide_picker_uses_inert_examples_without_network_or_profile_selection()
 def test_guide_visits_real_notification_settings_and_preserves_return_navigation():
     src = ACTIVITY.read_text()
     guide = src.split('private void renderGuide()', 1)[1].split('private void guideNext()', 1)[0]
-    assert 'guideFocus == 6 ? settingsMaintenanceTarget : settingsNotificationsTarget' in guide
+    assert 'guideFocus == 6 ? settingsTransportTarget : settingsNotificationsTarget' in guide
     assert 'else if (guideFocus == 8)' in guide
     assert 'NotificationSettings.show(this)' in guide
     assert 'NotificationSettings.addGuideAction(this, card)' in src

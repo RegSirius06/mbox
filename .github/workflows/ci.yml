@@ -110,17 +110,10 @@ jobs:
       - run: cd android && ./tools/build-debug.sh
       # This unsigned release build is for structural validation only.
       # Production signing is performed offline with the owner's existing key.
-      - name: Build unsigned release variant
-        run: cd android && ./gradlew assembleRelease -PmboxDiagnostics=false
-      - name: Validate unsigned release payload
-        run: |
-          python tools/check-unsigned-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk
-          python tools/check-diagnostics-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk false
-      - name: Build and validate diagnostic release variant
-        run: |
-          (cd android && ./gradlew assembleRelease -PmboxDiagnostics=true)
-          python tools/check-unsigned-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk
-          python tools/check-diagnostics-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk true
+      - name: Lint and build the Android release
+        run: cd android && ./gradlew :app:lintRelease :app:assembleRelease
+      - name: Validate native libraries, exports and absence of debug tools
+        run: python tools/check-unsigned-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk
   secret-scan:
     runs-on: ubuntu-24.04
     steps:

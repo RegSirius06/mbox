@@ -24,7 +24,7 @@ Verify RC3 and Android `versionCode 17` consistently before signing.
 - the browser Control Center label, if it is intended to show the release identity.
 
 Then, from the exact reviewed release commit:
-1. Build production and diagnostic variants with the original production signer.
+1. Build one release APK using the original production signer.
 2. Verify package ID, versionName, versionCode, ABI, embedded VCS revision and required native libraries.
 3. Verify signer certificate against the trusted pin and calculate SHA-256.
 4. Test in-place installation over the intended previous release, preserving app data, profiles, subscriptions and Keystore state.
@@ -33,4 +33,6 @@ Then, from the exact reviewed release commit:
 
 The existing RC1 commands and artifact names are historical evidence. Do not copy historical version strings into an RC3 release body. See [RC3 acceptance status](STATUS.md) and [release checklist](../RELEASE_CHECKLIST.md).
 
-Use `tools/build-release-apk.sh` with `MBOX_DIAGNOSTICS=0` and `1`. The latter adds notification channel and RTT fields to TXT. Neither exposes a hidden menu.
+Run `bash tools/build-release-apk.sh` for lintRelease, assembly and DEX checks before and after signing. The APK and SHA-256 go to dist/release. Manual TXT export includes notification details and probe RTT. App traffic stays in a separate JSON file. Debug and lab remain development builds.
+
+Test Back on both sides of API 33, tile consent on both sides of API 34, user-authorized VPN startup and Always-on. Three local lint exceptions cover compatibility entry points and the VPN service declaration. The systemExempted service requires a configured VPN. No exact alarm permission is needed.

@@ -42,6 +42,8 @@ public final class MBoxTileService extends TileService {
         }
     }
 
+    // The PendingIntent overload only exists on API 34+. Keep the Intent call below 34.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     private void openForConsent() {
         Intent intent = new Intent(this, MainActivity.class)
                 .setAction(ACTION_CONNECT_FROM_TILE)
