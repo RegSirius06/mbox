@@ -11,7 +11,7 @@ def test_distinct_lab_application_id_and_release_untouched():
     assert "applicationIdSuffix '.lab'" in content
     assert 'initWith debug' in content
     assert "matchingFallbacks = ['debug']" in content
-    assert "versionName '1.0.0-rc.2'" in content
+    assert "versionName '1.0.0-rc.3'" in content
     assert 'release {' not in content  # original release signing path is unchanged
 
 

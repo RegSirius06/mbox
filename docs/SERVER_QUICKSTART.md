@@ -1,16 +1,15 @@
-# Server setup — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Server setup — MBox 1.0.0-rc.3
 
-[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [RC2 status](STATUS.md)
+[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [RC3 status](STATUS.md)
 
 
-RC2 uses the MBD3-only client/Origin path. Legacy MBD1/MBD2 OPEN is rejected. Use only Origin artifacts built and verified from the reviewed RC2 release source. The release checklist records the exact source revision, artifact identity and checksums.
+RC3 uses the MBD3-only client/Origin path. Legacy MBD1/MBD2 OPEN is rejected. Use only Origin artifacts built and verified from the reviewed RC3 release source. The release checklist records the exact source revision, artifact identity and checksums.
 
 ## Fresh installation
 
 Use a supported Linux VPS with systemd, administrator access, required build packages, configured TLS/ingress and a working local SOCKS5 egress. FastCGI shared hosting is optional; the relay is an ingress, not an exit.
 
-Obtain the exact reviewed source revision. Until an RC2 tag is published, use the reviewed branch/commit, not an assumed tag:
+Obtain the exact reviewed source revision. Until an RC3 tag is published, use the reviewed branch/commit, not an assumed tag:
 
 ```bash
 git clone https://github.com/RegSirius06/mbox.git
@@ -55,3 +54,5 @@ The Origin upgrade may restart the service and cause sessions to reconnect. Subs
 - Do not expose admin or SOCKS5 ports publicly.
 
 See the [Origin operations handbook](ORIGIN_OPERATIONS.md), [admin guide](ADMIN.md), [subscriptions](MBOX_SUBSCRIPTIONS.md) and [shared-hosting caveats](REG_RU_SHARED_HOSTING.md).
+
+Relay maintenance is available in panel monitoring and via `mboxctl relay rotation status`. See [modes and limits](REG_RU_SHARED_HOSTING.md).

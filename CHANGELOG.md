@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.3 · prerelease · 2026-12-17
+
+Transport settings, Lockdown pause, journal snapshot, separate traffic accounting and opt-in relay restarts. Device acceptance is pending. [RC3](RC3_CHANGELOG.md)
+
+
 <!-- MBOX-RC2-DOCS -->
 ## 1.0.0-rc.2 — unified recovery, Android UX and formal research / 2026-12-13
 

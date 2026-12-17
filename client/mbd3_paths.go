@@ -187,7 +187,12 @@ func (m *mbd3PathManager) measurePaths(ctx context.Context) {
 	wg.Wait()
 }
 
-func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) error {
+func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) (result error) {
+	defer func() {
+		if result != nil && ctx.Err() != context.Canceled {
+			log.Printf("NET stage=MBD3 code=PREFLIGHT_FAILED_%s", c.path)
+		}
+	}()
 	body, hs, err := buildOpenRequestWithKeys(deviceID, m.psk, m.pub, "", [32]byte{}, true)
 	if err != nil {
 		return err

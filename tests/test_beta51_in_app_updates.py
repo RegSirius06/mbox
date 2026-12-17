@@ -83,8 +83,8 @@ def test_update_dialog_is_transient_and_reopens_on_next_foreground_visit():
     panel = (JAVA/'UpdatePanel.java').read_text()
     assert 'root.addView(updatePanel' not in main
     assert 'new UpdatePanel(this)' not in main
-    assert 'protected void onStart() { super.onStart(); updates.start(); }' in main
-    assert 'protected void onStop() { updates.stop(); super.onStop(); }' in main
+    assert 'protected void onStart() { super.onStart(); MBoxEventLog.event(this, "APP_FOREGROUND"); updates.start(); }' in main
+    assert 'protected void onStop() { updates.stop(); MBoxEventLog.event(this, "APP_BACKGROUND"); super.onStop(); }' in main
     assert 'if (currentPage == Page.HOME) updates.refresh();' in main
     assert 'new AlertDialog.Builder(activity, R.style.MBoxDialog)' in panel
     assert '.setView(panel)' in panel and '.setNegativeButton(' in panel

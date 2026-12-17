@@ -1,4 +1,4 @@
-"""Current RC2 release docs must describe shipping code and open risks."""
+"""Current RC3 release docs must describe shipping code and open risks."""
 from pathlib import Path
 import importlib.util
 
@@ -20,7 +20,7 @@ def test_compatibility_and_risks_in_both_languages():
                 'v1 больше не выдаются' in root)
         assert 'DATAGRAM' in root and 'STREAMS' in root
         assert 'REG.RU' in notes and ('CPU' in notes)
-        assert '1.0.0-rc.2' in notes
+        assert '1.0.0-rc.3' in notes
 
 def test_historical_docs_retained():
     for path in ('docs/BETA4_3_STATUS.md','docs/ru/BETA4_3_STATUS.md'):

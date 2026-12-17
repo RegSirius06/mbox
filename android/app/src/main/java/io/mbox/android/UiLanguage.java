@@ -112,7 +112,6 @@ final class UiLanguage {
             {"Follow device language", "Следовать языку устройства"},
             {"Russian", "Русский"}, {"English", "Английский"},
             {"Use Russian", "Использовать русский"}, {"Use English", "Использовать английский"},
-            {"Diagnostics", "Диагностика"}, {"Live, read-only connection status.", "Текущее состояние соединения, только чтение."},
             {"Connection status and advanced settings.", "Состояние соединения и расширенные настройки."},
             {"Bug reporting", "Сообщить об ошибке"},
             {"Report a problem and attach an event log", "Опишите проблему и приложите журнал событий"},
@@ -122,12 +121,7 @@ final class UiLanguage {
             {"Event log exported", "Журнал событий сохранён"},
             {"Event log export failed", "Не удалось сохранить журнал событий"},
             {"Transport settings", "Настройки транспорта"},
-            {"Transport laboratory", "Лаборатория транспорта"},
-            {"Debug build only", "Только debug-сборка"},
             {"Transport mode", "Режим транспорта"},
-            {"Choose transport (debug only)", "Выбрать транспорт (только debug)"},
-            {"UDP Lab: STUN through VPN", "UDP Lab: STUN через VPN"},
-            {"Run debug UDP probe", "Проверить UDP в debug-режиме"},
             {"Import MBox profile", "Импортировать профиль MBox"},
             {"Import pasted link", "Импортировать вставленную ссылку"},
             {"Manual import", "Импорт вручную"},
@@ -139,7 +133,6 @@ final class UiLanguage {
             {"Confirm MBox profile", "Подтвердить профиль MBox"},
             {"Unsafe developer options", "Небезопасные параметры разработчика"},
             {"Remove subscription?", "Удалить подписку?"},
-            {"MBox UDP laboratory", "Лаборатория UDP MBox"},
             {"Auto (recommended)", "Авто (рекомендуется)"},
             {"Cancel", "Отмена"}, {"Close", "Закрыть"}, {"OK", "ОК"},
             {"Import", "Импортировать"}, {"Review", "Проверить"},
@@ -193,9 +186,6 @@ final class UiLanguage {
             {"Auto: prefer QUIC, fall back to HTTPS via REG.RU", "Авто: приоритет QUIC, резервный HTTPS через REG.RU"},
             {"HTTPS only: REG.RU relay", "Только HTTPS: ретранслятор REG.RU"},
             {"QUIC only: direct VPS UDP", "Только QUIC: прямой UDP до VPS"},
-            {"Transport: AUTO (QUIC → HTTPS via REG.RU) · tap for HTTPS", "Транспорт: АВТО (QUIC → HTTPS через REG.RU) · нажмите для HTTPS"},
-            {"Transport: HTTPS via REG.RU · tap for QUIC", "Транспорт: HTTPS через REG.RU · нажмите для QUIC"},
-            {"Transport: QUIC direct to VPS · tap for AUTO", "Транспорт: QUIC напрямую до VPS · нажмите для АВТО"},
             {"Physical network lost; waiting for reconnection…", "Физическая сеть потеряна; ожидание восстановления…"},
             {"Physical network changed; renewing MBox session…", "Физическая сеть изменилась; обновление сессии MBox…"},
             {"Preparing protected VPN interface and HEV…", "Подготовка защищённого интерфейса VPN и HEV…"},
@@ -245,18 +235,11 @@ final class UiLanguage {
             {"No unique subscription ID", "Не удалось получить уникальный ID подписки"},
             {"Invalid subscription ID", "Некорректный ID подписки"},
             {"Invalid egress ID", "Некорректный ID выхода"},
-            {"UDP routing (developer)", "Передача UDP (для разработчиков)"},
-            {"AUTO / STREAMS only / DATAGRAM only", "АВТО / только STREAMS / только DATAGRAM"},
-            {"Check public UDP IP through active MBox VPN", "Проверить публичный IP для UDP через активный MBox VPN"},
             {"Clear event logs", "Очистить журнал событий"},
             {"Delete a app's journal", "Удалить журнал приложения"},
             {"Delete locally stored event logs?", "Удалить локальный журнал событий?"},
             {"Clear", "Очистить"},
-            {"A successful STUN response is not a leak audit.", "Успешный ответ STUN не доказывает отсутствие утечек."},
             {"These options can expose metadata or create a stable traffic fingerprint. Import only for an explicit diagnostic session.", "Эти параметры могут раскрывать метаданные или создавать устойчивый отпечаток трафика. Импортируйте только для целенаправленной диагностики."},
-            {"UDP STUN: VPN not connected", "UDP STUN: VPN не подключён"},
-            {"UDP LAB: ConnectivityManager unavailable", "UDP LAB: ConnectivityManager недоступен"},
-            {"UDP LAB: no VPN Network (refusing physical network)", "UDP LAB: нет сети VPN (физическая сеть не используется)"},
             {"State: ", "Состояние: "},
             {"Maintenance: ", "Поддержание соединения: "},
             {"Preflight RTT (last test): ", "RTT проверки (последний тест): "},
@@ -367,7 +350,6 @@ final class UiLanguage {
             {"UDP socket / VPN bind", "Привязка UDP-сокета к VPN"},
             {"UDP send", "Отправка UDP"},
             {"UDP receive", "Приём UDP"},
-            {"STUN response validation", "Проверка ответа STUN"},
             {"QUIC requires a numeric IPv4 endpoint", "QUIC требует цифровой IPv4 endpoint"},
             {"Invalid QUIC endpoint", "Некорректный QUIC endpoint"},
             {"Invalid transport.url", "Некорректный transport.url"},
@@ -431,16 +413,6 @@ final class UiLanguage {
             if (ru && prefix.equals("Retry after "))
                 detail = detail.replace(" ms", " мс").replace(" s", " с");
             return text(c, prefix) + detail;
-        }
-        if (ru && value.startsWith("UDP PASS via VPN: STUN mapped IP ")) {
-            return value.replace("UDP PASS via VPN: STUN mapped IP ", "UDP через VPN: успешно, внешний IP по STUN ")
-                    .replace(" ms. Confirm this IP matches the expected exit.", " мс. Сверьте этот IP с ожидаемым выходом.");
-        }
-        if (ru && value.startsWith("UDP LAB failed (no fallback) at ")) {
-            String detail = value.substring("UDP LAB failed (no fallback) at ".length());
-            int separator = detail.indexOf(": ");
-            if (separator >= 0) return "UDP LAB: ошибка (без резервного маршрута), этап: "
-                    + text(c, detail.substring(0, separator)) + detail.substring(separator);
         }
         return value; // Preserve unknown technical errors verbatim.
     }

@@ -3,18 +3,18 @@ import importlib.util
 
 ROOT=Path(__file__).resolve().parents[1]
 
-def test_current_version_is_rc2_everywhere():
-    assert (ROOT/'VERSION').read_text().strip()=='1.0.0-rc.2'
+def test_current_version_is_rc3_everywhere():
+    assert (ROOT/'VERSION').read_text().strip()=='1.0.0-rc.3'
     gradle=(ROOT/'android/app/build.gradle').read_text()
-    assert "versionCode 16" in gradle and "versionName '1.0.0-rc.2'" in gradle
+    assert "versionCode 17" in gradle and "versionName '1.0.0-rc.3'" in gradle
     assert "versionCode 11" not in gradle
-    assert "mboxctl 1.0.0-rc.2" in (ROOT/'tools/mboxctl/mboxctl.py').read_text()
-    assert '[[ "$source_version" == "1.0.0-rc.2" ]]' in (ROOT/'install.sh').read_text()
+    assert "mboxctl 1.0.0-rc.3" in (ROOT/'tools/mboxctl/mboxctl.py').read_text()
+    assert '[[ "$source_version" == "1.0.0-rc.3" ]]' in (ROOT/'install.sh').read_text()
     sign=(ROOT/'tools/build-release-apk.sh').read_text()
     assert 'VERSION="$(cat "$ROOT/VERSION")"' in sign
     assert 'MBOX_RELEASE_SIGNER_SHA256' in sign
     gate=(ROOT/'tools/check-production-apk.sh').read_text()
-    assert "versionCode='16' versionName='1.0.0-rc.2'" in gate
+    assert "versionCode='17' versionName='1.0.0-rc.3'" in gate
     assert "versionCode='11'" not in gate
 
 def test_release_docs_are_marked_as_unpublished_and_gated():

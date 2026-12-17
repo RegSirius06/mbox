@@ -23,7 +23,7 @@ APKSIGNER=$(find_android_tool apksigner)
 ZIPALIGN=$(find_android_tool zipalign)
 [[ "$MBOX_RELEASE_SIGNER_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Expected 64-character certificate SHA-256 pin' >&2; exit 1; }
 VERSION="$(cat "$ROOT/VERSION")"
-[[ "$VERSION" == 1.0.0-rc.2 ]] || { echo "Expected rc.2 source version; found: $VERSION" >&2; exit 1; }
+[[ "$VERSION" == 1.0.0-rc.3 ]] || { echo "Expected rc.3 source version; found: $VERSION" >&2; exit 1; }
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
 export PATH="$JAVA_HOME/bin:$PATH"
 DIAGNOSTICS=${MBOX_DIAGNOSTICS:-0}
@@ -54,6 +54,7 @@ trap 'rm -rf -- "$TMP"' EXIT
 "$ZIPALIGN" -P 16 -f 4 "$UNSIGNED" "$TMP/aligned.apk"
 ARTIFACT="$OUT/MBox-$VERSION-android-arm64.apk"
 [[ ! -e "$ARTIFACT" ]] || { echo "Release artifact already exists: $ARTIFACT (remove deliberately if rebuilding)" >&2; exit 1; }
+python3 "$ROOT/tools/check-unsigned-apk.py" "$UNSIGNED"
 python3 "$ROOT/tools/check-diagnostics-apk.py" "$UNSIGNED" "$DIAGNOSTICS_FLAG"
 # apksigner prompts securely for the keystore password if needed. Never pass
 # keystore passwords on the CLI or log them.

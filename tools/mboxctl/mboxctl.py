@@ -2173,6 +2173,32 @@ def _relay_wait_public_health(attempts=12, delay_seconds=3):
     raise RuntimeError(f'public health failed on {attempts} attempts: {last_error}')
 
 
+def rotation_module():
+    import importlib.util
+    path = Path(__file__).resolve().parents[1]
+    helper = (path / 'mbox-relay-rotation.py' if path.name == 'tools'
+              else path / 'lib/mbox/mbox-relay-rotation.py')
+    spec = importlib.util.spec_from_file_location('mbox_rotation', helper)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.PROFILE = RELAY_PROFILE
+    module.CONFIG = ETC / 'relay-rotation.json'
+    module.STATE = STATE / 'relay-rotation/last_success'
+    return module
+
+
+def relay_rotation(args):
+    require_root()
+    if ETC != Path('/etc/mbox') or STATE != Path('/var/lib/mbox'):
+        die('The production rotation timer is unavailable for custom instances')
+    argv = ['--'+args.operation]
+    if args.mode:
+        argv += ['--mode', args.mode]
+    if args.hours is not None:
+        argv += ['--hours', str(args.hours)]
+    rotation_module().run(argv)
+
+
 def relay_deploy(args):
     require_root()
     if args.ftp_host:
@@ -2212,6 +2238,7 @@ def relay_deploy(args):
                     f'(backup ID: {backup_id})')
             die('public health failed; previous relay restored. Verify Caddy/origin before retrying')
         print('PUBLIC_HEALTH_HTTP_200')
+        rotation_module().deployed(args.ssh, webroot, private)
 
 
 def relay_rollback(args):
@@ -2625,6 +2652,11 @@ def make_parser():
     r=sp.add_parser("relay"); rs=r.add_subparsers(dest="sub",required=True)
     q=rs.add_parser("bundle"); q.add_argument("--output"); q.set_defaults(func=relay_bundle)
     q=rs.add_parser("paths"); q.set_defaults(func=relay_paths)
+    q=rs.add_parser("rotation")
+    q.add_argument("operation", choices=["status","dry-run","enable","disable","restart","uninstall"])
+    q.add_argument("--mode", choices=["idle","full"])
+    q.add_argument("--hours", type=int)
+    q.set_defaults(func=relay_rotation)
     q=rs.add_parser("deploy"); q.add_argument("--ssh"); q.add_argument("--ftp-host"); q.add_argument("--ftp-user"); q.add_argument("--ftp-plain",action="store_true"); q.add_argument("--remote-dir"); q.add_argument("--remote-private-dir"); q.add_argument("--origin-config"); q.add_argument("--relay-binary"); q.add_argument("--relay-sha256"); q.add_argument("--dry-run",action="store_true"); q.add_argument("--skip-health-check",action="store_true",help="disable automatic HTTP health check and rollback (only for maintenance)"); q.add_argument("--site",action="store_true",help="also deploy decoy index.html and 404.html to the shared-hosting web root"); q.set_defaults(func=relay_deploy)
     q=rs.add_parser("rollback"); q.add_argument("--ssh",required=True); q.add_argument("--remote-dir",required=True); q.add_argument("--remote-private-dir",required=True); q.add_argument("--backup-id",default="latest"); q.set_defaults(func=relay_rollback)
     q=rs.add_parser("configure"); q.add_argument("--ssh",required=True); q.add_argument("--remote-dir",required=True); q.add_argument("--remote-private-dir",required=True); q.set_defaults(func=relay_configure)
@@ -2649,12 +2681,25 @@ def make_parser():
     q=bs.add_parser("verify"); q.add_argument("path"); q.set_defaults(func=backup_verify)
     q=bs.add_parser("list"); q.add_argument("--directory",default="/root"); q.set_defaults(func=backup_list)
     q=bs.add_parser("prune"); q.add_argument("--directory",default="/root"); q.add_argument("--keep",type=int,default=3); q.add_argument("--dry-run",action="store_true"); q.set_defaults(func=backup_prune)
-    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-rc.2"))
+    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-rc.3"))
     return p
 
 
 def main():
-    args=make_parser().parse_args(); rv=args.func(args); return 0 if rv is None else (rv if isinstance(rv,int) else 0)
+    args = make_parser().parse_args()
+    if args.func in (relay_deploy, relay_rollback, relay_configure, relay_rotation):
+        require_root()
+        try:
+            if args.func == relay_rotation:
+                return relay_rotation(args)
+            with rotation_module().exclusive():
+                return args.func(args)
+        except BlockingIOError:
+            die('Relay maintenance already in progress')
+        except Exception as exc:
+            die('Relay operation failed: '+type(exc).__name__)
+    rv = args.func(args)
+    return rv if isinstance(rv, int) else 0
 
 if __name__=="__main__":
     raise SystemExit(main())

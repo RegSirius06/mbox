@@ -1,11 +1,10 @@
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
-<!-- MBOX-RC2-DOCS -->
-# Как помочь разработке MBox — RC2
+<!-- MBOX-RC3-DOCS --> · 1.0.0-rc.3
+# Как помочь разработке MBox — RC3
 
-[English](CONTRIBUTING.md) · [Состояние RC2](docs/ru/STATUS.md) · [Планы платформ](docs/ru/PLATFORM_ROADMAP.md)
+[English](CONTRIBUTING.md) · [Состояние RC3](docs/ru/STATUS.md) · [Планы платформ](docs/ru/PLATFORM_ROADMAP.md)
 
 
-При изменении поведения RC2 обновляйте документацию на русском и английском и проверяйте MBD3-only path, отказ legacy MBD1/MBD2 OPEN, отмену reconnect, проверки carrier generation и fail-closed границы. Не закрывайте задачи приёмки только по unit-тестам или символическим доказательствам. Набор формальных теорем не доказывает refinement реализации или отсутствие физических утечек.
+При изменении поведения RC3 обновляйте документацию на русском и английском и проверяйте MBD3-only path, отказ legacy MBD1/MBD2 OPEN, отмену reconnect, проверки carrier generation и fail-closed границы. Не закрывайте задачи приёмки только по unit-тестам или символическим доказательствам. Набор формальных теорем не доказывает refinement реализации или отсутствие физических утечек.
 
 # Как помочь разработке MBox
 

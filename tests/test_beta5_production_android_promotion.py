@@ -12,10 +12,10 @@ GATE = (ROOT/'tools/check-production-apk.sh').read_text()
 def test_beta5_release_identity_and_shared_feature_source():
     assert "applicationId 'io.mbox.android'" in G
     assert "applicationIdSuffix '.lab'" in G
-    assert (ROOT/'VERSION').read_text().strip() == '1.0.0-rc.2'
-    assert 'versionCode 16' in G and "versionName '1.0.0-rc.2'" in G
+    assert (ROOT/'VERSION').read_text().strip() == '1.0.0-rc.3'
+    assert 'versionCode 17' in G and "versionName '1.0.0-rc.3'" in G
     assert 'VERSION="$(cat "$ROOT/VERSION")"' in BUILD
-    assert "versionCode='16' versionName='1.0.0-rc.2'" in GATE
+    assert "versionCode='17' versionName='1.0.0-rc.3'" in GATE
 
 
 def test_release_has_15_minute_recovery_not_lab_only():
@@ -27,9 +27,9 @@ def test_release_has_15_minute_recovery_not_lab_only():
     assert 'if (isLab() && isScreenAsleep())' not in S
     assert 'if (!isLab() || labDeadlineExceeded())' not in S
     assert 'MBox: no connection' in S
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/NotificationSettings.java').read_text()
     assert 'Recovery grace' in diagnostics and 'showRecoveryGraceDialog' in diagnostics
-    assert 'if (DiagnosticsPage.ENABLED) diagnostics.show()' in U
+    assert 'DiagnosticsPage' not in U and 'NotificationSettings.show(this)' in U
 
 
 def test_release_signing_fail_closed():

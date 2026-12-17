@@ -22,15 +22,15 @@ def test_notification_updates_retain_activity_action():
 def test_profiles_settings_diagnostics_keep_current_handlers():
     assert 'showSettingsHome()' in ACTIVITY
     assert 'showProfileHub()' in ACTIVITY
-    assert 'showDiagnostics()' in ACTIVITY
-    assert 'if (++diagnosticTaps >= 7)' in ACTIVITY
+    assert 'showDiagnostics()' not in ACTIVITY
+    assert 'diagnosticTaps' not in ACTIVITY
     assert 'showSubscriptionEndpoints()' in ACTIVITY
     assert 'showSubscriptions()' in ACTIVITY
     assert 'showImportDialog()' in ACTIVITY
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/JournalSnapshot.java').read_text()
     assert 'getConnectionAttempts()' in diagnostics
     assert 'MBoxVpnService.getCoreDiagnostics()' in diagnostics
-    assert 'if (DiagnosticsPage.ENABLED) title.setOnClickListener' in ACTIVITY
+    assert 'title.setOnClickListener' not in ACTIVITY
 
 
 def test_new_diagnostics_are_read_only_and_bounded():
@@ -46,7 +46,7 @@ def test_admin_preserves_api_and_no_live_regru_polling():
     assert 'data-mbox-tab="clients"' in ADMIN
     assert 'data-mbox-tab="subscriptions"' in ADMIN
     assert 'data-mbox-tab="diagnostics"' in ADMIN
-    assert 'CONTROL CENTER · rc.2' in ADMIN
+    assert 'CONTROL CENTER · rc.3' in ADMIN
     assert 'REG.RU · CPU / ресурсы' in ADMIN
     assert 'Не тарифная статистика REG.RU.' in ADMIN
     assert 'Автоматического опроса нет.' in ADMIN

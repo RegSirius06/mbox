@@ -1,5 +1,4 @@
-# MBox security boundaries — RC2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# MBox security boundaries — RC3 · 1.0.0-rc.3
 
 [Русский](ru/SECURITY.md) · [Architecture](ARCHITECTURE.md) · [Physical Android audit](RC2_PHYSICAL_LEAK_AUDIT.md) · [Formal theorems](../security/rc2/THEOREMS.md)
 

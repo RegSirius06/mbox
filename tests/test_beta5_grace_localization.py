@@ -12,7 +12,7 @@ def test_default_15_min_and_bounded_lab_selector():
     assert 'LAB_DEFAULT_GRACE_MINUTES = 15' in S
     assert 'minutes == 1 || minutes == 5 || minutes == 15 || minutes == 30' in S
     assert 'private long labFailureWindowMs()' in S
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/NotificationSettings.java').read_text()
     assert 'MBoxVpnService.setRecoveryGraceMinutes(a, values[index])' in diagnostics
     assert 'final int[] values = {1, 5, 15, 30}' in diagnostics
 
@@ -39,9 +39,9 @@ def test_no_static_30_second_warning_and_localized_notice():
     assert 'recoveryNotification(UiLanguage.text' in block
 
 
-def test_debug_only_control_and_no_polling():
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text().split('void show() {', 1)[1].split('private void showRecoveryGraceDialog()', 1)[0]
+def test_notification_control_and_no_polling():
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/NotificationSettings.java').read_text()
     assert 'if (AppRuntime.udpLabEnabled(a))' not in diagnostics
-    assert 'this::showRecoveryGraceDialog' in diagnostics
+    assert '() -> showRecoveryGraceDialog(a)' in diagnostics
     assert 'AlarmManager' not in S
     assert 'WakeLock' not in S

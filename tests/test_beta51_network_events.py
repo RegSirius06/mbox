@@ -217,7 +217,7 @@ public class MonitorHarness {
     subprocess.run(["javac", "--release", "17", "-d", str(classes),
                     str(JAVA / "UnderlyingNetworkMonitor.java"),
                     str(JAVA / "ReleaseUpdates.java"), str(JAVA / "ReleaseVersion.java"),
-                    str(JAVA.parents[4] / "noDiagnostics/java/io/mbox/android/UpdateTest.java"), *paths], check=True, timeout=30)
+                    str(JAVA / "UpdateTest.java"), *paths], check=True, timeout=30)
     result = subprocess.run(["java", "-cp", str(classes), "io.mbox.android.MonitorHarness"],
                             capture_output=True, text=True, check=True, timeout=10)
     assert "Monitor OK" in result.stdout

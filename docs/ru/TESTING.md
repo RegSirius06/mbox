@@ -1,5 +1,4 @@
-# Тестирование — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Тестирование — MBox 1.0.0-rc.3
 
 [English](../TESTING.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md) · [Состояние приёмки](STATUS.md)
 
@@ -33,3 +32,7 @@ done
 Физический аудит RC2 имеет смешанный результат: в части сценариев failover прямой пользовательский интернет-трафик не наблюдался, в других были прямые DNS/TCP. Тест установки Origin не проверил сквозной egress, поскольку SOCKS5 upstream тестовой среды был недоступен. См. [состояние](STATUS.md).
 
 Не отмечайте пропущенный job или непроверенный сценарий устройства как PASS. Нельзя заявлять универсальное отсутствие утечек на основании unit-теста, CI или символического доказательства.
+
+## RC3
+
+[RC3_TEST_REPORT.md](../../RC3_TEST_REPORT.md) · [RC3_HOME_ACCEPTANCE.md](../../RC3_HOME_ACCEPTANCE.md)

@@ -1,5 +1,4 @@
-# Architecture — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Architecture — MBox 1.0.0-rc.3
 
 [Русский](ru/ARCHITECTURE.md) · [Security boundaries](SECURITY.md) · [RC2 formal architecture](../security/rc2/ARCHITECTURE.md)
 
@@ -46,8 +45,12 @@ The web Control Center is an Origin administration panel, not a browser VPN clie
 
 ## Platform scope
 
-Android is the integrated end-user VPN client in this source tree. Linux has server/relay and reusable Go components, including a limited direct HTTPS carrier path for desktop development; this branch is not a packaged desktop GUI client. Windows/macOS/iOS full-device clients are not delivered by this RC2 branch.
+Android is the integrated end-user VPN client in this source tree. Linux has server/relay and reusable Go components, including a limited direct HTTPS carrier path for desktop development; this branch is not a packaged desktop GUI client. Windows/macOS/iOS full-device clients are not delivered by this RC3 branch.
 
 ## Non-goals and security limits
 
 MBD3 is not seamless multipath. There is no zero-downtime guarantee. `CONNECTED` does not prove that every application destination or exit is reachable. The formal study is not a computational cryptographic proof or Go/Android refinement. The physical Android audit has mixed results; see [RC2 physical audit](RC2_PHYSICAL_LEAK_AUDIT.md).
+
+## RC3 accounting
+
+A local datagram socket pair sits between TUN and HEV. After carrier generation verification, the client counts TCP/UDP payload at that boundary, using Android socket ownership. It cannot confirm delivery at Origin. Addresses are held in a bounded in-memory flow cache. SQLite retains time buckets, app package, transport, network and aggregate bytes. Device overhead needs measurement.

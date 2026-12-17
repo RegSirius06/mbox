@@ -10,11 +10,23 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
+        android:name=".MBoxApplication"
         android:allowBackup="false"
         android:label="MBox"
         android:theme="@style/MBoxTheme"
         android:icon="@mipmap/ic_launcher">
+
+        <provider android:name=".TrafficProvider"
+            android:authorities="${applicationId}.traffic"
+            android:exported="false" android:grantUriPermissions="true" />
 
         <provider android:name=".UpdateApkProvider"
             android:authorities="${applicationId}.update"

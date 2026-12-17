@@ -1,11 +1,10 @@
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
-<!-- MBOX-RC2-DOCS -->
-# Contributing to MBox — RC2
+<!-- MBOX-RC3-DOCS --> · 1.0.0-rc.3
+# Contributing to MBox — RC3
 
-[Русский](CONTRIBUTING.ru.md) · [RC2 status](docs/STATUS.md) · [Platform roadmap](docs/PLATFORM_ROADMAP.md)
+[Русский](CONTRIBUTING.ru.md) · [RC3 status](docs/STATUS.md) · [Platform roadmap](docs/PLATFORM_ROADMAP.md)
 
 
-For RC2 behavior changes, update the English and Russian documentation and test the MBD3-only path, rejection of legacy MBD1/MBD2 OPEN, reconnect cancellation, carrier-generation checks and fail-closed boundaries. Do not close acceptance issues solely on unit tests or symbolic proofs. The formal theorem set does not prove implementation refinement or physical no-leak behaviour.
+For RC3 behavior changes, update the English and Russian documentation and test the MBD3-only path, rejection of legacy MBD1/MBD2 OPEN, reconnect cancellation, carrier-generation checks and fail-closed boundaries. Do not close acceptance issues solely on unit tests or symbolic proofs. The formal theorem set does not prove implementation refinement or physical no-leak behaviour.
 
 # Contributing to MBox
 

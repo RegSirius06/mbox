@@ -1,18 +1,17 @@
-# REG.RU shared-hosting frontend — MBox v1.0.0-rc.2
+# REG.RU shared-hosting frontend — MBox v1.0.0-rc.3
 
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
 
-[Русская версия](ru/REG_RU_SHARED_HOSTING.md) · [RC2 architecture](ARCHITECTURE.md) · [RC2 acceptance status](STATUS.md)
+[Русская версия](ru/REG_RU_SHARED_HOSTING.md) · [RC3 architecture](ARCHITECTURE.md) · [RC3 acceptance status](STATUS.md)
 
-> **RC2 scope:** REG.RU shared hosting/FastCGI is an optional HTTPS ingress, not an Origin or egress. The provider controls CPU/process quotas. The RC2 Origin installation lab did not test a remote REG.RU deployment, and the project has not established a universally safe worker/concurrency level.
+> **RC3 scope:** REG.RU shared hosting/FastCGI is an optional HTTPS ingress, not an Origin or egress. The provider controls CPU/process quotas. The RC3 Origin installation lab did not test a remote REG.RU deployment, and the project has not established a universally safe worker/concurrency level.
 
-## Current RC2 integration
+## Current RC3 integration
 
-FastCGI remains an optional HTTPS ingress and uses the MBD3 relay path. Remote REG.RU deployment, provider quota headroom and live traffic through a production shared-host account are outside the recorded RC2 acceptance. Keep worker rotation disabled unless separately validated. Do not infer remote deployment acceptance from a local relay build or self-check.
+FastCGI remains an optional HTTPS ingress and uses the MBD3 relay path. Remote REG.RU deployment, provider quota headroom and live traffic through a production shared-host account are outside the recorded RC3 acceptance. Keep worker rotation disabled unless separately validated. Do not infer remote deployment acceptance from a local relay build or self-check.
 
 ## Historical provider and network observations
 
-The plan-selection, domain-category, mobile allow-list and beta-era measurements below were collected during earlier test periods. They are retained as hypotheses and historical observations, not as current RC2 acceptance evidence. Re-check the provider's current contract, support policy, plan limits and actual account before deployment.
+The plan-selection, domain-category, mobile allow-list and beta-era measurements below were collected during earlier test periods. They are retained as hypotheses and historical observations, not as current RC3 acceptance evidence. Re-check the provider's current contract, support policy, plan limits and actual account before deployment.
 
 > **Historical beta.4.4 risk note:** shared-host FastCGI CPU/worker exhaustion was identified as a high-priority operational risk. The frontend uses a provider CPU/process budget not controlled by MBox. Aggressive HTTPS polling, idle workers and parallel users can cause throttling or termination; safe concurrency was not measured or guaranteed. Relay self-check validates the binary, not CPU safety. QUIC DATAGRAM bypasses FastCGI and does not solve HTTPS frontend load. Never include credentials or full subscription URLs in issue reports.
 
@@ -66,7 +65,7 @@ sudo mboxctl relay bundle
 sudo mboxctl relay paths
 ```
 
-Deploy the RC2 relay bundle through the **secure SSH** workflow described in
+Deploy the RC3 relay bundle through the **secure SSH** workflow described in
 [`SAFE_SSH_RELAY_DEPLOY.md`](SAFE_SSH_RELAY_DEPLOY.md). It requires explicit
 `--remote-private-dir`, `--origin-config` and `--relay-binary` inputs, and
 supports `--dry-run` and `relay rollback`. It never silently uses the old
@@ -108,3 +107,21 @@ configured webroot**, before the HTTP health probe. The new workers start on
 the next request. An upload made manually with `scp` does **not** run this step;
 use `mboxctl relay deploy` for upgrades. In-flight HTTP requests on recycled
 workers may be interrupted; arrange a maintenance window for production.
+
+## Scheduled relay maintenance in RC3
+
+Origin, admin and relay-only installs stage the helper and timer without enabling full mode. The RC2 two-field configuration keeps idle mode. Use the existing saved SSH deploy profile, a private key usable in batch mode and an independently verified host key in root's known_hosts. Never store a password in the profile. Check the URL in server.public_url. The SSH account needs Python with pidfd support, readable /proc and the rotatable relay binary with a valid configuration. Missing capabilities cause refusal.
+
+```bash
+sudo mboxctl relay rotation status
+sudo mboxctl relay rotation dry-run --mode full
+sudo mboxctl relay rotation enable --mode full --hours 24
+sudo mboxctl relay rotation restart
+sudo mboxctl relay rotation enable --mode idle --hours 24
+sudo mboxctl relay rotation disable
+sudo mboxctl relay rotation uninstall
+```
+
+These commands illustrate separate choices. Restart is immediate even with the schedule off and can interrupt all HTTPS sessions. Disable stops the timer and preserves settings. Uninstall also removes both systemd units. The monitoring page provides the same operations except uninstall. Idle asks at most one eligible worker to drain. Full mode checks the complete matching worker set under the SSH UID, pins each exact executable with a pidfd, sends TERM and waits for exit. Apache should spawn replacements on demand. HTTP 200 on /health alone cannot confirm tunnel recovery.
+
+One Origin coordinates deployment, rollback, profile changes and maintenance with a non-blocking lock. Do not schedule from multiple VPSs. The timer checks once a minute. Full cycles of 1–168 hours start at the last health-confirmed CLI deploy of that profile. An older installation without a recorded deploy uses first activation as its initial anchor. Skipped health checks, failed deploys and rollback do not advance it. The private schedule under /var/lib/mbox/relay-rotation survives reboot and catches up once. SSH preflight failure defers the operation. An uncertain reply after the operation is claimed requires inspection before a manual retry. Three failed HTTPS checks allow one recovery attempt, followed by at most three more checks. Review the unit journal and status fields, confirm independent QUIC and inspect real HTTPS traffic. The cause of the reported HTTP 500 is unconfirmed.

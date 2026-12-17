@@ -40,7 +40,7 @@ def test_home_hides_protocol_phase_after_connection():
     connected = UI.split("case CONNECTED:", 1)[1].split("case FAILED:", 1)[0]
     assert 'status.setText(ui("Connected via ") + MBoxVpnService.getActiveTransport());' in connected
     assert "getConnectionPhase()" not in connected
-    assert 'a.ui("QUIC DATAGRAM: ") + a.ui(MBoxVpnService.getDatagramState())' in (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()  # diagnostic still contains full transport detail
+    assert 'MBoxVpnService.getDatagramState()' in (JAVA / 'JournalSnapshot.java').read_text()
 
 
 def test_ru_and_en_labels_and_busy_state():

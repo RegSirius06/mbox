@@ -1,10 +1,9 @@
-# Administration — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Administration — MBox 1.0.0-rc.3
 
 [Русский](ru/ADMIN.md) · [Server setup](SERVER_QUICKSTART.md) · [CLI reference](MBOXCTL_REFERENCE.md)
 
 
-The browser Control Center is the Origin administration panel included in MBox v1.0.0-rc.2. It is not a browser VPN client. Keep it private by default. A component-local display label does not define the product release or wire-protocol generation. The preferred access path is an SSH tunnel to the private Unix socket:
+The browser Control Center is the Origin administration panel included in MBox v1.0.0-rc.3. It is not a browser VPN client. Keep it private by default. A component-local display label does not define the product release or wire-protocol generation. The preferred access path is an SSH tunnel to the private Unix socket:
 
 ```bash
 ssh -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@YOUR_VPS
@@ -38,3 +37,5 @@ mboxctl config validate
 mboxctl doctor
 mboxctl backup list
 ```
+
+Relay maintenance is available in panel monitoring and via `mboxctl relay rotation status`. See [modes and limits](REG_RU_SHARED_HOSTING.md).

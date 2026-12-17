@@ -74,8 +74,8 @@ def test_stability_prompt_does_not_enable_mode_automatically():
     assert '.setContentIntent(open)' in notify and '86_400_000L' not in notify
     assert '.putBoolean("active"' not in notify
     assert 'test' in notify
-    diag = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
-    assert 'StabilitySettings.notifyOffer(a,true)' in diag
+    assert not list((ROOT / 'android/app/src').rglob('DiagnosticsPage.java'))
+    assert 'StabilitySettings.notifyOffer(a,true)' not in (JAVA / 'MainActivity.java').read_text()
 
 def test_only_existing_preflight_for_path_measurement():
     src = (ROOT / 'client/mbd3_paths.go').read_text()

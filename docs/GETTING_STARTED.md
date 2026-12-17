@@ -1,10 +1,9 @@
-# Android — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Android — MBox 1.0.0-rc.3
 
-[Русский](ru/GETTING_STARTED.md) · [Project home](../README.md) · [RC2 acceptance](STATUS.md)
+[Русский](ru/GETTING_STARTED.md) · [Project home](../README.md) · [RC3 acceptance](STATUS.md)
 
 
-This guide describes MBox v1.0.0-rc.2. Install only the official RC2 client artifact after the release checklist records its source revision, signer, version metadata and SHA-256.
+This guide describes MBox v1.0.0-rc.3. Install only the official RC3 client artifact after the release checklist records its source revision, signer, version metadata and SHA-256.
 
 ## Requirements and installation
 
@@ -26,7 +25,7 @@ Keep transport selection on AUTO for normal use unless an administrator asks you
 
 ## Recovery and stability
 
-RC2 routes manual reconnect, automatic recovery and planned carrier promotion through one activation owner. The client can prepare one dormant authenticated alternate carrier in Active mode. The standby is not attached to APTCP and does not carry application data before promotion. Promotion requires authenticated RESUME and logical liveness verification.
+RC3 routes manual reconnect, automatic recovery and planned carrier promotion through one activation owner. The client can prepare one dormant authenticated alternate carrier in Active mode. The standby is not attached to APTCP and does not carry application data before promotion. Promotion requires authenticated RESUME and logical liveness verification.
 
 Passive mode avoids periodic logical liveness maintenance while idle; traffic, wake, startup and recovery still trigger required operations. Active mode performs bounded maintenance and may prepare the alternate carrier. Neither mode guarantees background execution on every Android build. Doze, vendor battery management, Always-on VPN and Lockdown affect behaviour.
 
@@ -49,3 +48,11 @@ The updater may contact public release metadata and download an APK over the phy
 - Do not publish profile links, credentials, PSKs, keys or raw logs.
 
 See [security](SECURITY.md), [physical audit](RC2_PHYSICAL_LEAK_AUDIT.md) and [release status](STATUS.md).
+
+## RC3 settings
+
+Choose AUTO, QUIC only or HTTPS only in Settings. Changes apply on the next connection. Forced modes retry only the chosen transport. QUIC requires a configured gateway. Active maintains the connection in the background at potential battery and traffic cost. Passive works on demand. Notifications offers a Recovery Grace of 1, 5, 15 (default) or 30 minutes without a verified session. This delay controls the alert.
+
+Open Traffic statistics from Home. Select period, transport and physical network, then tap an app for details. Save or share the JSON only with trusted recipients because it identifies apps. Event Log exports to a separate TXT. Clearing statistics requires confirmation and leaves external copies untouched.
+
+Automatic subscription refresh with the VPN stopped is opt-in. APK updates still download directly with the VPN on or off when a physical network is available and Android Lockdown permits it. On manual stop under Lockdown, MBox attempts to hold a blocking TUN until restart or VPN revocation. Verify on the actual device.

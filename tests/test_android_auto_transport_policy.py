@@ -29,14 +29,17 @@ def test_auto_transport_does_not_remove_vpn_or_bypass_https():
     assert 'if (!desiredRunning)' in src
 
 
-def test_auto_lab_modes_are_explicit_and_debug_only():
+def test_auto_lab_preferences_are_legacy_only():
     quic = QUIC.read_text()
     ui = UI.read_text()
     assert "if (!AppRuntime.udpLabEnabled(c)) return false;" in quic
     assert "if (!configured(c)) return TransportPolicy.Mode.HTTPS;" in quic
     assert 'private static final String MODE = "mode-v1";' in quic
-    assert 'putString(MODE, next.name()).commit()' in quic
-    assert "TransportPolicy.Mode.AUTO" in ui
-    assert "TransportPolicy.Mode.HTTPS" in ui
+    assert 'cycleMode(' not in quic
+    settings = (JAVA / 'TransportSettings.java').read_text()
+    assert 'putString(MODE, selected.name())' in settings
+    assert 'TransportPolicy.Mode.AUTO' in settings
+    assert 'TransportPolicy.Mode.HTTPS' in settings
+    assert 'TransportSettings.show(this,' in ui
     assert "TransportPolicy.Mode.QUIC" in quic
     assert 'getState() != MBoxVpnService.State.STOPPED' in ui

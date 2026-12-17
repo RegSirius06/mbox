@@ -20,7 +20,6 @@ import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -111,11 +110,22 @@ public class MBoxVpnService extends VpnService {
     private volatile boolean desiredRunning;
     private volatile boolean terminalFailure;
     private volatile boolean cleaning;
-    private Thread supervisor;
+    private volatile Thread supervisor;
     private volatile Process mbox;
     private volatile int corePid;
     private volatile Mbd3Carriers mbd3Carriers;
-    private ParcelFileDescriptor tun;
+    private volatile ParcelFileDescriptor tun;
+    private volatile boolean holdTun, released;
+    private volatile TransportPolicy.Mode selectedPolicy;
+    private volatile String physical = "OTHER";
+    private TrafficBridge bridge;
+    static volatile String lastFailure = "none";
+    static boolean paused() { MBoxVpnService s = instance; return s != null && s.holdTun; }
+    static String runningPolicy() {
+        MBoxVpnService service = instance;
+        return service == null || !service.desiredRunning || service.selectedPolicy == null
+                ? "none" : service.selectedPolicy.name();
+    }
     private ConnectivityManager connectivityManager;
     private UnderlyingNetworkMonitor networkMonitor;
     private BroadcastReceiver wakeReceiver;
@@ -150,28 +160,7 @@ public class MBoxVpnService extends VpnService {
     }
     public static long getConnectionAttempts() { return connectionAttempts.get(); }
     public static long getRecoveryAttempts() { return recoveryAttempts.get(); }
-    private static volatile String pathRttQuic = "—", pathRttHttps = "—";
-    static String pathRtt() { return "QUIC: " + pathRttQuic + " · HTTPS: " + pathRttHttps; }
-    static boolean requestPathProbe() {
-        MBoxVpnService service = instance;
-        if (service == null || state != State.CONNECTED || service.stopping.get() || service.switching.get()) return false;
-        Process process = service.mbox;
-        int pid = service.corePid;
-        if (process == null || !process.isAlive() || pid <= 0) return false;
-        pathRttQuic = pathRttHttps = "…";
-        try { android.os.Process.sendSignal(pid,OsConstants.SIGHUP); return true; }
-        catch (RuntimeException ignored) { pathRttQuic = pathRttHttps = "—"; return false; }
-    }
-    private static void acceptPathRtt(String line) {
-        if (line.contains("NET stage=MBD3 code=PATH_PROBE_UNAVAILABLE")) { pathRttQuic=pathRttHttps="—"; return; }
-        int pos = line.indexOf("NET stage=MBD3 code=PATH_RTT path=");
-        if (pos < 0) return;
-        String[] parts = line.substring(pos + "NET stage=MBD3 code=PATH_RTT path=".length()).split(" ms=",2);
-        if (parts.length != 2 || !parts[1].matches("-1|[0-9]{1,5}")) return;
-        String value = "-1".equals(parts[1]) ? "—" : parts[1] + " ms";
-        if ("QUIC".equals(parts[0])) pathRttQuic=value;
-        else if ("HTTPS".equals(parts[0])) pathRttHttps=value;
-    }
+    static String pathRtt() { return CoreDiagnostics.pathRtt(); }
     public static long getConnectedForSeconds() {
         long since = lastSuccessfulConnectionElapsed;
         return state == State.CONNECTED && since > 0
@@ -191,34 +180,31 @@ public class MBoxVpnService extends VpnService {
                 .getBoolean(PREF_DESIRED_RUNNING, false);
         recoveryBudget.restore(getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
                 .getInt(PREF_FAILED_CYCLES, 0));
-        // A saturated quick-retry budget is not a terminal failure. Preserve
-        // explicit/legacy persisted locks until the user retries: beta.5 did
-        // not distinguish a failed profile switch from a five-cycle lock.
         terminalFailure = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
                 .getBoolean(PREF_TERMINAL_FAILURE, false);
         connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        // Security invariant: restoration may be initiated by Android with a
-        // null intent. Diagnose whether the service was actually recreated,
-        // without logging profile URLs, account identifiers or credentials.
         Log.i(TAG, "VPN LIFECYCLE onCreate desired=" + desiredRunning
                 + " always_on=" + isAlwaysOn()
                 + " lockdown=" + isLockdownEnabled());
         wakeReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
+                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    MBoxEventLog.event(context, "SCREEN_OFF");
+                    return;
+                }
+                if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) MBoxEventLog.event(context, "SCREEN_ON");
                 if (!desiredRunning) return;
                 if (PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED.equals(intent.getAction())) {
                     PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
-                    if (power != null && power.isDeviceIdleMode()) return;
+                    if (power == null) return;
+                    MBoxEventLog.event(context, power.isDeviceIdleMode() ? "ANDROID_DOZE_ENTER" : "ANDROID_DOZE_EXIT");
+                    if (power.isDeviceIdleMode()) return;
                 }
-                // A stopped or recovering core still needs a wake signal; don't
-                // restrict this to CONNECTED (only the SIGUSR1 probe needs it).
                 sleepRecoverySignals.incrementAndGet();
                 synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
                 // Record only recovery-relevant wakes; no periodic logging or polling.
                 if (state == State.RECOVERING || state == State.DISCONNECTED)
                     MBoxEventLog.event(MBoxVpnService.this, "RECOVERY_WAKE_SIGNAL");
-                // Screen-on and Doze-exit may fire together: one authenticated
-                // probe is enough; never probe a disconnected core.
                 if (state != State.CONNECTED && !(state == State.RECOVERING && mbd3Carriers != null)) return;
                 Process process = mbox;
                 if (process != null && process.isAlive()) {
@@ -239,12 +225,16 @@ public class MBoxVpnService extends VpnService {
         };
         IntentFilter wakeFilter = new IntentFilter();
         wakeFilter.addAction(Intent.ACTION_SCREEN_ON);
+        wakeFilter.addAction(Intent.ACTION_SCREEN_OFF);
         wakeFilter.addAction(android.os.PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
         registerReceiver(wakeReceiver, wakeFilter);
         networkMonitor = new UnderlyingNetworkMonitor(connectivityManager, (previous, current) -> {
             if (!desiredRunning) {
                 return;
             }
+            if (previous != null) MBoxEventLog.event(this, "ANDROID_LOST_" + physical);
+            physical = JournalSnapshot.kind(connectivityManager, current);
+            if (current != null) MBoxEventLog.event(this, "ANDROID_AVAILABLE_" + physical);
             underlyingChangeGeneration.incrementAndGet();
             synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
             markLabUnavailable();
@@ -275,9 +265,19 @@ public class MBoxVpnService extends VpnService {
         Log.i(TAG, "VPN LIFECYCLE onStartCommand kind=" + actionKind
                 + " flags=" + flags + " desired=" + desiredRunning);
         if (ACTION_STOP.equals(action)) {
+            MBoxEventLog.event(this, "USER_DISCONNECT");
+            if (holdTun && isLockdownEnabled() && tun != null) return START_STICKY;
+            holdTun = isLockdownEnabled();
             requestStop();
-            return START_NOT_STICKY;
+            return holdTun ? START_STICKY : START_NOT_STICKY;
         }
+        if (ACTION_START.equals(action)) MBoxEventLog.event(this, "USER_CONNECT");
+        else if (ACTION_RECONNECT.equals(action)) MBoxEventLog.event(this, "USER_RECONNECT");
+        else if (action == null || SERVICE_INTERFACE.equals(action)) {
+            MBoxEventLog.event(this, "ANDROID_VPN_RESTART");
+            if (holdTun && isLockdownEnabled()) return START_STICKY;
+        }
+        if (ACTION_RECONNECT.equals(action) && holdTun) action = ACTION_START;
         if (ACTION_RECONNECT.equals(action)) {
             // Never start a stopped VPN or create a second supervisor from a stale notification.
             if (!desiredRunning || stopping.get()) return START_NOT_STICKY;
@@ -305,6 +305,7 @@ public class MBoxVpnService extends VpnService {
         }
         if (ACTION_START.equals(action)) {
             if (stopping.get()) return START_NOT_STICKY;
+            holdTun = false;
             labFailureSince = 0;
             labWarningSent = false;
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
@@ -322,9 +323,6 @@ public class MBoxVpnService extends VpnService {
             synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
             setDesiredRunning(true);
         } else if (!desiredRunning) {
-            // Android may recreate an Always-on VPN service with a null intent.
-            // Treat the platform Always-on state as an explicit request to keep
-            // the fail-closed TUN alive across process/service restarts.
             if (android.os.Build.VERSION.SDK_INT >= 24 && isAlwaysOn()) {
                 setDesiredRunning(true);
             } else {
@@ -349,6 +347,10 @@ public class MBoxVpnService extends VpnService {
         stoppedLogged.set(false);
         synchronized (this) {
             if (supervisor == null || !supervisor.isAlive()) {
+                selectedPolicy = TransportSettings.mode(this);
+                if (selectedPolicy == null) selectedPolicy = AppRuntime.udpLabEnabled(this)
+                        ? QuicLabTransport.mode(this) : TransportPolicy.Mode.AUTO;
+                TrafficStore.start(this);
                 ensureForeground("Connecting…");
                 supervisor = new Thread(this::runSupervisor, "MBox-supervisor");
                 supervisor.start();
@@ -431,7 +433,7 @@ public class MBoxVpnService extends VpnService {
                             if (pid > 0) try { android.os.Process.sendSignal(pid, OsConstants.SIGUSR1); }
                             catch (RuntimeException ignored) { }
                         }
-                        if (!TProxyService.TProxyIsRunning()) throw new Exception("HEV tun2socks terminated");
+                        if (!TProxyService.TProxyIsRunning() || bridge == null || !bridge.alive()) throw new Exception("HEV tun2socks terminated");
                         if (process.waitFor(3, TimeUnit.SECONDS)) break;
                     }
                     if (!desiredRunning) break;
@@ -447,7 +449,7 @@ public class MBoxVpnService extends VpnService {
                     boolean expectedNetworkRestart = underlyingChangeGeneration.get() != attemptNetworkGeneration;
                     if (!expectedNetworkRestart && state == State.CONNECTED) recordCarrierLoss(false);
                     if (!expectedNetworkRestart) Log.e(TAG, "MBox core exited unexpectedly: " + code);
-                    pathRttQuic = pathRttHttps = "—";
+                    CoreDiagnostics.resetRtt();
                     // Journal before cleanup; a zero exit while desiredRunning is
                     // not success. Network/profile restarts are not path failures.
                     MBoxEventLog.event(this, expectedNetworkRestart ? "CORE_EXIT_NETWORK_CHANGE"
@@ -563,7 +565,7 @@ public class MBoxVpnService extends VpnService {
                 }
             }
 
-            if (!desiredRunning && !stopping.get()) {
+            if (!desiredRunning && !stopping.get() && !holdTun) {
                 cleanupAllTransport();
                 updateState(State.STOPPED, "");
                 logStoppedOnce();
@@ -615,6 +617,8 @@ public class MBoxVpnService extends VpnService {
             return false;
         }
 
+        physical = JournalSnapshot.kind(connectivityManager, network);
+        MBoxEventLog.event(this, "ANDROID_AVAILABLE_" + physical);
         updatePhase("Physical network available; selecting transport…");
         Log.i(TAG, "NET stage=NETWORK code=UNDERLYING_AVAILABLE");
         return true;
@@ -869,7 +873,12 @@ public class MBoxVpnService extends VpnService {
     private void updateState(State newState, String error) {
         State previous = state;
         lastError = MBoxLogSanitizer.sanitize(error);
+        if (!lastError.isEmpty()) {
+            lastFailure = JournalSnapshot.errorCode(lastError);
+            MBoxEventLog.event(this, "APP_FAILURE_" + lastFailure);
+        }
         state = newState;
+        if (newState != State.CONNECTED) TrafficBridge.route("", "OTHER");
         if (previous != newState) {
             MBoxEventLog.event(this, "VPN_STATE_" + newState.name());
             if (desiredRunning) notifications.submit(newState == State.CONNECTED);
@@ -896,11 +905,11 @@ public class MBoxVpnService extends VpnService {
         String endpointHost = ProfileStore.transportHost(this);
         String endpointUrl = ProfileStore.transportUrl(this);
         boolean networkDebug = ProfileStore.networkDebug(this);
-        if (QuicLabTransport.mode(this) == TransportPolicy.Mode.QUIC && !QuicLabTransport.configured(this)) {
+        if (selectedPolicy == TransportPolicy.Mode.QUIC && !QuicLabTransport.configured(this)) {
             throw new SecurityException("QUIC is not configured in the imported profile");
         }
         String httpStack = ProfileStore.androidHttpStack(this);
-        if (QuicLabTransport.mode(this) != TransportPolicy.Mode.QUIC && !"cronet".equals(httpStack)) {
+        if (selectedPolicy != TransportPolicy.Mode.QUIC && !"cronet".equals(httpStack)) {
             throw new SecurityException("Android VPN requires Cronet fail-closed transport; Go HTTP is diagnostic-only");
         }
         List<String> endpointAddresses = new ArrayList<>();
@@ -920,9 +929,10 @@ public class MBoxVpnService extends VpnService {
             throw new Exception("No physical network available for encrypted transport");
         }
         updatePhase("Preparing protected carrier gateways…");
-        pathRttQuic = pathRttHttps = "—";
+        CoreDiagnostics.resetRtt();
         plannedCarrierChange = false;
-        mbd3Carriers = new Mbd3Carriers(this, endpointUrl, networkDebug, QuicLabTransport.mode(this), TransportSettings.mbd3Failback(this));
+        mbd3Carriers = new Mbd3Carriers(this, endpointUrl, networkDebug, selectedPolicy, TransportSettings.mbd3Failback(this));
+        physical = JournalSnapshot.kind(connectivityManager, underlyingNetwork);
         mbd3Carriers.refresh(underlyingNetwork, !isScreenAsleep());
         if (SystemClock.elapsedRealtime() >= attemptDeadline)
             throw new Exception("Local transport exceeded 30-second attempt");
@@ -1011,7 +1021,7 @@ public class MBoxVpnService extends VpnService {
                 // Keep each authenticated liveness event out of verbose logcat.
                 if (process == mbox && desiredRunning && mbd3Carriers != null) {
                     mbd3Events.accept(line, SystemClock.elapsedRealtime());
-                    acceptPathRtt(line);
+                    CoreDiagnostics.acceptPathRtt(line);
                     if (line.contains("NET stage=MBD3 code=FAILBACK_PROBE_OK")) {
                         MBoxEventLog.event(this, "MBD3_FAILBACK_PROBE_OK");
                     } else if (line.contains("NET stage=MBD3 code=FAILBACK_PROBE_FAILED")) {
@@ -1059,6 +1069,7 @@ public class MBoxVpnService extends VpnService {
                         mbd3RecoverySince = 0;
                         mbd3Events.verified(verifiedMbd3Path, verifiedMbd3Generation);
                         activeTransport = verifiedMbd3Path;
+                        TrafficBridge.route(activeTransport, JournalSnapshot.kind(connectivityManager, current));
                         verifiedMbd3Path = null;
                         if (verified.getCount() == 0) {
                             markConnected();
@@ -1131,9 +1142,27 @@ public class MBoxVpnService extends VpnService {
         new Thread(() -> {
             try {
                 setDesiredRunning(false);
-                Thread thread;
-                synchronized (this) { thread = supervisor; }
+                Thread thread = supervisor;
                 if (thread != null) thread.interrupt();
+                if (thread != null && thread != Thread.currentThread()) thread.join();
+                cleanupCoreTransport();
+                TrafficStore.finish();
+                if (holdTun && !released && tun == null) {
+                    try { ensureFailClosedVpnInterface(); }
+                    catch (Exception denied) { MBoxEventLog.event(this, "VPN_BLOCKING_TUN_UNAVAILABLE"); }
+                }
+                if (holdTun && !released && tun != null) {
+                    activeTransport = connectionPhase = "";
+                    MBoxEventLog.event(this, "VPN_LOCKDOWN_PAUSED");
+                    android.os.Handler main = new android.os.Handler(getMainLooper());
+                    main.post(() -> {
+                        if (released || !holdTun) { new Thread(this::cleanupAllTransport).start(); return; }
+                        ensureForeground(UiLanguage.text(this, "Paused · Lockdown blocks traffic", "Пауза · Lockdown блокирует трафик"));
+                        stopping.set(false);
+                        updateState(State.STOPPED, "");
+                    });
+                    return;
+                }
                 cleanupAllTransport();
                 updateState(State.STOPPED, "");
                 MBoxEventLog.event(this, "VPN_STOPPED");
@@ -1141,7 +1170,7 @@ public class MBoxVpnService extends VpnService {
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 stopSelf();
             } catch (Throwable failure) {
-                Log.e(TAG, "VPN shutdown failed", failure);
+                Log.e(TAG, "VPN shutdown failed code=" + failure.getClass().getName());
                 MBoxEventLog.event(this, "VPN_STOP_ERROR");
                 updateState(State.FAILED, "VPN shutdown failed");
             }
@@ -1149,46 +1178,19 @@ public class MBoxVpnService extends VpnService {
     }
 
     private synchronized void ensureFailClosedVpnInterface() throws Exception {
-        if (tun != null && TProxyService.TProxyIsRunning()) {
+        if (tun != null && bridge != null && bridge.alive() && TProxyService.TProxyIsRunning()) {
             return;
         }
         if (tun == null) {
-            Builder builder = new Builder()
-                    .setSession("MBox")
-                    .setMtu(AppRuntime.MTU)
-                    .addAddress(AppRuntime.TUN_IPV4, 32)
-                    .addAddress(AppRuntime.TUN_IPV6, 128)
-                    .addRoute("0.0.0.0", 0)
-                    .addRoute("::", 0)
-                    .addDnsServer(AppRuntime.MAP_DNS);
-
-            // Do NOT exclude the application UID. Only the Cronet engine is
-            // explicitly bound to the selected underlying physical Network.
-            // An arbitrary socket created elsewhere in this app must stay in
-            // the VPN and therefore cannot silently become a bypass path.
-            tun = builder.establish();
+            tun = AppRuntime.establish(new Builder());
             if (tun == null) {
                 throw new Exception("Android не создал fail-closed VPN TUN");
             }
             MBoxEventLog.event(this, "VPN_TUN_ESTABLISHED");
         }
 
-        File hevConfig = new File(getFilesDir(), "hev.yml");
-        try (FileOutputStream out = new FileOutputStream(hevConfig, false)) {
-            out.write(AppRuntime.hevConfig(AppRuntime.socksSocket(this)).getBytes(StandardCharsets.UTF_8));
-            out.getFD().sync();
-        }
-        if (!TProxyService.TProxyIsRunning() && !TProxyService.TProxyStartService(hevConfig.getAbsolutePath(), tun.getFd())) {
-            // Keep the TUN descriptor installed on failure. With the full-route
-            // VPN still active packets are dropped/blocked rather than falling
-            // back to the physical network.
-            throw new Exception("HEV tun2socks не запустился; TUN оставлен fail-closed");
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            Log.i(TAG, "VPN MODE always_on=" + isAlwaysOn() + " lockdown=" + isLockdownEnabled());
-        } else if (android.os.Build.VERSION.SDK_INT >= 24) {
-            Log.i(TAG, "VPN MODE always_on=" + isAlwaysOn());
-        }
+        bridge = TrafficBridge.start(this, tun, bridge);
+        Log.i(TAG, "VPN MODE always_on=" + isAlwaysOn() + " lockdown=" + isLockdownEnabled());
         Log.i(TAG, "VPN FAIL_CLOSED_TUN_READY");
     }
 
@@ -1233,6 +1235,7 @@ public class MBoxVpnService extends VpnService {
             Log.w(TAG, "HEV stop failed code=" + error.getClass().getName());
         }
         try {
+            if (bridge != null) { bridge.close(); bridge = null; }
             if (tun != null) {
                 tun.close();
                 MBoxEventLog.event(this, "VPN_TUN_CLOSED");
@@ -1253,17 +1256,13 @@ public class MBoxVpnService extends VpnService {
 
     @Override
     public void onDestroy() {
+        released = true;
+        holdTun = false;
+        MBoxEventLog.event(this, "APP_SERVICE_DESTROYED");
         Log.i(TAG, "VPN LIFECYCLE onDestroy");
         desiredRunning = false;
-        Thread thread;
-        synchronized (this) {
-            thread = supervisor;
-        }
-        if (thread != null) {
-            thread.interrupt();
-        }
-        // Android calls onDestroy on its main thread. Cleanup stays on the
-        // same single stop worker; never join subprocesses on the UI thread.
+        Thread thread = supervisor;
+        if (thread != null) thread.interrupt();
         if (!stopping.get()) requestStop();
         if (networkMonitor != null) {
             networkMonitor.close();
@@ -1280,6 +1279,9 @@ public class MBoxVpnService extends VpnService {
 
     @Override
     public void onRevoke() {
+        released = true;
+        holdTun = false;
+        MBoxEventLog.event(this, "ANDROID_VPN_REVOKED");
         requestStop();
         super.onRevoke();
     }

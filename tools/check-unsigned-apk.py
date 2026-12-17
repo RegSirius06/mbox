@@ -13,9 +13,6 @@ with ZipFile(apk) as z:
     names = set(z.namelist())
     for name in ('lib/arm64-v8a/libmbox.so', 'lib/arm64-v8a/libmboxquic.so',
                  'lib/arm64-v8a/libhev-socks5-tunnel.so'):
-        # HEV's JNI soname is supplied by the AAR and can vary by upstream.
-        if name.endswith('libhev-socks5-tunnel.so'):
-            continue
         if name not in names:
             sys.exit(f'FAIL: missing ARM64 native executable {name}')
     if any(x.startswith('lib/') and '/arm64-v8a/' not in x for x in names):

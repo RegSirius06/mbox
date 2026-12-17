@@ -9,87 +9,48 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.Toast;
 
-/** Diagnostic-only transport overrides, isolated from production defaults. */
+/** Policy for the next connection. The core owns AUTO. */
 final class TransportSettings {
     private static final String PREFS = "mbox-transport-settings";
     private static final String MODE = "mode-v2";
-    private static final String FAILBACK = "auto-failback";
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     static TransportPolicy.Mode mode(Context c) {
-        // A normal APK has no transport selector. Do not let a forced mode
-        // saved by an earlier diagnostics build survive an in-place upgrade.
-        if (!DiagnosticsPage.ENABLED) return TransportPolicy.Mode.AUTO;
         String value = prefs(c).getString(MODE, null);
         if (value == null) return null;
         try { return TransportPolicy.Mode.valueOf(value); }
         catch (IllegalArgumentException invalid) { return TransportPolicy.Mode.AUTO; }
     }
 
-    static void setMode(Context c, TransportPolicy.Mode mode) {
-        if (!prefs(c).edit().putString(MODE, mode.name()).commit())
-            throw new IllegalStateException("Cannot persist transport selection");
-    }
-
     // Stable QUIC feature, enabled automatically whenever QUIC is configured.
     // HTTPS does not start a DATAGRAM lane.
     enum UdpMode { AUTO, STREAMS, DATAGRAMS }
-    private static final String UDP_MODE = "udp-mode-v1";
 
     static UdpMode udpMode(Context c) {
-        // The UDP selector is diagnostics-only; production always uses AUTO.
-        if (!DiagnosticsPage.ENABLED) return UdpMode.AUTO;
-        try { return UdpMode.valueOf(prefs(c).getString(UDP_MODE, UdpMode.AUTO.name())); }
-        catch (IllegalArgumentException invalid) { return UdpMode.AUTO; }
+        return UdpMode.AUTO;
     }
 
     // Capability and user selection are separate: datagrams() reports whether
-    // this profile has a QUIC gateway; datagramsEnabled() applies the hidden mode.
+    // this profile has a QUIC gateway; datagramsEnabled() applies the production policy.
     static boolean datagrams(Context c) { return QuicLabTransport.configured(c); }
 
     static boolean datagramsEnabled(Context c) {
         return datagrams(c) && udpMode(c) != UdpMode.STREAMS;
     }
 
-    // Only exposed through the hidden diagnostics window (seven logo taps).
-    static void showUdpMode(Activity a) {
-        if (!stopped(a)) return;
-        if (!QuicLabTransport.configured(a)) {
-            Toast.makeText(a, tr(a, "QUIC is not configured", "QUIC не настроен"), Toast.LENGTH_LONG).show();
-            return;
-        }
-        final UdpMode[] values = UdpMode.values();
-        final String[] labels = {
-                tr(a, "AUTO — DATAGRAM with STREAMS fallback (recommended)",
-                        "AUTO — DATAGRAM с резервом STREAMS (рекомендуется)"),
-                tr(a, "STREAMS only — reliable UDP framing",
-                        "Только STREAMS — надёжные UDP-кадры"),
-                tr(a, "DATAGRAM only — UDP can be lost; updated origin required",
-                        "Только DATAGRAM — UDP может теряться; нужен новый origin")
-        };
-        new AlertDialog.Builder(a, R.style.MBoxDialog)
-                .setTitle(tr(a, "UDP routing (developer)", "Передача UDP (разработчик)"))
-                .setSingleChoiceItems(labels, udpMode(a).ordinal(), (dialog, selected) -> {
-                    if (!stopped(a)) { dialog.dismiss(); return; }
-                    if (!prefs(a).edit().putString(UDP_MODE, values[selected].name()).commit()) {
-                        Toast.makeText(a, tr(a, "Could not save setting", "Не удалось сохранить"), Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    dialog.dismiss();
-                    Toast.makeText(a, tr(a, "Applies at next VPN connection",
-                            "Вступит в силу при следующем подключении VPN"), Toast.LENGTH_SHORT).show();
-                }).setNegativeButton(tr(a, "Cancel", "Отмена"), null).show();
+    static String summary(Context c) {
+        TransportPolicy.Mode policy = mode(c);
+        if (policy == null) policy = TransportPolicy.Mode.AUTO;
+        return policy.name() + (QuicLabTransport.configured(c) ? "" :
+                tr(c, " · QUIC unavailable in this profile", " · В профиле нет QUIC"));
     }
 
-    static void show(Activity a) {
-        if (!stopped(a)) return;
+    static void show(Activity a, Runnable saved) {
         SharedPreferences p = prefs(a);
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -108,17 +69,16 @@ final class TransportSettings {
             RadioButton button = new RadioButton(a);
             ids[i] = View.generateViewId();
             button.setId(ids[i]);
-            button.setText(i == 0 ? tr(a, "Auto (recommended)", "Авто (рекомендуется)") : options[i].name());
+            button.setText(i == 0 ? tr(a, "Auto (recommended)", "Авто (рекомендуется)") : tr(a, options[i].name() + " only", "Только " + options[i].name()));
             if (options[i] == TransportPolicy.Mode.QUIC && !quicConfigured) button.setEnabled(false);
             group.addView(button);
             if (prior == options[i]) group.check(ids[i]);
         }
         box.addView(group);
-        Switch failback = toggle(a, box, tr(a, "Automatic QUIC failback (adaptive interval)",
-                "Автовозврат на QUIC (адаптивный интервал)"), p.getBoolean(FAILBACK, true));
         TextView message = new TextView(a);
-        message.setText(tr(a, "Changes apply at the next connection. QUIC probes do not authenticate an MBox session.",
-                "Настройки действуют со следующего подключения. Проверка QUIC не аутентифицирует сессию MBox."));
+        message.setText(tr(a, "Applies at next connection. Forced modes never switch.",
+                "Со следующего подключения. В принудительном режиме транспорт не меняется.") +
+                (quicConfigured ? "" : tr(a, " No QUIC in this profile.", " В профиле нет QUIC.")));
         box.addView(message);
         AlertDialog dialog = new AlertDialog.Builder(a, R.style.MBoxDialog)
                 .setTitle(tr(a, "Transport settings", "Настройки транспорта"))
@@ -127,10 +87,9 @@ final class TransportSettings {
                 .setNegativeButton(tr(a, "Cancel", "Отмена"), null).create();
         dialog.setOnShowListener(ignored -> {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                group.check(ids[0]); failback.setChecked(true);
+                group.check(ids[0]);
             });
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (!stopped(a)) { dialog.dismiss(); return; }
                 TransportPolicy.Mode selected = TransportPolicy.Mode.AUTO;
                 for (int n = 0; n < ids.length; n++) if (group.getCheckedRadioButtonId() == ids[n]) selected = options[n];
                 if (selected == TransportPolicy.Mode.QUIC && !QuicLabTransport.configured(a)) {
@@ -138,36 +97,19 @@ final class TransportSettings {
                     return;
                 }
                 if (!p.edit().putString(MODE, selected.name())
-                        .putBoolean(FAILBACK, failback.isChecked()).commit()) {
+                        .commit()) {
                     message.setText(tr(a, "Could not save settings", "Не удалось сохранить настройки"));
                     return;
                 }
+                MBoxEventLog.event(a, "USER_TRANSPORT_" + selected.name());
                 dialog.dismiss();
+                saved.run();
             });
         });
         dialog.show();
     }
 
-    private static boolean stopped(Activity a) {
-        if (MBoxVpnService.getState() == MBoxVpnService.State.STOPPED) return true;
-        Toast.makeText(a, tr(a, "Disconnect VPN before changing transport settings", "Отключите VPN перед изменением настроек транспорта"), Toast.LENGTH_LONG).show();
-        return false;
-    }
-
-    private static Switch toggle(Activity a, LinearLayout box, String title, boolean checked) {
-        Switch control = new Switch(a);
-        control.setText(title);
-        control.setChecked(checked);
-        box.addView(control);
-        return control;
-    }
-
     private static String tr(Context c, String en, String ru) { return UiLanguage.text(c, en, ru); }
     private TransportSettings() {}
-    static boolean mbd3Failback(Context c) {
-        // Production must retain automatic QUIC failback even if an old
-        // diagnostics build had disabled it.
-        return !DiagnosticsPage.ENABLED || prefs(c).getBoolean(FAILBACK, true);
-    }
-
+    static boolean mbd3Failback(Context c) { return true; }
 }

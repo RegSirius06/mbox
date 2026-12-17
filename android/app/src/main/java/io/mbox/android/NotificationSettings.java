@@ -70,15 +70,53 @@ final class NotificationSettings {
                 : detail + "\n" + UiLanguage.text(c, "Test banner to confirm", "Проверьте появление баннера");
     }
 
+    private static void showRecoveryGraceDialog(MainActivity a) {
+        final int[] values = {1, 5, 15, 30};
+        final String[] options = new String[values.length];
+        for (int i = 0; i < values.length; i++) options[i] = values[i] + UiLanguage.text(a, " min", " мин");
+        int current = MBoxVpnService.recoveryGraceMinutes(a);
+        int selected = 2;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == current) selected = i;
+        }
+        new AlertDialog.Builder(a, R.style.MBoxDialog)
+                .setTitle(UiLanguage.text(a, "Recovery grace", "Ожидание восстановления"))
+                .setSingleChoiceItems(options, selected, (dialog, index) -> {
+                    MBoxVpnService.setRecoveryGraceMinutes(a, values[index]);
+                    MBoxEventLog.event(a, "USER_GRACE_MIN_" + values[index]);
+                    dialog.dismiss();
+                    show(a);
+                })
+                .setNegativeButton(a.ui("Cancel"), null)
+                .show();
+    }
+
     static void show(MainActivity a) {
         LinearLayout content = a.openPage(UiLanguage.text(a, "Notifications", "Уведомления"),
                 UiLanguage.text(a, "Choose how MBox alerts you. Changes are applied by Android, without restarting the VPN.",
                         "Настройте уведомления MBox. Изменения применяются Android без перезапуска VPN."), MainActivity.Page.NOTIFICATIONS);
+        a.addPageAction(content, UiLanguage.text(a, "Recovery grace", "Задержка предупреждения"),
+                MBoxVpnService.recoveryGraceMinutes(a) + UiLanguage.text(a,
+                        " min · Only delays the offline alert. Recovery continues.",
+                        " мин · Только задержка уведомления об отсутствии связи. Восстановление продолжается."),
+                () -> showRecoveryGraceDialog(a));
         try {
             NotificationManager manager = a.getSystemService(NotificationManager.class);
             if (manager == null) { unavailable(a); return; }
             ensureChannels(a, manager);
             boolean enabled = manager.areNotificationsEnabled();
+            StringBuilder levels = new StringBuilder(enabled ? "ON" : "OFF");
+            for (String id : new String[]{STATUS, STABILITY, RECOVERY}) {
+                NotificationChannel ch = manager.getNotificationChannel(id);
+                levels.append('_').append(ch == null ? "NA" : ch.getImportance());
+            }
+            String current = levels.toString();
+            android.content.SharedPreferences prefs = a.getSharedPreferences("mbox-stability", Context.MODE_PRIVATE);
+            String prior = prefs.getString("notification_levels", null);
+            if (!current.equals(prior)) {
+                if (prior != null) MBoxEventLog.event(a, "ANDROID_NOTIFICATION_LEVELS_" + current);
+                prefs.edit().putString("notification_levels", current).apply();
+            }
             section(a, content, "Permissions", "Разрешения");
             a.addPageAction(content, UiLanguage.text(a, "App notifications", "Уведомления приложения"),
                     UiLanguage.text(a, enabled ? "Allowed · open Android settings" : "Not allowed · enable in Android settings",
@@ -126,6 +164,7 @@ final class NotificationSettings {
     }
 
     private static void openSettings(Activity a, String channel) {
+        MBoxEventLog.event(a, "USER_NOTIFICATION_SETTINGS");
         if (channel != null) {
             try {
                 a.startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)

@@ -1,16 +1,15 @@
-# Установка сервера — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Установка сервера — MBox 1.0.0-rc.3
 
-[English](../SERVER_QUICKSTART.md) · [Администрирование](ADMIN.md) · [Эксплуатация Origin](ORIGIN_OPERATIONS.md) · [Состояние RC2](STATUS.md)
+[English](../SERVER_QUICKSTART.md) · [Администрирование](ADMIN.md) · [Эксплуатация Origin](ORIGIN_OPERATIONS.md) · [Состояние RC3](STATUS.md)
 
 
-В RC2 используется путь клиент/Origin MBD3-only. Legacy MBD1/MBD2 OPEN отклоняется. Используйте только артефакты Origin, собранные и проверенные из согласованной ревизии выпуска RC2. В release checklist фиксируются точная ревизия исходников, идентичность артефактов и контрольные суммы.
+В RC3 используется путь клиент/Origin MBD3-only. Legacy MBD1/MBD2 OPEN отклоняется. Используйте только артефакты Origin, собранные и проверенные из согласованной ревизии выпуска RC3. В release checklist фиксируются точная ревизия исходников, идентичность артефактов и контрольные суммы.
 
 ## Чистая установка
 
 Используйте поддерживаемый Linux VPS с systemd, административным доступом, необходимыми build-пакетами, настроенными TLS/ingress и работающим локальным SOCKS5-egress. FastCGI shared hosting необязателен; relay является входом, а не выходом.
 
-Получите точную проверенную ревизию исходников. Пока тег RC2 не опубликован, используйте проверенную ветку/коммит, а не предполагаемый тег:
+Получите точную проверенную ревизию исходников. Пока тег RC3 не опубликован, используйте проверенную ветку/коммит, а не предполагаемый тег:
 
 ```bash
 git clone https://github.com/RegSirius06/mbox.git
@@ -55,3 +54,5 @@ mboxctl doctor
 - Не открывайте admin или SOCKS5-порты в публичный Интернет.
 
 См. [руководство Origin](ORIGIN_OPERATIONS.md), [администрирование](ADMIN.md), [подписки](MBOX_SUBSCRIPTIONS.md) и [ограничения shared hosting](REG_RU_SHARED_HOSTING.md).
+
+Управление ротацией доступно в мониторинге панели и через `mboxctl relay rotation status`. [Режимы и ограничения](REG_RU_SHARED_HOSTING.md).

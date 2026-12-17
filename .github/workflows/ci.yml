@@ -11,7 +11,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 env:
-  GO_VERSION: '1.27.3'
+  GO_VERSION: '1.27.5'
   PYTHON_VERSION: '3.13'
   JAVA_VERSION: '17.0.21+9'
   ANDROID_API: '36'
@@ -37,6 +37,7 @@ jobs:
       - name: Race tests
         env: {GO111MODULE: 'on'}
         run: |
+          python3 security/rc3/check_trace.py
           (cd common/noise && go test -race .)
           (cd common/controlmeta && go test -race .)
           (cd common/flowctl && go test -race .)

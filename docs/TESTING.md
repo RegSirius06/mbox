@@ -1,5 +1,4 @@
-# Testing — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Testing — MBox 1.0.0-rc.3
 
 [Русский](ru/TESTING.md) · [Checklist](../RELEASE_CHECKLIST.md) · [Acceptance status](STATUS.md)
 
@@ -33,3 +32,7 @@ Use controlled, authorized staging for carrier loss, QUIC/HTTPS failures, prolon
 The RC2 physical audit is mixed: some failover scenarios showed no direct user Internet traffic, while other scenarios showed direct DNS/TCP. The Origin installation test did not verify end-to-end egress because its test SOCKS5 upstream was unavailable. See [status](STATUS.md).
 
 Never mark a skipped job or untested device scenario PASS. Do not claim a universal no-leak property from a unit test, CI result or symbolic proof.
+
+## RC3
+
+[RC3_TEST_REPORT.md](../RC3_TEST_REPORT.md) · [RC3_HOME_ACCEPTANCE.md](../RC3_HOME_ACCEPTANCE.md)

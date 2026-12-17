@@ -1,38 +1,13 @@
-# MBox 1.0.0-rc.2 — release checklist
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# MBox 1.0.0-rc.3 · release checklist
 
+[Русский](RELEASE_CHECKLIST.ru.md) · [Status](docs/STATUS.md)
 
-
-[Русский](RELEASE_CHECKLIST.ru.md) · [Acceptance status](docs/STATUS.md) · [Release notes](RELEASE_NOTES.md)
-
-This checklist separates work already evidenced from release gates that remain open. Do not mark an item complete from source inspection alone.
-
-## Recorded for the current RC2 source snapshot
-
-- [x] Research PR #68 merged into `develop/rc.2`; merge commit `ebbb5a9e6e657f11d6271e8b4d1001dcccb7590c`.
-- [x] Recorded GitHub Actions run: 14 successful checks; two `long-transport` jobs skipped. Go, race, fuzz smoke, native QUIC, Python, Android and secret scan succeeded.
-- [x] Lean v3.3 package merged; 12 claims `LEAN_SOURCE_PASS`, 34 modules replayed, 77 axiom reports, 24 regression tests.
-- [x] Disposable Ubuntu 24.04 Origin installation/upgrade/explicit restore scenarios recorded, with the limitations in `docs/RC2_ORIGIN_INSTALL_ACCEPTANCE.md`.
-- [x] Physical Android audit recorded, including its DNS/TCP observations and untested areas.
-
-## Required before publishing RC2 binaries
-
-- [ ] Verify that each distributable component reports the intended RC2 release identity. If component metadata or displayed labels are not aligned, handle that in a separately reviewed release-engineering change; preserve the existing `applicationId` and signer, and choose `versionCode` deliberately.
-- [ ] Build fresh signed RC2 production and diagnostic APKs from the exact release commit. Verify signer certificate, package identity, versionName/versionCode, embedded VCS revision and SHA-256. Do not relabel an artifact built from another source revision.
-- [ ] Verify in-place update from the intended previous release on a physical device; retain profiles, subscription state and keystore material. Test updater behaviour with Lockdown.
-- [ ] Build and verify the exact Origin/relay artifacts from the same source revision. Test the real configured SOCKS5 egress and actual QUIC gateway; the recorded lab install did not verify end-to-end egress.
-- [ ] Decide whether long-transport/soak jobs must run before RC2 publication; the recorded CI skipped both long-transport jobs.
-- [ ] Investigate and repeat the direct DNS/TCP observations from the physical Android audit. Do not claim absolute no-leak behaviour until the relevant scenarios pass with packet-capture evidence.
-- [ ] Review remaining IPv6 fail-closed, controlled UDP/DATAGRAM, LTE/handover, Doze/sleep, process termination and Lockdown scenarios. Mark untested items explicitly.
-- [ ] Obtain an independent security review if the release is to claim external audit or certification. Internal Lean verification is not a substitute.
-
-## Final publication
-
-- [ ] Re-run the complete CI on the exact release commit and retain the run URLs.
-- [ ] Run documentation/link, source-layout, secret scan, Python, Go/race, native QUIC and Android checks on the same commit.
-- [ ] Review the final bilingual release notes and verify every link and artifact hash.
-- [ ] Create an immutable `v1.0.0-rc.2` tag only after version metadata and signed artifacts match. Publish as a GitHub **Pre-release**.
-- [ ] Attach only verified production artifacts and checksums. Never overwrite an existing published release.
-- [ ] Preserve the source SHA used to build each artifact; a later documentation-only commit must not be confused with the binary's source revision.
-
-The RC2 documentation update itself does not satisfy the metadata, signed-artifact, physical-network or long-transport gates above.
+- [ ] Record the exact source SHA. Check clean tree, release identity, secret scans, links and formatting.
+- [ ] Obtain green CI for that revision including Go, race, fuzz, native QUIC, AF_UNIX gateways, Python, Android and long transport. Review Lint findings.
+- [ ] Repeat Lean in the dedicated Ubuntu lab, retain axiom reports and run the Go trace comparison. Obtain independent review before making any external audit claim.
+- [ ] Sign both APKs with the original certificate. Check pin, ARM64, package, versionCode 17, embedded SHA, APK contents and SHA-256. Upgrade RC2 preserving profiles and Keystore. Verify download with VPN on and off and denial under Lockdown.
+- [ ] Revisit DNS/TCP cases 07, 09 and 11. Test IPv6, UDP/DATAGRAM, LTE, handover, process death, boot, permissions, both maintenance policies and Samsung sleep. Investigate every unexplained egress.
+- [ ] Verify traffic totals, filters, clear, both private exports and CPU, latency, memory and battery against RC2.
+- [ ] Build matched Origin, QUIC and relay. Test upgrade, mid-upgrade failure, restore, TLS, SOCKS5, ACL and subscriptions.
+- [ ] Complete at least 72 hours on REG.RU with independent QUIC and real HTTPS recovery checks.
+- [ ] Check bilingual notes and replace all pending fields. Attach only verified files and checksums, recording their source revision. Publish v1.0.0-rc.3 as a prerelease only after acceptance. Never overwrite published assets.

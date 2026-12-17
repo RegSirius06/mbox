@@ -17,14 +17,13 @@ def test_activity_pages_respect_android_edge_to_edge_insets():
     assert "getPadding" not in helper  # repeated inset dispatch is idempotent
 
 
-def test_diagnostics_has_extra_spacing_without_changing_other_page_padding():
+def test_traffic_uses_standard_page_and_padding():
     src = SOURCE.read_text()
     page = src.split("LinearLayout openPage(", 1)[1].split("private void showScrollPage(", 1)[0]
-    assert "if (page == Page.DIAGNOSTICS)" in page
-    assert "content.setPadding(dp(28), dp(28), dp(28), dp(36))" in page
+    assert "Page.DIAGNOSTICS" not in src
     assert "content.setPadding(dp(22), dp(18), dp(22), dp(30))" in page
-    assert "dp(page == Page.DIAGNOSTICS ? 34 : 26)" in page
-    diag = (SOURCE.parents[5] / "diagnostics/java/io/mbox/android/DiagnosticsPage.java").read_text().split("void show() {", 1)[1].split("private void showRecoveryGraceDialog()", 1)[0]
-    assert "diagnosticsView.setPadding(a.dp(22), a.dp(26), a.dp(22), a.dp(26))" in diag
-    assert "diagnosticsParams.bottomMargin = a.dp(18)" in diag
-    assert "TransportSettings.show(a)" in diag
+    assert "lead.setPadding(0, dp(10), 0, dp(26))" in page
+    traffic = SOURCE.with_name("TrafficPage.java").read_text()
+    assert "a.openPage(" in traffic and "MainActivity.Page.TRAFFIC" in traffic
+    assert "a.dp(12)" in traffic and "a.dp(8)" in traffic
+    assert "R.color.mbox_text" in traffic and "R.color.mbox_accent" in traffic

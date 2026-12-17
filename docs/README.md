@@ -1,12 +1,11 @@
-# Documentation — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Documentation — MBox 1.0.0-rc.3
 
 [Русский](ru/README.md) · [Project home](../README.md) · [Release notes](../RELEASE_NOTES.md)
 
 
-This index distinguishes current RC2 operational guidance from historical beta/RC1 research. All current operator, release and security guides are maintained as paired English/Russian pages. Historical beta/RC1 records remain in their original language where translating them would alter or duplicate the original evidence; they are not current RC2 runbooks.
+This index distinguishes current RC3 operational guidance from historical beta/RC1 research. All current operator, release and security guides are maintained as paired English/Russian pages. Historical beta/RC1 records remain in their original language where translating them would alter or duplicate the original evidence; they are not current RC3 runbooks.
 
-## Current RC2 guides
+## Current RC3 guides
 
 | Topic | English | Русский |
 |---|---|---|
@@ -17,7 +16,7 @@ This index distinguishes current RC2 operational guidance from historical beta/R
 | Architecture | [Architecture](ARCHITECTURE.md) | [Архитектура](ru/ARCHITECTURE.md) |
 | Security boundaries | [Security](SECURITY.md) | [Безопасность](ru/SECURITY.md) |
 | Tests and evidence | [Testing](TESTING.md) | [Тестирование](ru/TESTING.md) |
-| Release status | [RC2 acceptance](STATUS.md) | [Состояние RC2](ru/STATUS.md) |
+| Release status | [RC3 acceptance](STATUS.md) | [Состояние RC3](ru/STATUS.md) |
 | Installer evidence | [Origin install acceptance](RC2_ORIGIN_INSTALL_ACCEPTANCE.md) | [Приёмка установки Origin](ru/RC2_ORIGIN_INSTALL_ACCEPTANCE.md) |
 | Physical audit | [Android leak audit](RC2_PHYSICAL_LEAK_AUDIT.md) | [Физический аудит Android](ru/RC2_PHYSICAL_LEAK_AUDIT.md) |
 | RC2 implementation | [Acceptance record](RC2_ACCEPTANCE.md) | [Запись о реализации](ru/RC2_ACCEPTANCE.md) |
@@ -48,7 +47,7 @@ Operational documents that depend on a provider, certificate, deployed relay or 
 
 ## Historical material
 
-Files explicitly named `BETA*`, `RC1_*`, or dated as an earlier audit are retained as historical evidence. They may describe obsolete commands, release identities or acceptance results. Use the current guides above for RC2 operations. In particular:
+Files explicitly named `BETA*`, `RC1_*`, or dated as an earlier audit are retained as historical evidence. They may describe obsolete commands, release identities or acceptance results. Use the current guides above for RC3 operations. In particular:
 - `docs/archive/` contains preserved release-era notes;
 - `docs/release-issues/` contains issue-specific tracking material;
 - `docs/RC1_*` and `security/formal/*RC1*` describe the RC1 migration or research baseline.

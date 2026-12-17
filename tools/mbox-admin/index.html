@@ -98,7 +98,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 
 </style>
 <aside class="mbox-rail" aria-label="MBox Admin">
-  <div class="mbox-brand"><div class="mbox-mark" aria-hidden="true">M</div><div><strong>MBox</strong><small>CONTROL CENTER · rc.2</small></div></div>
+  <div class="mbox-brand"><div class="mbox-mark" aria-hidden="true">M</div><div><strong>MBox</strong><small>CONTROL CENTER · rc.3</small></div></div>
   <nav id="mbox-nav" aria-label="Sections">
     <button type="button" data-mbox-tab="overview" aria-current="page">Обзор</button>
     <button type="button" data-mbox-tab="clients">Клиенты</button>
@@ -109,7 +109,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
   </nav>
   <div class="mbox-rail-foot"><span>●</span> Панель администратора<br>SSH (рекомендуется) · HTTPS-домен (по настройке)<br><a href="https://t.me/github_mailbox" target="_blank" rel="noopener noreferrer">Сообщество MBox</a></div>
 </aside>
-<header><div><h1>MBox <span class="quiet">rc.2</span></h1><small>Управление VPN · защищённый доступ</small></div><button id="logout" class="hidden">Выйти</button></header>
+<header><div><h1>MBox <span class="quiet">rc.3</span></h1><small>Управление VPN · защищённый доступ</small></div><button id="logout" class="hidden">Выйти</button></header>
 <p id="message" role="status"></p>
 <section id="login"><h2>Вход</h2><form id="loginform" class="row"><input id="password" type="password" autocomplete="current-password" required placeholder="Пароль администратора"><button>Войти</button></form></section>
 <main id="app" class="hidden">
@@ -172,6 +172,14 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <p>CPU FastCGI (% одного ядра), суммарный RSS и слоты. Не тарифная статистика REG.RU. Автоматического опроса нет. CPU — нижняя оценка: короткоживущие workers могут не попасть в измерения.</p>
 <div class="row"><label>Время <select id="mon-duration"><option value="300">5 мин</option><option value="900" selected>15 мин</option><option value="1800">30 мин</option><option value="3600">60 мин</option></select></label><label>Интервал <select id="mon-interval"><option value="5">5 с</option><option value="10" selected>10 с</option><option value="30">30 с</option></select></label><button type="button" id="mon-start">Начать</button><button type="button" id="mon-stop">Остановить</button><button type="button" id="mon-snapshot">Снимок</button><button type="button" id="mon-read">Обновить результат</button><button type="button" id="mon-export">CSV</button></div>
 <p id="mon-state" role="status">Нет измерений</p><div class="mbox-cards"><div class="mbox-metric"><span class="caption">CPU FastCGI</span><strong id="mon-cpu">—</strong></div><div class="mbox-metric"><span class="caption">RSS</span><strong id="mon-rss">—</strong></div><div class="mbox-metric"><span class="caption">Workers</span><strong id="mon-workers">—</strong></div><div class="mbox-metric"><span class="caption">Активные слоты</span><strong id="mon-slots">—</strong></div></div>
+<h3>Обслуживание HTTPS relay</h3>
+<p>Щадящая ротация выводит один worker после обработки запросов. Полный перезапуск временно прервёт HTTPS.</p>
+<div class="row"><label>Режим <select id="rotmode"><option value="idle">Щадящий</option><option value="full">Полный</option></select></label>
+<label>Часы <input type="number" min="1" max="168" value="24" id="rothours"></label>
+<button data-rotate="status">Статус</button><button data-rotate="dry-run">Проверить без остановки</button>
+<button data-rotate="enable">Включить / применить</button><button data-rotate="disable">Отключить</button>
+<button data-rotate="restart">Полный перезапуск сейчас</button></div>
+<pre id="rotstatus" role="status"></pre>
 <div id="mon-charts"></div><p class="quiet" id="mon-warning"></p>
 </section>
 <section id="secretbox" class="hidden"><h2>Личная ссылка</h2><p class="error">Ссылка (профиль или подписка) даёт доступ к VPN. Не публикуйте и не отправляйте посторонним.</p><textarea id="link" readonly spellcheck="false"></textarea><div class="row"><button id="copy">Скопировать</button><button id="showqr">Показать QR</button><button id="close">Скрыть</button></div><img id="secretqr" class="hidden" alt="QR подписки или профиля" style="max-width:min(100%,360px);image-rendering:pixelated;margin-top:14px"></section>
@@ -525,6 +533,26 @@ function monRender(j){
  $('mon-charts').replaceChildren(monGraph('CPU FastCGI','cpu_pct','%'),monGraph('RSS FastCGI','rss_kib',' МиБ',1/1024),monGraph('Активные слоты','active_slots',''));
  $('mon-start').disabled=$('mon-snapshot').disabled=j.state==='running';$('mon-stop').disabled=j.state!=='running';$('mon-export').disabled=!monRows.length;
 }
+const rotNames={ENABLED:'Включено',MODE:'Режим',INTERVAL_HOURS:'Интервал, ч',DEPLOY:'Деплой UTC',RESTART:'Перезапуск UTC',NEXT:'Следующий UTC',WORKERS:'Завершено',HEALTH:'Проверка HTTPS',ERROR:'Ошибка',STATE:'Состояние'};
+const rotButtons=document.querySelectorAll('[data-rotate]');
+rotButtons.forEach(button=>button.onclick=async()=>{
+ const op=button.dataset.rotate,mode=$('rotmode').value,hours=Number($('rothours').value);
+ if(op==='restart'&&!confirm('Завершить все workers этого relay сейчас? HTTPS прервётся.'))return;
+ if(op==='enable'&&!confirm('Включить '+(mode==='full'?'полный перезапуск':'щадящую ротацию')+' с интервалом '+hours+' ч?'))return;
+ rotButtons.forEach(b=>b.disabled=true);
+ $('rotstatus').textContent='Выполняется…';
+ try{
+   const r=await req('/api/rotation',{op,mode,hours});
+   const lines=op==='status'?r.lines:r.lines.concat((await req('/api/rotation',{op:'status'})).lines);
+   $('rotstatus').textContent=lines.map(line=>{
+     const key=line.split('=')[0].replace(/^RELAY_ROTATION_/,''),v=line.slice(line.indexOf('=')+1);
+     if(op==='status'&&key==='MODE')$('rotmode').value=v;
+     if(op==='status'&&key==='INTERVAL_HOURS')$('rothours').value=v;
+     return (rotNames[key]||key)+' · '+v;
+   }).join('\n');
+ }catch(e){$('rotstatus').textContent=e.message}
+ finally{rotButtons.forEach(b=>b.disabled=false)}
+});
 async function monRead(epoch){try{const j=await req('/api/monitor');if(epoch!==monEpoch||!loggedIn)return;monRender(j);if(j.state==='running')monTimer=setTimeout(()=>monRead(epoch),2500)}catch(e){if(epoch===monEpoch)$('mon-state').textContent=e.message}}
 async function monAction(action,duration=0){monCancelPoll();const epoch=monEpoch;try{await req('/api/monitor',{action,duration,interval:Number($('mon-interval').value)});await monRead(epoch)}catch(e){if(epoch===monEpoch){$('mon-state').textContent=e.message}}}
 $('mon-start').onclick=()=>monAction('start',Number($('mon-duration').value));$('mon-snapshot').onclick=()=>monAction('start');$('mon-stop').onclick=()=>monAction('stop');$('mon-read').onclick=()=>{monCancelPoll();monRead(monEpoch)};

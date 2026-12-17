@@ -1,10 +1,9 @@
-# Администрирование — MBox 1.0.0-rc.2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Администрирование — MBox 1.0.0-rc.3
 
 [English](../ADMIN.md) · [Установка сервера](SERVER_QUICKSTART.md) · [Справочник CLI](MBOXCTL_REFERENCE.md)
 
 
-Браузерный Control Center — панель администрирования Origin, входящая в MBox v1.0.0-rc.2. Это не VPN-клиент в браузере. По умолчанию панель должна оставаться приватной. Внутренняя метка компонента не определяет версию продукта или поколение wire-протокола. Предпочтительный путь доступа — SSH-туннель к приватному Unix socket:
+Браузерный Control Center — панель администрирования Origin, входящая в MBox v1.0.0-rc.3. Это не VPN-клиент в браузере. По умолчанию панель должна оставаться приватной. Внутренняя метка компонента не определяет версию продукта или поколение wire-протокола. Предпочтительный путь доступа — SSH-туннель к приватному Unix socket:
 
 ```bash
 ssh -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@YOUR_VPS
@@ -38,3 +37,5 @@ mboxctl config validate
 mboxctl doctor
 mboxctl backup list
 ```
+
+Управление ротацией доступно в мониторинге панели и через `mboxctl relay rotation status`. [Режимы и ограничения](REG_RU_SHARED_HOSTING.md).

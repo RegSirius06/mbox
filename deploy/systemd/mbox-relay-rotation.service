@@ -1,5 +1,5 @@
 [Unit]
-Description=MBox optional idle FastCGI worker rotation
+Description=MBox optional FastCGI worker rotation
 After=network-online.target
 Wants=network-online.target
 
@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=oneshot
 User=root
 ExecStart=/usr/local/lib/mbox/mbox-relay-rotation.py --once
-TimeoutStartSec=45
+TimeoutStartSec=210
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

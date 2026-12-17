@@ -14,7 +14,7 @@ def test_event_export_shared_by_both_variants():
     assert 'Page.ADVANCED' in advanced
     assert 'this::exportEventLogs' in advanced
     assert 'DiagnosticsPage.ENABLED' not in advanced
-    assert 'MBoxEventLog.clear' not in advanced
+    assert 'MBoxEventLog.clear' in advanced and 'setPositiveButton' in advanced
     assert 'content.addView(instructions)' in advanced
     assert 'UpdatePanel.addBetaToggle' not in advanced
     assert main.count('UpdatePanel.addBetaToggle(this, content)') == 1
@@ -32,11 +32,11 @@ def test_event_export_shared_by_both_variants():
     assert 'eventExportMessage("Event log exported")' in result
     assert 'eventExportMessage("Event log export failed")' in result
     assert 'currentPage == Page.ADVANCED' in main
-    diag = (SRC / 'diagnostics' / JAVA / 'DiagnosticsPage.java').read_text()
-    assert 'a::exportEventLogs' in diag
+    diag = (SRC / 'diagnostics' / JAVA / 'SupportDetails.java').read_text()
+    assert 'exportEventLogs' not in diag
     assert 'UpdatePanel.addBetaToggle' not in diag
     assert 'Intent.ACTION_CREATE_DOCUMENT' not in diag
-    assert 'ENABLED = false' in (SRC / 'noDiagnostics' / JAVA / 'DiagnosticsPage.java').read_text()
+    assert 'return "";' in (SRC / 'noDiagnostics' / JAVA / 'SupportDetails.java').read_text()
 
 
 def test_event_export_localization():

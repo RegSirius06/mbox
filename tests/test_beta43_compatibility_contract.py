@@ -3,19 +3,19 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
 def test_all_version_gates_agree():
-    assert (ROOT/'VERSION').read_text().strip() == '1.0.0-rc.2'
+    assert (ROOT/'VERSION').read_text().strip() == '1.0.0-rc.3'
     gradle=(ROOT/'android/app/build.gradle').read_text()
-    assert "versionName '1.0.0-rc.2'" in gradle
-    assert 'versionCode 16' in gradle
-    assert "mboxctl 1.0.0-rc.2" in (ROOT/'tools/mboxctl/mboxctl.py').read_text()
-    assert '1.0.0-rc.2' in (ROOT/'tools/build-release-apk.sh').read_text()
+    assert "versionName '1.0.0-rc.3'" in gradle
+    assert 'versionCode 17' in gradle
+    assert "mboxctl 1.0.0-rc.3" in (ROOT/'tools/mboxctl/mboxctl.py').read_text()
+    assert '1.0.0-rc.3' in (ROOT/'tools/build-release-apk.sh').read_text()
     gate=(ROOT/'tools/check-production-apk.sh').read_text()
-    assert "versionCode='16' versionName='1.0.0-rc.2'" in gate
+    assert "versionCode='17' versionName='1.0.0-rc.3'" in gate
 
 def test_ui_stays_cosmetic():
     ui=(ROOT/'android/app/src/main/java/io/mbox/android/MainActivity.java').read_text()
     assert 'MBOX_COMPACT_HOME_V2' in ui
-    assert 'QuicLabTransport.mode(this)' in ui
+    assert 'TransportSettings.mode(this)' in ui
     assert 'ProfileStore.hasProfile(this)' in ui
     assert 'SubscriptionStore.importUrl(this, url)' in ui
     assert 'MBoxVpnService.State.CONNECTED' in ui
@@ -24,6 +24,6 @@ def test_ui_stays_cosmetic():
 def test_separate_languages_and_prerelease():
     for path in ('RELEASE_NOTES.md','RELEASE_NOTES.ru.md', 'CHANGELOG.md','CHANGELOG.ru.md'):
         t=(ROOT/path).read_text()
-        assert '1.0.0-rc.2' in t
+        assert '1.0.0-rc.3' in t
     assert 'not RC1' in (ROOT/'docs/BETA4_3_STATUS.md').read_text()
     assert 'не RC1' in (ROOT/'docs/ru/BETA4_3_STATUS.md').read_text()

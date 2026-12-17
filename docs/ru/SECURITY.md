@@ -1,5 +1,4 @@
-# Границы безопасности MBox — RC2
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
+# Границы безопасности MBox — RC3 · 1.0.0-rc.3
 
 [English](../SECURITY.md) · [Архитектура](ARCHITECTURE.md) · [Физический аудит Android](RC2_PHYSICAL_LEAK_AUDIT.md) · [Формальные теоремы](../../security/rc2/THEOREMS.ru.md)
 

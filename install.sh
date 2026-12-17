@@ -109,14 +109,14 @@ need() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '\n==> %s\n' "$*"; }
 # Never install a mixed client/server release by mistake.
 source_version=$(cat "$ROOT/VERSION")
-[[ "$source_version" == "1.0.0-rc.2" ]] || {
-  echo "Expected MBox 1.0.0-rc.2; found: $source_version" >&2; exit 1;
+[[ "$source_version" == "1.0.0-rc.3" ]] || {
+  echo "Expected MBox 1.0.0-rc.3; found: $source_version" >&2; exit 1;
 }
 grep -Fq "mboxctl $source_version" "$ROOT/tools/mboxctl/mboxctl.py" || {
   echo "CLI version differs from VERSION; refusing mixed release" >&2; exit 1;
 }
 
-for path in server client relay tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer; do
+for path in server client relay tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer tools/mbox-relay-rotation.py deploy/systemd/mbox-relay-rotation.service deploy/systemd/mbox-relay-rotation.timer; do
   [[ -e "$ROOT/$path" ]] || { echo "Missing repository component: $path" >&2; exit 1; }
 done
 
@@ -275,6 +275,9 @@ PYBACKUP
   install -m 0755 "$ROOT/tools/mbox-subscription/mbox_subscription.py" /usr/local/bin/mbox-subscription
   install -m 0644 "$ROOT/deploy/systemd/mbox-subscription.service" /etc/systemd/system/mbox-subscription.service
   install -m 0644 "$ROOT/deploy/systemd/mbox-admin.service" /etc/systemd/system/mbox-admin.service
+  install -d -m 0755 /usr/local/lib/mbox
+  install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+  install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
   install -m 0755 "$ROOT/tools/mbox-admin/mbox_admin.py" /usr/local/lib/mbox-admin/mbox_admin.py
   install -m 0644 "$ROOT/tools/mbox-admin/config_ui.py" /usr/local/lib/mbox-admin/config_ui.py
   install -m 0644 "$ROOT/tools/mbox-admin/index.html" /usr/local/lib/mbox-admin/index.html
@@ -310,7 +313,8 @@ if (( WITH_ADMIN )); then
   stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$
   backup="/root/mbox-admin-preinstall-$stamp"
   install -d -m 0700 "$backup"
-  for f in /usr/local/bin/mboxctl /etc/systemd/system/mbox-admin.service \
+  for f in /usr/local/bin/mboxctl /usr/local/lib/mbox/mbox-relay-rotation.py \
+           /etc/systemd/system/mbox-relay-rotation.{service,timer} /etc/systemd/system/mbox-admin.service \
            /usr/local/lib/mbox-admin/mbox_admin.py /usr/local/lib/mbox-admin/config_ui.py /usr/local/lib/mbox-admin/index.html; do
     if [[ -f "$f" ]]; then
       install -d -m 0700 "$backup/$(dirname "${f#/}")"
@@ -329,6 +333,9 @@ if (( WITH_ADMIN )); then
   fi
   install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" "/usr/local/bin/.mboxctl.new.$$"
   mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
+  install -d -m 0755 /usr/local/lib/mbox
+  install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+  install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
   install -m 0755 "$ROOT/tools/mbox-admin/mbox_admin.py" /usr/local/lib/mbox-admin/mbox_admin.py
   install -m 0644 "$ROOT/tools/mbox-admin/config_ui.py" /usr/local/lib/mbox-admin/config_ui.py
   install -m 0644 "$ROOT/tools/mbox-admin/index.html" /usr/local/lib/mbox-admin/index.html
@@ -400,6 +407,7 @@ for p in /etc/mbox /var/lib/mbox /etc/systemd/system/mbox-server.service \
    /etc/systemd/system/mbox-quic-caddy-sync.service /etc/systemd/system/mbox-quic-caddy-sync.timer \
    /usr/local/lib/mbox-admin /etc/mbox-admin \
    /etc/systemd/system/mbox-quic-renew.service /etc/systemd/system/mbox-quic-renew.timer \
+   /etc/systemd/system/mbox-relay-rotation.service /etc/systemd/system/mbox-relay-rotation.timer \
    /usr/local/libexec/mbox-quic-cert-renew \
    /usr/local/bin/mbox-server /usr/local/bin/mbox-client /usr/local/bin/mboxctl \
    /usr/local/bin/mbox-key /usr/local/bin/mbox-link /usr/local/bin/mbox-native-quic \
@@ -439,6 +447,9 @@ done
 install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" "/usr/local/bin/.mboxctl.new.$$"
 mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
 install -m 0755 "$BUILD_DIR/relay.fcgi" /usr/local/lib/mbox/relay.fcgi
+# Preserve RC2 settings and activation state. The administrator opts in via mboxctl.
+install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
 install -m 0644 "$ROOT/deploy/regru/site/index.html" /usr/local/share/mbox/regru-site/index.html
 install -m 0644 "$ROOT/deploy/regru/site/404.html" /usr/local/share/mbox/regru-site/404.html
 # Keep the operator's current systemd unit and DATAGRAM ACL hooks on upgrades.

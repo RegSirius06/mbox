@@ -253,6 +253,28 @@ class AdminConfig:
             raise RuntimeError(f'mboxctl exited with code {proc.returncode}; inspect local server logs')
         return proc.stdout.strip()
 
+    def rotation(self, data):
+        if not os.path.isabs(self.ctl):
+            raise RuntimeError('mboxctl path must be absolute')
+        op = data.get('op')
+        if op not in ('status','dry-run','restart','enable','disable'):
+            raise ValueError('Invalid operation')
+        args = [self.ctl, 'relay', 'rotation', op]
+        if op in ('enable','dry-run'):
+            mode, hours = data.get('mode'), data.get('hours')
+            if mode not in ('idle','full') or type(hours) != int or not 1 <= hours <= 168:
+                raise ValueError('Invalid mode or interval')
+            args.extend(['--mode', mode, '--hours', str(hours)])
+        # Keep ProtectHome on the web process. Only this fixed operation runs
+        # under the same root SSH identity as the timer.
+        proc = subprocess.run(['/usr/bin/systemd-run','--quiet','--wait','--pipe','--collect',
+                               '--property=RuntimeMaxSec=210', *args], text=True, capture_output=True,
+                              timeout=220, stdin=subprocess.DEVNULL)
+        if proc.returncode:
+            raise RuntimeError('Relay maintenance failed')
+        return [s for s in proc.stdout.splitlines() if
+                re.fullmatch(r'(?:RELAY_ROTATION_[A-Z_]+|ROTATION_RESULT|RELAY_HEALTH)=[A-Za-z0-9=.:+ _-]{1,90}',s)]
+
     def sub_run(self, *args):
         # Separate allowlisted CLI. Never invoke a shell or pass unbounded data.
         proc = subprocess.run([self.subscription_cli, *args], text=True, capture_output=True,
@@ -637,6 +659,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('Invalid monitor action')
             except ValueError as exc:
                 return self.respond(400, {'error': str(exc)})
+        if path == '/api/rotation':
+            try:
+                return self.respond(200, {'lines': ADMIN.rotation(data)})
+            except ValueError:
+                return self.respond(400, {'error': 'Недопустимый режим или интервал'})
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                return self.respond(503, {'error': 'Операция не подтверждена. Проверьте статус ротации и журнал systemd.'})
         if path != '/api/action':
             return self.respond(404, {'error': 'Not found'})
         try:

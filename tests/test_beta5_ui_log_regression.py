@@ -30,12 +30,12 @@ def test_existing_direct_migrates():
 
 
 def test_no_redundant_transport_lab_ui():
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text().split('void show() {', 1)[1].split('private void showRecoveryGraceDialog()', 1)[0]
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/TransportSettings.java').read_text()
     assert 'Transport laboratory' not in MAIN + diagnostics
     assert 'private void showTransportDialog()' not in MAIN + diagnostics
     assert 'Transport settings' in diagnostics
-    assert 'UDP routing (developer)' in diagnostics
-    assert 'UDP Lab: STUN through VPN' in diagnostics
+    assert 'UDP routing (developer)' not in diagnostics
+    assert 'UDP Lab: STUN through VPN' not in diagnostics
 
 
 def test_stop_does_not_block_android_main_thread():
@@ -74,18 +74,19 @@ def test_private_bounded_manual_journal():
     assert 'MAX_FILE = 512 * 1024' in LOGS
     assert 'new ArrayBlockingQueue<>(256)' in LOGS
     assert '"previous.log"' in LOGS
-    assert 'LocalDate.now(ZoneOffset.UTC)' in LOGS
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
+    assert 'stamp.atZone(ZoneOffset.UTC).toLocalDate()' in LOGS
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/TransportSettings.java').read_text()
     assert 'Intent.ACTION_CREATE_DOCUMENT' in MAIN
     assert 'Intent.ACTION_CREATE_DOCUMENT' not in diagnostics
-    assert 'a::exportEventLogs' in diagnostics
+    assert 'this::exportEventLogs' in MAIN
     assert 'MBoxEventLog.export' in MAIN
-    assert 'MBoxEventLog.clear' in diagnostics
-    assert 'MBoxEventLog.clear' not in MAIN
+    assert 'MBoxEventLog.clear' not in diagnostics
+    assert 'MBoxEventLog.clear' in MAIN
     assert 'if (request == EVENT_LOG_EXPORT_REQUEST)' in MAIN
     assert 'DiagnosticsPage.ENABLED && request == EVENT_LOG_EXPORT_REQUEST' not in MAIN
-    assert 'openOutputStream(target, "w")' in LOGS
-    assert 'label.matches("[A-Z0-9_:-]{1,96}")' in LOGS
+    assert 'openOutputStream(target, "wt")' in LOGS
+    assert 'Pattern.compile("[A-Z0-9_:-]{1,96}")' in (ROOT / 'android/app/src/main/java/io/mbox/android/JournalRecord.java').read_text()
+    assert 'JournalRecord.format(label' in LOGS
     assert 'mbox://'+'' not in LOGS
 
 

@@ -1,34 +1,19 @@
-# MBox v1.0.0-rc.2 — GitHub prerelease body (draft)
-<!-- Document lineage: this RC2 page supersedes the corresponding 1.0.0-rc.2 candidate documentation. -->
-
-> **Release candidate / prerelease. Not stable.** Do not publish this draft until the signed RC2 artifacts have been built from the exact release commit and verified.
-
-[Русский](ru/GITHUB_RELEASE_BODY.md) · [Release notes](../RELEASE_NOTES.md) · [Acceptance status](STATUS.md)
+# MBox v1.0.0-rc.3 · prerelease draft
 
 
-## Highlights
+Android 10+ ARM64, io.mbox.android, versionCode 17. The source candidate is not signed for distribution.
 
-- MBD3-only client/Origin path with authenticated Noise carrier and logical APTCP session.
-- Unified manual/automatic reconnect and bounded recovery; optional dormant authenticated alternate carrier in Active policy.
-- Android profile/subscription, notification and stability UX improvements.
-- Origin installer dependency bootstrap for the exercised Ubuntu/Debian fresh-install path.
-- Reproducible Lean v3.3 symbolic research: 12 claims (11 universal, one existential) for the pinned Noise/BIND/RESUME model.
+- Settings now offers AUTO, QUIC only and HTTPS only independently of Active or Passive. Recovery Grace moved to Notifications. Both builds remove hidden tools and export a state snapshot and Event Log manually. The support build adds channel and probe details.
+- Under Android Lockdown a manual stop attempts to hold the existing TUN and block traffic. Subscription refresh without VPN is opt-in. The existing direct APK updater still supports both VPN states where Android permits it.
+- Home opens local traffic statistics with app, network, transport and time filters, a chart and separate JSON export. Accounting samples useful TCP/UDP bytes crossing TUN and HEV on a verified path. Unknown socket owners stay unknown. End-to-end delivery and accuracy at handover need device checks.
+- REG.RU operators can opt into a scheduled full FastCGI restart through CLI or the SSH-only panel. Idle rotation remains available. Full restart can interrupt HTTPS.
+- The RC2 MBD3, Noise, APTCP, AUTO, DATAGRAM and STREAMS behavior and subscription v2 remain in place. MBD1/MBD2 are unsupported. The new Go test compares one witness to Lean. General refinement is unproved.
 
-## Important limitations
+## Before distribution
 
-- RC2 is not a stable release.
-- The physical Android audit has mixed results, including direct DNS/TCP observations in specific cold-start and manual stop/start scenarios. See [physical audit](RC2_PHYSICAL_LEAK_AUDIT.md).
-- Two long-transport CI jobs were skipped in the recorded CI run.
-- Formal results do not prove computational security, Go/Android refinement, physical leak-freedom or mesh networking.
-- Before publishing RC2 artifacts, verify embedded version/build metadata, signer, package identity and checksums from the exact release source.
+Device packet captures, Samsung sleep, CPU, throughput, battery, signed upgrade, production-like TLS/SOCKS5 and the 72-hour relay trial are pending. Review [status](STATUS.md) and the [checklist](../RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.
 
-## Artifacts
-
-- Production APK: **PENDING_SIGNED_APK**
-- Diagnostic APK: **PENDING_SIGNED_APK**
-- Production APK SHA-256: **PENDING_SIGNED_APK_SHA256**
-- Diagnostic APK SHA-256: **PENDING_SIGNED_APK_SHA256**
-- Source commit: **PENDING_RELEASE_COMMIT**
-- Signer certificate SHA-256: **PENDING_SIGNER_CERT_SHA256**
-
-Do not fill placeholders with guessed values. Generate hashes from the exact published files and verify them independently.
+- APK · PENDING_SIGNED_APK · PENDING_SIGNED_APK_SHA256
+- APK + support · PENDING_SIGNED_APK · PENDING_SIGNED_APK_SHA256
+- Git SHA · PENDING_RELEASE_COMMIT
+- SHA-256 · PENDING_SIGNER_CERT_SHA256
