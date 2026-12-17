@@ -926,13 +926,15 @@ public class MainActivity extends Activity {
                 StabilitySettings.description(this), () -> StabilitySettings.choose(this, this::showSettingsHome));
         settingsNotificationsTarget = addPageAction(content, UiLanguage.text(this, "Notifications", "Уведомления"), UiLanguage.text(this, "Permissions, channels and banner test", "Разрешения, каналы и проверка баннеров"), () -> NotificationSettings.show(this));
         UpdatePanel.addBetaToggle(this, content);
-        android.widget.Switch direct = new android.widget.Switch(this);
-        direct.setText(UiLanguage.text(this, "Refresh subscription directly when opening without VPN (uses system DNS)",
-                "Обновлять подписку напрямую при открытии без VPN (системный DNS)"));
+        android.widget.Switch direct = UpdatePanel.addSwitchCard(this, content,
+                UiLanguage.text(this, "Subscriptions", "Подписки"),
+                UiLanguage.text(this, "Refresh without VPN", "Обновлять без VPN"),
+                UiLanguage.text(this,
+                        "When you open MBox with the VPN off, the active subscription refreshes directly using system DNS.",
+                        "При открытии MBox с выключенным VPN активная подписка обновляется напрямую через системный DNS."));
         android.content.SharedPreferences prefs = getSharedPreferences("mbox-stability", MODE_PRIVATE);
         direct.setChecked(prefs.getBoolean("refresh_offline", false));
         direct.setOnCheckedChangeListener((v, value) -> prefs.edit().putBoolean("refresh_offline", value).apply());
-        content.addView(direct);
         addPageAction(content, "Language", "Use device language or choose manually",
                 this::showLanguagePage);
         addPageAction(content, "Bug reporting", "Report a problem and attach an event log",

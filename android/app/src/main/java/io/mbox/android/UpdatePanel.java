@@ -148,6 +148,17 @@ final class UpdatePanel extends LinearLayout {
 
     static void addBetaToggle(Activity a, LinearLayout content) {
         if (!ReleaseUpdates.production(a)) return;
+        Switch toggle = addSwitchCard(a, content,
+                UiLanguage.text(a, "Participation in testing", "Участие в тестировании"),
+                UiLanguage.text(a, "Include prereleases", "Получать предварительные версии"),
+                UiLanguage.text(a,
+                        "Alpha, Beta and RC may contain bugs. Off prefers stable releases; prereleases are offered if no stable release exists.",
+                        "Alpha, Beta и RC могут содержать ошибки. Выкл. — предпочтение стабильных версий; если их нет, предлагаются предварительные."));
+        toggle.setChecked(ReleaseUpdates.beta(a));
+        toggle.setOnCheckedChangeListener((button, checked) -> ReleaseUpdates.setBeta(a, checked));
+    }
+
+    static Switch addSwitchCard(Activity a, LinearLayout content, String title, String label, String hint) {
         float density = a.getResources().getDisplayMetrics().density;
         int pad = Math.round(18 * density);
         LinearLayout card = new LinearLayout(a);
@@ -162,24 +173,23 @@ final class UpdatePanel extends LinearLayout {
         lp.bottomMargin = Math.round(12 * density);
         content.addView(card, lp);
         TextView heading = new TextView(a);
-        heading.setText(UiLanguage.text(a, "Participation in testing", "Участие в тестировании"));
+        heading.setText(title);
         heading.setTextSize(16);
         heading.setTextColor(a.getColor(R.color.mbox_text));
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
         card.addView(heading);
         Switch toggle = new Switch(a);
-        toggle.setText(UiLanguage.text(a, "Include prereleases", "Получать предварительные версии"));
+        toggle.setText(label);
         toggle.setTextColor(a.getColor(R.color.mbox_text));
         toggle.setPadding(0,Math.round(6*density),0,Math.round(6*density));
-        toggle.setChecked(ReleaseUpdates.beta(a));
-        toggle.setOnCheckedChangeListener((button, checked) -> ReleaseUpdates.setBeta(a, checked));
-        card.addView(toggle);
+        toggle.setMinHeight(Math.round(48 * density));
+        toggle.setSwitchPadding(Math.round(12 * density));
+        card.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
         TextView warning = new TextView(a);
-        warning.setText(UiLanguage.text(a,
-                "Alpha, Beta and RC may contain bugs. Off prefers stable releases; prereleases are offered if no stable release exists.",
-                "Alpha, Beta и RC могут содержать ошибки. Выкл. — предпочтение стабильных версий; если их нет, предлагаются предварительные."));
+        warning.setText(hint);
         warning.setTextSize(13);
         warning.setTextColor(a.getColor(R.color.mbox_muted));
         card.addView(warning);
+        return toggle;
     }
 }
