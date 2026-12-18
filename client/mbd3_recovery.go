@@ -181,6 +181,7 @@ func reconnectMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c 
 	if paths != nil {
 		paths.previous = current.mbd3Path
 		if prepared == nil && current.mbd3Path == "QUIC" {
+			paths.syncBurst(mbd3Descriptor{}, "QUIC", mbd3WallNow())
 			paths.quicFailed(mbd3WallNow())
 		}
 	}
@@ -257,7 +258,7 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 				if inner.activeStreams() > 0 {
 					interval = 10 * time.Second
 				}
-				timer = time.NewTimer(jitterDuration(interval, 10))
+				timer = time.NewTimer(paths.probeDelay(mbd3WallNow(), jitterDuration(interval, 10)))
 				tick = timer.C
 			}
 			select {

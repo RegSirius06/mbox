@@ -3,11 +3,13 @@
 Android 10+ ARM64, io.mbox.android, versionCode 17. The source candidate is not signed for distribution.
 
 - Settings now offers AUTO, QUIC only and HTTPS only independently of Active or Passive. Recovery Grace moved to Notifications. The single APK exports a state snapshot, Event Log, notification details and last probe RTT on request. The hidden menu is gone.
+- In AUTO + Active over HTTPS, QUIC probes target a 5-second interval. After 15 consecutive failures they pause for 30 minutes. A network change resets the pause. A failed HTTPS connection still triggers immediate recovery.
+- **Known limitation.** On Android 13, force-stopping and reopening the app exposed DNS names to the Wi-Fi access point despite configured Lockdown. Full IPv6, mobile handover and upgrade coverage remains unverified.
 - Under Android Lockdown a manual stop attempts to hold the existing TUN and block traffic. Subscription refresh without VPN is opt-in. The existing direct APK updater still supports both VPN states where Android permits it.
 - Home opens local traffic statistics with app, network, transport and time filters, a chart and separate JSON export. Accounting samples useful TCP/UDP bytes crossing TUN and HEV on a verified path. Unknown socket owners stay unknown. End-to-end delivery and accuracy at handover need device checks.
 - REG.RU operators can opt into a scheduled full FastCGI restart through CLI or the SSH-only panel. Idle rotation remains available. Full restart can interrupt HTTPS.
-- The RC2 MBD3, Noise, APTCP, AUTO, DATAGRAM and STREAMS behavior and subscription v2 remain in place. MBD1/MBD2 are unsupported. The new Go test compares one witness to Lean. General refinement is unproved.
+- The RC2 MBD3, Noise, APTCP, DATAGRAM and STREAMS behavior and subscription v2 remain in place. MBD1/MBD2 are unsupported. The new Go test compares one witness to Lean. General refinement is unproved.
 
 ## Before distribution
 
-Device packet captures, Samsung sleep, CPU, throughput, battery, signed upgrade, production-like TLS/SOCKS5 and the 72-hour relay trial are pending. Review [status](docs/STATUS.md) and the [checklist](RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.
+Samsung sleep, CPU, throughput, battery, signed upgrade, production-like TLS/SOCKS5 and the 72-hour relay trial are pending. Review [status](docs/STATUS.md) and the [checklist](RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.

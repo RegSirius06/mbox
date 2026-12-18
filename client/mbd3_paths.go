@@ -40,6 +40,7 @@ type mbd3PathManager struct {
 	previous          string
 	retryOtherThan    string
 	nextProbe         time.Time
+	burstGeneration   uint64
 	failures          int
 	confirmations     int
 	confirmGeneration uint64
@@ -325,6 +326,7 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 	// Initial selection is fastest; recovery races independently of failback cooldown.
 	return raceMBD3Recovery(ctx, cs, m.probe, m.previous, m.retryOtherThan)
 }
+
 func (m *mbd3PathManager) quicFailed(now time.Time) {
 	m.confirmations = 0
 	delays := [...]time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
@@ -340,11 +342,67 @@ func (m *mbd3PathManager) quicFailed(now time.Time) {
 	}
 }
 
+const (
+	activeProbeInterval = 5 * time.Second
+	activeProbeLimit    = 15
+	activeProbePause    = 30 * time.Minute
+)
+
+// Android replaces the protected QUIC gateway on handover. Screen changes
+// only rewrite the descriptor, so do not key the pause to d.Generation.
+func (m *mbd3PathManager) syncBurst(d mbd3Descriptor, path string, now time.Time) {
+	var generation uint64
+	if path == "HTTPS" && d.Failback && d.Active != nil && *d.Active &&
+		d.HTTPS != "" && d.HTTPS != "direct" && d.QUIC != "" {
+		generation = d.QUICGeneration
+	}
+	if generation == m.burstGeneration {
+		return
+	}
+	m.burstGeneration = generation
+	m.failures, m.confirmations, m.confirmGeneration = 0, 0, 0
+	m.nextProbe = time.Time{}
+	m.nextStandby = time.Time{}
+	if generation != 0 {
+		m.nextProbe = now.Add(activeProbeInterval)
+	}
+}
+
+func (m *mbd3PathManager) burstPaused(now time.Time) bool {
+	return m.burstGeneration != 0 && m.failures >= activeProbeLimit && now.Before(m.nextProbe)
+}
+
+func (m *mbd3PathManager) probeDelay(now time.Time, normal time.Duration) time.Duration {
+	if m == nil || m.burstGeneration == 0 {
+		return normal
+	}
+	// Never delay normal health checks or start concurrent probes.
+	return min(normal, max(0, m.nextProbe.Sub(now)))
+}
+
+func (m *mbd3PathManager) probeFailed(start, end time.Time) {
+	if m.burstGeneration == 0 {
+		m.quicFailed(end)
+		return
+	}
+	m.confirmations = 0
+	if m.failures >= activeProbeLimit {
+		m.failures = 0 // the previous pause elapsed before this attempt
+	}
+	m.failures++
+	if m.failures >= activeProbeLimit {
+		m.nextProbe = end.Add(activeProbePause)
+	} else {
+		m.nextProbe = start.Add(activeProbeInterval)
+	}
+}
+
 func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bool {
 	d, err := m.descriptor()
 	if err != nil {
 		return false // retain a working carrier while the descriptor is unavailable
 	}
+	m.syncBurst(d, current.mbd3Path, mbd3WallNow())
 	endpoint, generation := d.HTTPS, d.HTTPSGeneration
 	if current.mbd3Path == "QUIC" {
 		endpoint, generation = d.QUIC, d.QUICGeneration
@@ -364,7 +422,7 @@ func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bo
 		return false
 	}
 	// Switching to active maintenance must not inherit a five-minute passive cooldown.
-	if m.activeMaintenance() {
+	if m.burstGeneration == 0 && m.activeMaintenance() {
 		if limit := mbd3WallNow().Add(time.Minute); m.nextProbe.After(limit) {
 			m.nextProbe = limit
 		}
@@ -375,7 +433,7 @@ func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bo
 	now := mbd3WallNow()
 	cs, err := d.candidates()
 	if err != nil {
-		m.quicFailed(now)
+		m.probeFailed(now, mbd3WallNow())
 		return false
 	}
 	defer func() {
@@ -390,24 +448,36 @@ func (m *mbd3PathManager) shouldReplace(ctx context.Context, current *tunnel) bo
 			cancel()
 			if e == nil {
 				log.Print("NET stage=MBD3 code=FAILBACK_PROBE_OK")
-				if m.confirmGeneration != c.generation {
-					m.confirmations = 0
-				}
-				m.confirmGeneration = c.generation
-				m.confirmations++
-				if m.confirmations < 2 {
-					m.nextProbe = mbd3WallNow().Add(10 * time.Second)
-					return false
-				}
-				// Cooldown also covers unsuccessful promotion, and a short
-				// QUIC revival followed by another failure.
-				m.quicFailed(mbd3WallNow())
-				m.preferred = true
-				return true
+				return m.probeSucceeded(c.generation, mbd3WallNow())
 			}
 			log.Print("NET stage=MBD3 code=FAILBACK_PROBE_FAILED")
 		}
 	}
-	m.quicFailed(mbd3WallNow())
+	m.probeFailed(now, mbd3WallNow())
 	return false
+}
+
+func (m *mbd3PathManager) probeSucceeded(generation uint64, now time.Time) bool {
+	if m.confirmGeneration != generation {
+		m.confirmations = 0
+	}
+	m.confirmGeneration = generation
+	m.confirmations++
+	if m.burstGeneration != 0 {
+		m.failures = 0
+		m.nextProbe = now.Add(activeProbeInterval)
+	}
+	if m.confirmations < 2 {
+		if m.burstGeneration == 0 {
+			m.nextProbe = now.Add(10 * time.Second)
+		}
+		return false
+	}
+	if m.burstGeneration == 0 {
+		m.quicFailed(now)
+	} else {
+		m.confirmations = 0
+	}
+	m.preferred = true
+	return true
 }
