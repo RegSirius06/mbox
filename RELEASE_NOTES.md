@@ -13,4 +13,4 @@ Android 10+ ARM64, io.mbox.android, versionCode 17. The source candidate is not 
 
 ## Before distribution
 
-Samsung sleep, CPU, throughput, battery, signed upgrade, production-like TLS/SOCKS5 and the 72-hour relay trial are pending. Review [status](docs/STATUS.md) and the [checklist](RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.
+The cause of unstable recovery after Wi-Fi sleep on Samsung remains unknown. The 72-hour REG.RU trial proceeds independently of RC3 publication. Key-based login, a dry run and timer activation were confirmed. Scheduled restarts remain unverified. CPU, throughput, battery, signed upgrade and production-like TLS/SOCKS5 checks remain pending. Review [status](docs/STATUS.md) and the [checklist](RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.

@@ -19,6 +19,7 @@ def rotator(tmp_path, monkeypatch):
     monkeypatch.setattr(module, 'CONFIG', tmp_path / 'rotation.json')
     monkeypatch.setattr(module, 'PROFILE', tmp_path / 'profile.json')
     monkeypatch.setattr(module, 'STATE', tmp_path / 'state' / 'last_success')
+    monkeypatch.setattr(module, 'key_path', lambda: tmp_path / 'rotation-key')
     # Production requires root-owned state. Simulate only that ownership for
     # this unprivileged tmp_path; retain checks for directory/file permissions.
     monkeypatch.setattr(module, 'owned_file', lambda path: None)
@@ -100,6 +101,7 @@ def test_remote_call_is_batch_only_and_no_ssh_passwords(rotator, monkeypatch):
     }))
     def subprocess_run(args, **kw):
         assert args[0] == 'ssh'
+        assert '-i' not in args and kw['input']  # No dedicated key in this fixture.
         assert 'BatchMode=yes' in args
         assert 'StrictHostKeyChecking=yes' in args
         assert 'account@example.org' in args
