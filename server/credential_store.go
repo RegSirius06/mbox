@@ -34,8 +34,9 @@ type credentialFile struct {
 }
 
 type credentialAdminRequest struct {
-	Op         string `json:"op"`
-	AuthHandle string `json:"auth_handle"`
+	Change     *accessChange `json:"change,omitempty"`
+	Op         string        `json:"op"`
+	AuthHandle string        `json:"auth_handle"`
 }
 
 var (
@@ -395,6 +396,16 @@ func handleCredentialAdminConn(conn net.Conn) {
 	handle := strings.ToLower(req.AuthHandle)
 	err = nil
 	switch req.Op {
+	case "limits":
+		if req.Change == nil {
+			return
+		}
+		out, e := subscriptions.configure(handle, *req.Change)
+		if e == nil {
+			json.NewEncoder(conn).Encode(out)
+			return
+		}
+		err = e
 	case "reload":
 		err = reloadCredentialHandle(handle)
 	case "delete":

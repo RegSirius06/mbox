@@ -40,9 +40,17 @@ trap 'rm -rf -- "$TMP"' EXIT
 "$ZIPALIGN" -P 16 -f 4 "$UNSIGNED" "$TMP/aligned.apk"
 ARTIFACT="$OUT/MBox-$VERSION-android-arm64.apk"
 [[ ! -e "$ARTIFACT" ]] || { echo "Release artifact already exists: $ARTIFACT (remove deliberately if rebuilding)" >&2; exit 1; }
-# apksigner prompts securely for the keystore password if needed. Never pass
+# Restore echo even if apksigner fails or the user interrupts the prompt.
+restore_tty() { stty "$tty_mode" < /dev/tty || true; }
+if [[ -t 0 ]]; then
+  tty_mode=$(stty -g < /dev/tty)
+  trap 'restore_tty; rm -rf -- "$TMP"' EXIT
+  stty -echo < /dev/tty
+fi
+# Never pass
 # keystore passwords on the CLI or log them.
 "$APKSIGNER" sign --ks "$MBOX_RELEASE_KEYSTORE" --ks-key-alias "$MBOX_RELEASE_KEY_ALIAS" --out "$TMP/signed.apk" "$TMP/aligned.apk"
+if [[ -t 0 ]]; then restore_tty; printf '\n'; fi
 "$ROOT/tools/check-production-apk.sh" "$TMP/signed.apk"
 install -m 0644 "$TMP/signed.apk" "$ARTIFACT"
 (cd "$OUT" && sha256sum "$(basename "$ARTIFACT")" > "$(basename "$ARTIFACT").sha256")

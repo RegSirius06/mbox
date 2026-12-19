@@ -29,9 +29,36 @@ def digest(data):
 
 
 def safe_name(name):
-    if not re.fullmatch(r'(?:[a-z]+\.(?:html|css|js|svg)|(?:sky/)?[a-z]+\.webp|404\.html|robots\.txt|sitemap\.xml)', name):
+    if not re.fullmatch(r'(?:(?:assets|sky|css|js|img|images|fonts)/)?[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}\.(?:html|css|js|png|jpe?g|gif|webp|svg|ico|woff2?)|robots\.txt|sitemap\.xml', name):
         raise ValueError('invalid static path')
     return name
+
+
+def import_site(source):
+    root = Path(source)
+    if not root.is_absolute() or root.resolve()!=root or not root.is_dir() or root==Path('/'):
+        raise ValueError('use an absolute static site directory without symlinks')
+    # Only import an administrator-controlled build tree. Refuse mixed trees.
+    files = {}
+    total = 0
+    for p in (root,*root.parents):
+        if p.stat().st_uid not in (0,os.geteuid()) or p.stat().st_mode & 0o022 and not (p!=root and p.stat().st_uid==0 and p.stat().st_mode & stat.S_ISVTX):
+            raise ValueError('use a trusted root-owned path, e.g. /srv/my-site')
+    for p in root.rglob('*'):
+        st = p.lstat()
+        if st.st_uid!=os.geteuid() or st.st_mode & 0o022 or p.is_symlink():
+            raise ValueError('unsafe site entry')
+        if p.is_dir():
+            continue
+        name = safe_name(p.relative_to(root).as_posix())
+        total += st.st_size
+        if not p.is_file() or st.st_nlink!=1 or st.st_size>2000000 or total>16000000 or len(files)>=200:
+            raise ValueError('single regular files only, 200 files, 2 MB/file, 16 MB total')
+        files[name] = p.read_bytes()
+    if not files.get('index.html'):
+        raise ValueError('missing index.html')
+    files.setdefault('404.html',b'<!doctype html><title>404</title>Not found')
+    return files
 
 
 def render(archive, theme, domain):
@@ -78,11 +105,10 @@ def decode(files):
 
 
 def apply_tree(web, private, names, files, info, modes):
-    if any('/' in n for n in files):
-        sky = web / 'sky'
-        if not sky.exists():
-            sky.mkdir()
-            sky.chmod(0o755)
+    for folder in {(web/n).parent for n in files}:
+        if not folder.exists():
+            folder.mkdir()
+            folder.chmod(0o755)
     for name in sorted(files, key=lambda n: n == 'index.html'):
         write(web / name, files[name], modes.get(name, 0o644))
     for name in names - files.keys():
@@ -115,7 +141,7 @@ def publish(web, private, theme, files, apply, rollback=False):
                 raise ValueError('unsafe previous mode')
             new, files = snap['previous'], decode(snap['files'])
         else:
-            if theme not in THEMES or not LEGACY.keys() <= files.keys():
+            if theme not in THEMES + ("custom",) or not LEGACY.keys() <= files.keys():
                 raise ValueError('incomplete website')
             new = dict(theme=theme, files={k: digest(v) for k, v in files.items()})
         names = {safe_name(n) for n in old['files'].keys() | files.keys()}
@@ -124,6 +150,8 @@ def publish(web, private, theme, files, apply, rollback=False):
             p = web / name
             if p.parent.is_symlink() or p.is_symlink() or (p.exists() and not p.is_file()):
                 raise ValueError('unsafe file ' + name)
+            if p.parent.exists() and (p.parent.stat().st_uid!=os.geteuid() or p.parent.stat().st_mode & 0o022):
+                raise ValueError('unsafe site subdirectory')
             expected = old['files'].get(name)
             if p.exists():
                 old_modes[name] = stat.S_IMODE(p.stat().st_mode)

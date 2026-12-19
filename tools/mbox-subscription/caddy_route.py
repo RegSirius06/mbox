@@ -4,6 +4,7 @@
 Only changes an exact single-host site block, not global Caddy config. Stdlib.
 """
 import argparse
+import json
 from urllib.parse import urlparse
 import configparser
 import os
@@ -25,6 +26,19 @@ SITE_ROUTE = """    @public_static path / /404.html /about.html /ac.html /air.cs
         file_server
     }
 """
+
+
+def current_site_route():
+    state = Path('/var/lib/mbox-sites/mbox-site.json')
+    if not state.exists():
+        return SITE_ROUTE
+    info = json.loads(state.read_bytes())
+    if info['theme']!='custom':
+        return SITE_ROUTE
+    names = sorted(info['files'])
+    if not names or any(not re.fullmatch(r'(?:[a-z]+/)?[A-Za-z0-9_-][A-Za-z0-9_.-]+',n) for n in names):
+        raise ValueError('invalid site manifest')
+    return '    @public_static path / /'+' /'.join(names)+'\n'+SITE_ROUTE.split('\n',1)[1]
 
 
 def domain_name(site=False):
@@ -52,6 +66,12 @@ def edit_caddy(text, domain, site=False):
         raise ValueError('expected exactly one standalone Caddyfile site block for '+domain+'; refusing complex or JSON config')
     start = starts[0]
     # Conservative syntax detection; refuse quoted braces and inline nested site blocks.
+    if site:
+        route = current_site_route()
+        body = ''.join(lines[start+1:])
+        if body.startswith('    @public_static path / /') and body.partition('\n')[2].startswith(SITE_ROUTE.partition('\n')[2]):
+            rest = body.partition('\n')[2][len(SITE_ROUTE.partition('\n')[2]):]
+            return ''.join(lines[:start+1])+route+rest
     if site and SITE_ROUTE in text:
         if ''.join(lines[start+1:]).startswith(SITE_ROUTE):
             return text
@@ -72,7 +92,7 @@ def edit_caddy(text, domain, site=False):
             break
     if not closed:
         raise ValueError('unbalanced site block')
-    lines.insert(start+1, SITE_ROUTE if site else ROUTE)
+    lines.insert(start+1, route if site else ROUTE)
     return ''.join(lines)
 
 

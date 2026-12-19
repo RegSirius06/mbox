@@ -20,13 +20,13 @@ func TestRC3ActiveProbeSchedule(t *testing.T) {
 	now := mbd3WallNow()
 	m.syncBurst(d, "HTTPS", now)
 	for burst := 0; burst < 2; burst++ {
-		for i := 1; i <= 15; i++ {
-			if delay := m.probeDelay(now, 20*time.Second); delay != 5*time.Second {
+		for i := 1; i <= 5; i++ {
+			if delay := m.probeDelay(now, 20*time.Second); delay != 15*time.Second {
 				t.Fatalf("round %d probe %d: %s", burst, i, delay)
 			}
-			now = now.Add(5 * time.Second)
+			now = now.Add(15 * time.Second)
 			m.probeFailed(now, now.Add(time.Second))
-			if m.failures != i || m.burstPaused(now) != (i == 15) {
+			if m.failures != i || m.burstPaused(now) != (i == 5) {
 				t.Fatalf("round %d probe %d failures=%d", burst, i, m.failures)
 			}
 		}
@@ -35,7 +35,7 @@ func TestRC3ActiveProbeSchedule(t *testing.T) {
 			m.probeDelay(end.Add(-time.Second), 20*time.Second) != time.Second || m.burstPaused(end) {
 			t.Fatal("wrong pause or delayed carrier health")
 		}
-		now = end.Add(-5 * time.Second)
+		now = end.Add(-15 * time.Second)
 	}
 }
 
@@ -44,7 +44,7 @@ func TestRC3ActiveNewGatewayAndConfirmation(t *testing.T) {
 	now := mbd3WallNow()
 	m := &mbd3PathManager{}
 	m.syncBurst(d, "HTTPS", now)
-	m.failures = 15
+	m.failures = 5
 	m.nextProbe = now.Add(30 * time.Minute)
 	d.Generation++
 	m.syncBurst(d, "HTTPS", now)
@@ -53,7 +53,7 @@ func TestRC3ActiveNewGatewayAndConfirmation(t *testing.T) {
 	}
 	d.QUICGeneration++
 	m.syncBurst(d, "HTTPS", now)
-	if m.failures != 0 || m.probeDelay(now, time.Minute) != 5*time.Second {
+	if m.failures != 0 || m.probeDelay(now, time.Minute) != 15*time.Second {
 		t.Fatal("handover retained pause")
 	}
 	if m.probeSucceeded(2, now) {
@@ -65,7 +65,7 @@ func TestRC3ActiveNewGatewayAndConfirmation(t *testing.T) {
 	}
 	d.QUICGeneration++
 	m.syncBurst(d, "HTTPS", now)
-	if m.probeSucceeded(3, now) || !m.probeSucceeded(3, now.Add(5*time.Second)) || !m.preferred {
+	if m.probeSucceeded(3, now) || !m.probeSucceeded(3, now.Add(15*time.Second)) || !m.preferred {
 		t.Fatal("need two fresh confirmations from one gateway")
 	}
 }
@@ -78,7 +78,7 @@ func TestRC3ActivePauseDoesNotBlockHandover(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := mbd3WallNow()
-	m := &mbd3PathManager{file: path, burstGeneration: 1, failures: 15, nextProbe: now.Add(30 * time.Minute)}
+	m := &mbd3PathManager{file: path, burstGeneration: 1, failures: 5, nextProbe: now.Add(30 * time.Minute)}
 	carrier := &tunnel{mbd3Path: "HTTPS", mbd3Endpoint: d.HTTPS, mbd3Generation: 1, done: make(chan struct{})}
 	m.warmStandby(context.Background(), carrier, "root", [32]byte{})
 	if !m.nextStandby.IsZero() || m.shouldReplace(context.Background(), carrier) || m.nextProbe != now.Add(30*time.Minute) {
@@ -110,7 +110,7 @@ func TestRC3ActiveScope(t *testing.T) {
 		case "already-quic":
 			path = "QUIC"
 		}
-		m := &mbd3PathManager{burstGeneration: 1, failures: 15, confirmations: 1}
+		m := &mbd3PathManager{burstGeneration: 1, failures: 5, confirmations: 1}
 		now := mbd3WallNow()
 		m.syncBurst(d, path, now)
 		if m.burstGeneration != 0 || m.confirmations != 0 || m.probeDelay(now, time.Minute) != time.Minute {

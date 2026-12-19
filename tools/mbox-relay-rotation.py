@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in REG.RU maintenance. All writers take the same Origin directory lock."""
+"""Scheduled REG.RU maintenance. All writers take the same Origin directory lock."""
 import configparser
 import contextlib
 import datetime
@@ -238,6 +238,14 @@ def read_state():
     return data
 
 
+def origin_anchor():
+    stamp = state_dir().with_name('origin-updated')
+    if stamp.exists():
+        owned_file(stamp)
+        return int(stamp.read_text().strip())
+    return 0
+
+
 def deployed(host, web, private):
     # Caller holds the same flock over upload, health verification and rollback.
     if not PROFILE.exists() or (host, web) != profile():
@@ -249,7 +257,10 @@ def deployed(host, web, private):
     if data.get('target') != target():
         data = {}
     data.pop('retry_after', None)
-    data.update(target=target(), deploy=now, anchor=now, cycle=0, error='', health='HTTP_200')
+    anchor = origin_anchor()
+    if not anchor or anchor != data.get('anchor'):
+        data.update(anchor=anchor or now, cycle=0)
+    data.update(target=target(), deploy=now, error='', health='HTTP_200')
     atomic(state_dir(), data)
     atomic(STATE, now)
 
@@ -365,7 +376,7 @@ def status(enabled, hours, mode, data):
     if enabled and mode == 'idle' and STATE.is_file():
         next_at = int(float(STATE.read_text().strip() or 0)) + hours*3600
     for name, value in dict(enabled=str(enabled).lower(), mode=mode, interval_hours=hours,
-            deploy=utc(data.get('deploy')), restart=utc(data.get('restart')), next=utc(next_at),
+            anchor=utc(data.get('anchor')), deploy=utc(data.get('deploy')), restart=utc(data.get('restart')), next=utc(next_at),
             workers=data.get('workers'), health=data.get('health','-'), error=data.get('error') or '-',
             state='present' if STATE.exists() else 'never').items():
         print('RELAY_ROTATION_'+name.upper()+'='+str(value))
@@ -374,7 +385,7 @@ def status(enabled, hours, mode, data):
 def run(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     op = ap.add_mutually_exclusive_group(required=True)
-    for name in ('status','dry-run','once','restart','enable','disable','uninstall'):
+    for name in ('status','dry-run','once','restart','enable','disable','uninstall','origin-updated'):
         op.add_argument('--'+name, action='store_true')
     ap.add_argument('--mode', choices=['idle','full'])
     ap.add_argument('--hours', type=int, choices=range(1,169), metavar='1..168')
@@ -402,6 +413,19 @@ def run(argv=None):
         data = read_state()
         if data and (not PROFILE.exists() or data.get('target') != target()):
             data = {}
+        if a.origin_updated:
+            stamp = int(time.time())
+            atomic(state_dir().with_name('origin-updated'),stamp)
+            if not PROFILE.exists():
+                print('ROTATION_PENDING_PROFILE')
+                return
+            data.update(target=target(), anchor=stamp, cycle=0)
+            data.pop('retry_after',None)
+            atomic(state_dir(),data)
+            # Do not silently override an explicit opt-out or a custom schedule.
+            if CONFIG.exists():
+                return status(enabled,hours,mode,data)
+            a.enable = True
         if a.status:
             return status(enabled, hours, mode, data)
         if a.enable:
@@ -409,9 +433,11 @@ def run(argv=None):
             interval = a.hours or (24 if chosen != mode else hours)
             remote_run(True, chosen)
             health_url()
+            if chosen == 'full' and not healthy():
+                raise RuntimeError('relay health unavailable')
             subprocess.run(['systemctl','enable','--now',TIMER], check=True)
             if not data:
-                data = dict(anchor=int(time.time()), target=target())
+                data = dict(anchor=origin_anchor() or int(time.time()), target=target())
             if interval != hours or chosen != mode:
                 last = data.get('attempt', 0)
                 data['cycle'] = max(0, (last - data['anchor']) // (interval*3600))
@@ -420,7 +446,7 @@ def run(argv=None):
             print('RELAY_ROTATION_ENABLED=true')
             return
         if not data:
-            data = dict(anchor=int(time.time()), target=target())
+            data = dict(anchor=origin_anchor() or int(time.time()), target=target())
         full_cycle(data, hours, manual=True)
 
 

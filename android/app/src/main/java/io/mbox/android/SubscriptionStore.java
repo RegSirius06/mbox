@@ -99,22 +99,69 @@ final class SubscriptionStore {
         validate(doc);
         return doc;
     }
-    private static JSONObject download(String url) throws Exception {
+    static final class Denied extends Exception {
+        Denied(String reason) { super(reason); }
+    }
+    private static String hash(String value) throws Exception {
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+        StringBuilder text = new StringBuilder(64);
+        for (byte b : digest) text.append(String.format(java.util.Locale.ROOT,"%02x",b & 255));
+        return text.toString();
+    }
+    private static Denied denied(Context c, JSONArray reasons) {
+        java.util.Set<String> messages = new java.util.LinkedHashSet<>();
+        for (int i=0; i<reasons.length(); i++) {
+            switch (reasons.optString(i)) {
+                case "expired": messages.add(UiLanguage.text(c,"Your subscription has expired.","Срок подписки истёк.")); break;
+                case "disabled": messages.add(UiLanguage.text(c,"Subscription disabled.","Подписка отключена.")); break;
+                case "traffic_limit": messages.add(UiLanguage.text(c,"Traffic allowance used up.","Лимит трафика исчерпан.")); break;
+                case "device_limit": messages.add(UiLanguage.text(c,"Device limit reached.","Лимит устройств исчерпан.")); break;
+                case "device_required": messages.add(UiLanguage.text(c,"Device registration required.","Требуется регистрация устройства.")); break;
+            }
+        }
+        if (messages.isEmpty()) messages.add(UiLanguage.text(c,"Subscription access denied.","Доступ к подписке закрыт."));
+        return new Denied(android.text.TextUtils.join("\n",messages));
+    }
+    static Denied expired(Context c) {
+        try {
+            String id = activeId(c);
+            if (!id.isEmpty()) {
+                String date = cached(c,id).getJSONObject("account").getString("expires_at");
+                if (!java.time.OffsetDateTime.parse(date).toInstant().isAfter(java.time.Instant.now()))
+                    return denied(c,new JSONArray().put("expired"));
+            }
+        } catch (Exception ignored) { /* Older subscriptions may omit the date. */ }
+        return null;
+    }
+    private static JSONObject download(Context c,String url,boolean activate) throws Exception {
         if (!looksLikeSubscription(url)) throw new Exception("Ожидается HTTPS-ссылка подписки MBox");
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setInstanceFollowRedirects(false);
-            conn.setRequestMethod("GET");
+            conn.setRequestMethod(activate ? "POST" : "GET");
+            conn.setRequestProperty("X-MBox-Versions","2,1");
+            conn.setRequestProperty("X-MBox-Platform","android");
+            String scope = hash(url.substring(url.lastIndexOf('/')+1));
+            conn.setRequestProperty("X-MBox-Installation",hash(scope+":"+ProfileStore.installationDeviceId(c)));
             conn.setConnectTimeout(7000);
             conn.setReadTimeout(7000);
             conn.setUseCaches(false);
             conn.setRequestProperty("Accept", "application/vnd.mbox.subscription.v2+json, application/json");
+            if (activate) {
+                conn.setRequestProperty("X-MBox-Activate","1");
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(0);
+                conn.getOutputStream().close();
+            }
             int status = conn.getResponseCode();
-            if (status != 200) throw new Exception("Сервер подписки вернул HTTP " + status);
+            if (status == 406) throw new Denied(UiLanguage.text(c,"Unsupported subscription format.","Формат подписки не поддерживается."));
+            if (status == 503) throw new Denied(UiLanguage.text(c,"Subscription service unavailable.","Сервис подписок временно недоступен."));
+            if (status != 200 && status != 403) throw new Exception("Сервер подписки вернул HTTP " + status);
             if (conn.getContentLength() > MAX_BYTES) throw new Exception("Слишком большая подписка");
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            try (InputStream stream = conn.getInputStream()) {
+            try (InputStream stream = status == 403 ? conn.getErrorStream() : conn.getInputStream()) {
+                if (stream == null) throw new Exception("HTTP 403");
                 byte[] buf = new byte[4096];
                 int n;
                 while ((n = stream.read(buf)) != -1) {
@@ -123,6 +170,15 @@ final class SubscriptionStore {
                 }
             }
             JSONObject d = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
+            if (status == 403) {
+                if (!"access_denied".equals(d.optString("error"))) throw new Exception("HTTP 403");
+                JSONArray reasons = d.getJSONArray("reasons");
+                if (!activate && reasons.length()==1 && "activate".equals(reasons.optString(0))) {
+                    conn.disconnect();
+                    return download(c,url,true);
+                }
+                throw denied(c,reasons);
+            }
             validate(d);
             return d;
         } finally { if (conn != null) conn.disconnect(); }
@@ -198,13 +254,13 @@ final class SubscriptionStore {
         if (!looksLikeSubscription(trimmed)) throw new Exception("Некорректная HTTPS-ссылка подписки");
         String existing = "";
         for (String id : ids(c)) if (trimmed.equals(getUrl(c,id))) { existing = id; break; }
-        JSONObject doc = download(trimmed); // Authenticate/validate before touching storage.
+        if (existing.isEmpty() && ids(c).size() >= MAX_SUBSCRIPTIONS) throw new Exception("Максимум 12 подписок");
+        JSONObject doc = download(c,trimmed,false); // Authenticate/validate before touching storage.
         if (!existing.isEmpty()) {
             checkIdentity(c, existing, doc);
             save(c,existing,trimmed,doc);
             return existing;
         }
-        if (ids(c).size() >= MAX_SUBSCRIPTIONS) throw new Exception("Максимум 12 подписок");
         String id = randomId(c);
         save(c,id,trimmed,doc);
         return id;
@@ -222,17 +278,18 @@ final class SubscriptionStore {
     }
     private static void refreshOne(Context c, String id) throws Exception {
         String url = getUrl(c,id);
-        JSONObject doc = download(url);
+        JSONObject doc = download(c,url,false);
         checkIdentity(c,id,doc);
         save(c,id,url,doc);
     }
     /** Returns updated/failed counts. A failed item retains its cached copy. */
     static int[] refreshAll(Context c) throws Exception {
-        int ok = 0, errors = 0;
+        int ok = 0, errors = 0; Denied refusal = null;
         for (String id : ids(c)) {
             try { refreshOne(c,id);ok++; }
-            catch (Exception exc) { errors++; }
+            catch (Exception exc) { errors++; if (exc instanceof Denied && (refusal == null || id.equals(activeId(c)))) refusal=(Denied)exc; }
         }
+        if (refusal != null) throw refusal;
         return new int[]{ok,errors};
     }
     static void refresh(Context c) throws Exception { // compatibility with beta.4.2
@@ -389,12 +446,18 @@ final class SubscriptionStore {
                     list.size() + " subscriptions · active selected",
                     list.size() + " подписок · активная выбрана");
             String expires = account.isNull("expires_at") ? "" : account.optString("expires_at", "");
+            String usage = "";
+            if (account.optInt("device_limit") > 0) usage += UiLanguage.text(c," · devices "," · устройств ")
+                    + account.optInt("device_used") + "/" + account.optInt("device_limit");
+            if (account.optLong("traffic_limit_bytes") > 0) usage += UiLanguage.text(c," · traffic "," · трафик ")
+                    + android.text.format.Formatter.formatShortFileSize(c,account.optLong("traffic_used_bytes")) + "/"
+                    + android.text.format.Formatter.formatShortFileSize(c,account.optLong("traffic_limit_bytes"));
             int sessions = account.optInt("session_limit",0);
             String limitEn = sessions == -1 ? "∞" : sessions == 0 ? "default" : String.valueOf(sessions);
             String limitRu = sessions == -1 ? "∞" : sessions == 0 ? "по умолчанию" : String.valueOf(sessions);
             return UiLanguage.text(c,
                     list.size() + " subscriptions · sessions: " + limitEn + " · until " + (expires.isEmpty() ? "∞" : expires),
-                    list.size() + " подписок · сессии: " + limitRu + " · до " + (expires.isEmpty() ? "∞" : expires));
+                    list.size() + " подписок · сессии: " + limitRu + " · до " + (expires.isEmpty() ? "∞" : expires)) + usage;
         } catch(Exception ignored) {
             return UiLanguage.text(c, list.size() + " subscriptions", list.size() + " подписок");
         }

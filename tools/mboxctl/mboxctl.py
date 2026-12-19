@@ -427,6 +427,30 @@ def notify_credential_change(cp, op, handle):
         service_hup()
 
 
+def user_limits(args):
+    require_root()
+    validate_client_id(args.id)
+    with db_connect() as con:
+        row = con.execute('SELECT auth_handle FROM users WHERE id=?',(args.id,)).fetchone()
+    if not row or not row['auth_handle']:
+        die('Unknown user or missing auth handle')
+    change = {k:getattr(args,k) for k in ('devices','bytes','reset_devices','reset_traffic')
+              if getattr(args,k) is not None}
+    if not 0 <= change.get('devices',0) <= 64 or not 0 <= change.get('bytes',0) < 2**63:
+        die('Devices must be 0..64 and bytes must be a nonnegative signed 64-bit integer')
+    request = dict(op='limits',auth_handle=bytes(row['auth_handle']).hex(),change=change)
+    try:
+        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as conn:
+            conn.settimeout(4)
+            conn.connect(load_conf()['server']['credential_reload_socket'])
+            conn.sendall(json.dumps(request).encode()+b'\n')
+            with conn.makefile('rb') as f:
+                result = json.loads(f.readline(4096))
+        print(json.dumps(result, indent=2))
+    except (OSError,ValueError):
+        die('Limit operation not confirmed. Check Origin version, storage and occupied slots.')
+
+
 def sync_user_credential(uid, notify=True):
     cp=load_conf(); con=db_connect()
     row=con.execute("SELECT * FROM users WHERE id=?",(uid,)).fetchone(); con.close()
@@ -1477,7 +1501,7 @@ def cover_simulate(args):
     from collections import deque
     window = deque()
     cap=int(cv['max_requests_per_hour'])
-    gap=1/int(cv['max_rps'])
+    gap=((999+int(cv['max_rps']))//int(cv['max_rps']))/1000
     while t < end:
         t += rng.uniform(int(cv['start_grace_min_ms']) or 60000,int(cv['start_grace_max_ms']) or 180000)/1000.0
         if t>=end: break
@@ -1497,7 +1521,8 @@ def cover_simulate(args):
                 if len(window)>=cap or t>=end: break
                 window.append(t)
                 requests+=1
-                t+=max(gap,rng.uniform(*delay))
+                low=max(gap,delay[0])
+                t+=rng.uniform(low,max(delay[1],low*1.25))
             else:
                 t+=rng.uniform(*pause)
                 continue
@@ -1538,12 +1563,18 @@ def verify_public_site(m, server, target):
     def fetch(name):
         # Fetch only public static paths. A redirect or a 200 catch-all is not a pass.
         result = subprocess.run(['curl', '-q', '-fsS', '--max-time', '10', '--max-filesize',
-                                 '131072', '-w', '%{http_code}', 'https://' + url.netloc + '/' + name],
+                                 '2000000', '-w', '%{http_code}', 'https://' + url.netloc + '/' + name],
                                 stdout=subprocess.PIPE)
         if result.returncode or not result.stdout.endswith(b'200'):
             die('Public site unavailable: /' + name)
         return result.stdout[:-3]
     index = fetch('')
+    if target=='origin' and m.state(m.PRIVATE)['theme']=='custom':
+        for name,expected in m.state(m.PRIVATE)['files'].items():
+            if m.digest(index if name=='index.html' else fetch(m.safe_name(name)))!=expected:
+                die('Custom site mismatch: '+name)
+        print('PUBLIC_SITE_OK origin custom')
+        return
     for theme in m.THEMES:
         files = m.render(m.archive, theme, url.hostname)
         if files['index.html'] == index:
@@ -1576,6 +1607,10 @@ def site_command(args):
     rollback = op.endswith('rollback')
     theme = args.theme
     if not rollback:
+        if op=='set' and args.from_dir:
+            if theme:
+                die('Choose either --from-dir or a theme')
+            theme='custom'
         if not theme and relay:
             theme = m.state(m.PRIVATE)['theme']
             if not theme:
@@ -1583,7 +1618,9 @@ def site_command(args):
         if not theme or theme == 'random':
             theme = secrets.choice(m.THEMES)
         domain = urlparse(cp['server']['public_url' if relay else 'origin_url']).hostname
-        files = m.render(m.archive, theme, domain)
+        if relay and theme=='custom':
+            die('Custom sites stay on Origin. Select a bundled relay theme explicitly.')
+        files = m.import_site(args.from_dir) if theme=='custom' else m.render(m.archive, theme, domain)
     else:
         files = {}
     if relay:
@@ -1635,7 +1672,7 @@ def generate_relay_files():
     if site.exists(): shutil.rmtree(site)
     # Only the site/ subdirectory may contain public files. Keep secrets private.
     m, selected = managed_site()
-    if selected:
+    if selected and selected != "custom":
         for name, body in m.render(m.archive, selected, urlparse(cp['server']['public_url']).hostname).items():
             dest = site / name
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1677,7 +1714,7 @@ def generate_origin_files():
     m, selected = managed_site()
     if selected:
         import runpy
-        static = runpy.run_path(str(m.caddy))['SITE_ROUTE']
+        static = runpy.run_path(str(m.caddy))['current_site_route']()
     text=f"""# Generated by mboxctl. Review before merging into an existing Caddyfile.
 {host} {{
     @mbox_health path {base}/health
@@ -2754,6 +2791,13 @@ def make_parser():
         q=us.add_parser(name); q.add_argument("id"); q.set_defaults(func=lambda a,n=name:user_state(a,n))
     q=us.add_parser("rotate"); q.add_argument("id"); q.add_argument("--print-link",action="store_true"); q.add_argument("--name"); q.set_defaults(func=user_rotate)
     q=us.add_parser("limit"); q.add_argument("id"); q.add_argument("max_sessions",type=int,nargs="?"); q.add_argument("--unlimited",action="store_true"); q.set_defaults(func=user_limit)
+    q=us.add_parser("limits", help="Installed devices and total traffic. Omit options for status, 0 removes a limit")
+    q.add_argument("id")
+    q.add_argument("--devices",type=int)
+    q.add_argument("--bytes",type=int)
+    q.add_argument("--reset-devices",action="store_true",default=None)
+    q.add_argument("--reset-traffic",action="store_true",default=None)
+    q.set_defaults(func=user_limits)
     q=us.add_parser("devices"); q.add_argument("id"); q.add_argument("max_sessions",type=int,nargs="?"); q.add_argument("--unlimited",action="store_true"); q.set_defaults(func=user_limit)
     q=us.add_parser("expiry"); q.add_argument("id"); q.add_argument("--days",type=int); q.add_argument("--at"); q.add_argument("--clear",action="store_true"); q.set_defaults(func=user_expiry)
     q=us.add_parser("renew"); q.add_argument("id"); q.add_argument("days",type=int); q.set_defaults(func=user_renew)
@@ -2814,6 +2858,8 @@ def make_parser():
         q = site.add_parser(op)
         if op == 'verify':
             q.add_argument('target', choices=['origin','relay'])
+        if op == 'set':
+            q.add_argument('--from-dir')
         if op in ('set', 'relay'):
             q.add_argument('theme', nargs='?', choices=['nebosvod','pulse','duet','pigment','takt'] + (['random'] if op == 'set' else []))
         if op in ('relay', 'relay-rollback', 'caddy'):

@@ -21,6 +21,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import socket
 import sys
 import time
 from urllib.parse import urlsplit
@@ -291,7 +292,6 @@ def valid_egress(entry):
     if not isinstance(upstream, str) or len(upstream) > 64:
         fail('invalid exit upstream')
     from ipaddress import ip_address
-    import socket
     try:
         host,port = (upstream[1:].split(']:',1) if upstream.startswith('[') else upstream.rsplit(':',1))
         ip = ip_address(host)
@@ -380,15 +380,43 @@ def is_expired(value):
         return True
 
 
-def subscription_document(token, extended=False):
+def access_report(handle, scope, device, activate):
+    target = os.environ.get('MBOX_ACCESS_SOCKET')
+    if not target:
+        return None  # standalone/legacy issuer
+    query = dict(handle=handle, scope=scope, id=device, activate=activate)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(3)
+        conn.connect(target)
+        conn.sendall(json.dumps(query).encode()+b'\n')
+        with conn.makefile('rb') as reply:
+            return json.loads(reply.readline(4096))
+
+
+def subscription_document(token, extended=False, versions='', platform='', device='', activate=False):
     if not TOKEN.fullmatch(token):
         return None
     digest = hashlib.sha256(token.encode('ascii')).hexdigest()
     with db(open_only=True) as con:
-        row = con.execute('''SELECT u.id, u.enabled, u.expires_at, u.max_sessions
+        row = con.execute('''SELECT u.*
            FROM subscription_tokens t JOIN users u ON u.id=t.user_id
            WHERE t.digest=? AND t.revoked_at IS NULL''', (digest,)).fetchone()
-    if row is None or not row['enabled'] or is_expired(row['expires_at']):
+    if row is None:
+        return None
+    # Headerless clients get the existing v2 document and opaque failures.
+    modern = bool(versions)
+    supported = {v.strip() for v in versions[:64].split(',')} if modern else {'2'}
+    if '2' not in supported:
+        return {'error':'unsupported_version', 'supported':[2]}
+    if not row['enabled'] or is_expired(row['expires_at']):
+        reason = 'expired' if row['enabled'] else 'disabled'
+        return {'error':'access_denied','reasons':[reason]} if modern else None
+    handle = bytes(row['auth_handle']).hex() if 'auth_handle' in row.keys() and row['auth_handle'] else ''
+    account = dict(expires_at=row['expires_at'], session_limit=row['max_sessions'],
+                   device_limit=None, device_used=None, traffic_limit_bytes=None, traffic_used_bytes=None)
+    if not re.fullmatch('[a-f0-9]{64}', device):
+        device = ''
+    if activate and (not device or not modern):
         return None
     endpoints = configured_endpoints()
     ctl = ctl_module()
@@ -405,16 +433,26 @@ def subscription_document(token, extended=False):
     ids=[p['id'] for p in profiles]
     if len(ids)!=len(set(ids)) or any(not ENDPOINT_ID.fullmatch(x) for x in ids):
         fail('duplicate or oversized subscription profile ID')
-    return {
+    # Complete local validation before claiming any slot. GET never consumes one.
+    name = subscription_name()
+    report = access_report(handle, digest, device, activate)
+    if report is not None:
+        if report['reasons']:
+            return {'error':'access_denied','reasons':report['reasons']} if modern else None
+        for limit, used in [('device_limit','device_used'), ('traffic_limit_bytes','traffic_used_bytes')]:
+            if report[limit]:
+                account[limit], account[used] = report[limit], report[used]
+    result = {
         'version': 2,
-        'name': subscription_name(),
+        'name': name,
         'generated_at': datetime.now(timezone.utc).isoformat(),
-        'account': {'expires_at': row['expires_at'],
-                    'session_limit': row['max_sessions'],
-                    'device_limit': None, 'device_used': None,
-                    'traffic_limit_bytes': None, 'traffic_used_bytes': None},
+        'account': account,
         'profiles': profiles,
     }
+    if modern:
+        # Capability namespace for optional, platform-specific extensions.
+        result['extensions'] = {'platform': platform if platform in ('android','linux','windows') else 'generic'}
+    return result
 
 
 class BoundedServer(ThreadingHTTPServer):
@@ -455,6 +493,9 @@ class SubscriptionHandler(BaseHTTPRequestHandler):
         self.connection.settimeout(6)
 
     def do_GET(self):
+        self.serve_subscription(False)
+
+    def serve_subscription(self, activate):
         p = self.path
         status = 200
         payload = None
@@ -462,7 +503,12 @@ class SubscriptionHandler(BaseHTTPRequestHandler):
             status = 404
         else:
             try:
-                payload = subscription_document(p[len(PREFIX):], extended=('application/vnd.mbox.subscription.v2+json' in self.headers.get('Accept', '')))
+                payload = subscription_document(p[len(PREFIX):],
+                        versions=self.headers.get('X-MBox-Versions',''),
+                        platform=self.headers.get('X-MBox-Platform',''),
+                        device=self.headers.get('X-MBox-Installation',''), activate=activate)
+                if payload and 'error' in payload:
+                    status = 406 if payload['error']=='unsupported_version' else 403
             except (sqlite3.Error, OSError, ValueError, KeyError, ImportError):
                 status = 503
             if payload is None and status == 200:
@@ -484,6 +530,9 @@ class SubscriptionHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        if (self.headers.get('X-MBox-Activate') == '1' and
+                self.headers.get('Content-Length', '0') == '0' and not self.headers.get('Transfer-Encoding')):
+            return self.serve_subscription(True)
         self.send_response(405)
         self.send_header('Content-Length', '0')
         self.end_headers()

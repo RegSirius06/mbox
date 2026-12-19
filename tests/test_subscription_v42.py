@@ -177,3 +177,29 @@ def test_subscription_server_bounded_and_token_safe(sandbox):
     assert not mod.TOKEN.fullmatch('A'*43 + '?tracking=1')
     with mod.db() as con: mod.schema(con)
     assert mod.subscription_document('A'*43) is None
+
+
+def test_version_and_access(sandbox,monkeypatch):
+    token=issue_token(sandbox)
+    legacy=mod.subscription_document(token)
+    assert 'extensions' not in legacy
+    modern=mod.subscription_document(token,versions='3,2,1',platform='android')
+    assert modern['extensions']=={'platform':'android'} and modern['profiles']==legacy['profiles']
+    assert mod.subscription_document(token,versions='3')['error']=='unsupported_version'
+    calls=[]
+    def report(handle,scope,device,activate):
+        calls.append((scope,device,activate))
+        return dict(reasons=[] if activate else ['activate'], device_limit=1,device_used=1,
+                    traffic_limit_bytes=500,traffic_used_bytes=21)
+    monkeypatch.setattr(mod,'access_report',report)
+    assert mod.subscription_document(token) is None
+    opts=dict(versions='2',device='a'*64)
+    assert mod.subscription_document(token,**opts)['reasons']==['activate']
+    assert not any(c[2] for c in calls)
+    doc=mod.subscription_document(token,**opts,activate=True)
+    assert doc['account']['traffic_used_bytes']==21 and doc['account']['device_used']==1
+    assert calls[-1][2]
+    with sqlite3.connect(sandbox) as con:
+        con.execute("UPDATE users SET expires_at='2001-01-01T00:00:00Z'")
+    assert mod.subscription_document(token) is None
+    assert mod.subscription_document(token,**opts)['reasons']==['expired']

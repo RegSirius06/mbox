@@ -126,6 +126,11 @@ func streamWriter(s *session, id uint32, st *stream) {
 		if !ok {
 			return
 		}
+		if !s.allowTraffic(len(payload)) {
+			releaseGlobalQueued(len(payload))
+			closeStream(s, id, true)
+			return
+		}
 		_ = st.conn.SetWriteDeadline(time.Now().Add(upstreamWriteTimeout))
 		written := 0
 		var err error
@@ -168,6 +173,10 @@ func streamReader(s *session, id uint32, st *stream) {
 			st.refundSendCredit(grant - n)
 		}
 		if n > 0 {
+			if !s.allowTraffic(n) {
+				closeStream(s, id, true)
+				return
+			}
 			payload := append([]byte(nil), buf[:n]...)
 			if e := appendFrame(s, id, frameData, payload); e != nil {
 				log.Printf("DOWN QUEUE stream=%d: %v", id, e)
@@ -213,6 +222,9 @@ func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 				return fmt.Errorf("MBD3 physical stream already active")
 			}
 		}
+	}
+	if (typ == frameOpen || typ == frameUDPOpen) && !s.allowTraffic(0) {
+		return appendFrame(s, streamID, frameError, []byte("account limit"))
 	}
 	switch typ {
 	case frameOpen:

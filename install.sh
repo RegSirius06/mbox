@@ -5,6 +5,43 @@ set -euo pipefail
 umask 077
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$ROOT/tools/installer-progress.sh"
+pick_site() {
+  site_name=${MBOX_SITE:-}
+  if [[ -z "$site_name" && -t 0 ]]; then
+    echo 'VPS site: nebosvod (cloud atlas), pulse (network), duet (chat), pigment (photos), takt (music)'
+    read -r -p 'Site name [-1 = your static directory, Enter = random]: ' site_name
+  fi
+  site_name=${site_name:-random}
+  case "$site_name" in
+    random|nebosvod|pulse|duet|pigment|takt) ;;
+    -1)
+       site_path=${MBOX_SITE_DIR:-}
+       if [[ -z "$site_path" && -t 0 ]]; then read -r -p 'Root-owned path, e.g. /srv/my-site: ' site_path; fi
+       python3 - "$ROOT" "$site_path" <<'VALIDATE'
+import sys,runpy
+files=runpy.run_path(sys.argv[1]+'/tools/mbox-site.py')['import_site'](sys.argv[2])
+print('Checked static files',len(files))
+VALIDATE
+       ;;
+    *) echo 'Unknown MBOX_SITE'; exit 2 ;;
+  esac
+}
+set_site() {
+  if [[ "$site_name" == -1 ]]; then
+    mboxctl site set --from-dir "$site_path"
+  else
+    mboxctl site set "$site_name"
+  fi
+}
+site_setup() {
+  [[ $EUID == 0 && -t 0 ]] || { echo 'Run interactively as root.'; exit 1; }
+  mboxctl site status
+  echo 'Existing managed public files can change immediately. For routes only, skip file installation.'
+  read -r -p 'Install or replace managed files? Type SITE: ' choice
+  if [[ "$choice" == SITE ]]; then pick_site; set_site; fi
+  python3 "$ROOT/tools/mbox-web.py"
+}
+if [[ $# == 1 && $1 == --site-setup ]]; then site_setup; exit; fi
 # Relay-only installation is deliberately separate from origin and TLS.
 if [[ $# == 1 && $1 == --relay-only ]]; then
   exec bash "$ROOT/tools/install-relay.sh"
@@ -27,6 +64,7 @@ usage() {
 Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|--fresh-install|--relay-only|--experimental|--deploy-relay|--restore-backup
   --experimental    Separate Origin in /opt/mbox-lab (or custom staging root); no production changes.
   --relay-only      Build/test/install local Relay and CLI; no services restarted, no REG.RU upload.
+  --site-setup      Install or replace the VPS site or integrate an existing HTTPS host.
   --deploy-relay    Deploy local relay to REG.RU after preview and confirmation; no Origin restart.
   --restore-backup  Restore Origin software from a local installer backup; preserve current state.
   --check           Read-only: source and toolchain prerequisites, no changes.
@@ -54,6 +92,7 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
   printf '  7) Install isolated experimental Origin (separate lab, not production)\n'
   printf '  8) Deploy relay to REG.RU (preview + explicit confirmation)\n'
   printf '  9) Restore Origin software backup (keeps current users/config; restarts VPN)\n'
+  printf ' 10) Install or replace website / integrate existing HTTPS host\n'
   printf '  0) Exit without changes\n'
   read -r -p 'Choose [0]: ' choice
   case "${choice:-0}" in
@@ -69,6 +108,7 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
     7) set -- --experimental ;;
     8) exec bash "$ROOT/tools/relay-setup.sh" --saved-or-new ;;
     9) exec python3 "$ROOT/tools/restore-origin.py" ;;
+    10) site_setup; exit ;;
     0) echo 'No changes.'; exit 0 ;;
     *) echo 'Unknown selection. Nothing changed.' >&2; exit 2 ;;
   esac
@@ -116,7 +156,7 @@ grep -Fq "mboxctl $source_version" "$ROOT/tools/mboxctl/mboxctl.py" || {
   echo "CLI version differs from VERSION; refusing mixed release" >&2; exit 1;
 }
 
-for path in server client relay tools/install-sites.sh tools/mbox-site.py tools/mbox-subscription/caddy_route.py deploy/five-sites.zip tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer tools/mbox-relay-rotation.py deploy/systemd/mbox-relay-rotation.service deploy/systemd/mbox-relay-rotation.timer; do
+for path in server client relay deploy/systemd/mbox-access-origin.conf deploy/systemd/mbox-access-issuer.conf tools/mbox-web.py tools/install-sites.sh tools/mbox-site.py tools/mbox-subscription/caddy_route.py deploy/five-sites.zip tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer tools/mbox-relay-rotation.py deploy/systemd/mbox-relay-rotation.service deploy/systemd/mbox-relay-rotation.timer; do
   [[ -e "$ROOT/$path" ]] || { echo "Missing repository component: $path" >&2; exit 1; }
 done
 
@@ -163,16 +203,7 @@ if (( FRESH_INSTALL )); then
     echo 'REFUSED: a running systemd host is required.' >&2
     exit 1
   fi
-  site_name=${MBOX_SITE:-}
-  if [[ -z "$site_name" && -t 0 ]]; then
-    echo 'VPS site: nebosvod (cloud atlas), pulse (network), duet (chat), pigment (photos), takt (music)'
-    read -r -p 'Site name [Enter = random]: ' site_name
-  fi
-  site_name=${site_name:-random}
-  case "$site_name" in
-    random|nebosvod|pulse|duet|pigment|takt) ;;
-    *) echo 'Unknown MBOX_SITE'; exit 2 ;;
-  esac
+  pick_site
   echo 'Server cover starts enabled on new production installations. Disable with mboxctl cover disable.'
   # Reuse an existing standard upstream Go installation, if sudo hid it.
   if ! need go && [[ -x /usr/local/go/bin/go ]]; then
@@ -413,7 +444,7 @@ PY
   chmod 0600 "$BACKUP/users.db"
 fi
 items=()
-for p in /etc/mbox /var/lib/mbox /etc/systemd/system/mbox-server.service \
+for p in /etc/mbox /var/lib/mbox /var/lib/mbox-access /etc/systemd/system/mbox-{server,subscription}.service.d /etc/systemd/system/mbox-server.service \
    /etc/systemd/system/mbox-native-quic.service /etc/systemd/system/mbox-admin.service \
    /etc/systemd/system/mbox-quic.service /etc/systemd/system/mbox-quic-staging.service \
    /etc/systemd/system/mbox-quic-caddy-sync.service /etc/systemd/system/mbox-quic-caddy-sync.timer \
@@ -461,7 +492,7 @@ bash "$ROOT/tools/install-sites.sh"
 install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" "/usr/local/bin/.mboxctl.new.$$"
 mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
 install -m 0755 "$BUILD_DIR/relay.fcgi" /usr/local/lib/mbox/relay.fcgi
-# Preserve RC2 settings and activation state. The administrator opts in via mboxctl.
+# Existing explicit schedules take precedence over defaults.
 install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
 install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
 install -m 0644 "$ROOT/deploy/regru/site/index.html" /usr/local/share/mbox/regru-site/index.html
@@ -471,6 +502,10 @@ install -m 0644 "$ROOT/deploy/regru/site/404.html" /usr/local/share/mbox/regru-s
 if (( FRESH_INSTALL )); then
   install -m 0644 "$ROOT/deploy/mbox-server.service" /etc/systemd/system/mbox-server.service
 fi
+# Keep operator units intact. StateDirectory is writable under ProtectSystem=strict.
+install -d -m 0755 /etc/systemd/system/mbox-{server,subscription}.service.d
+install -m 0644 "$ROOT/deploy/systemd/mbox-access-origin.conf" /etc/systemd/system/mbox-server.service.d/30-mbox-access.conf
+install -m 0644 "$ROOT/deploy/systemd/mbox-access-issuer.conf" /etc/systemd/system/mbox-subscription.service.d/30-mbox-access.conf
 # Stage renewal tooling, but never enable it without an authenticated CA migration.
 install -d -m 0755 /usr/local/libexec
 install -m 0755 "$ROOT/tools/quic-cert-renew.sh" /usr/local/libexec/mbox-quic-cert-renew
@@ -491,14 +526,11 @@ elif [[ -s /etc/mbox/server.json ]]; then
 else
   echo 'Fresh install: configure public HTTPS frontend, origin URL and first user.'
   mboxctl init
-  mboxctl site set "$site_name"
+  set_site
   mboxctl relay bundle >/dev/null
   echo 'VPS files installed. For an existing origin domain use mboxctl site caddy, then mboxctl site caddy --apply.'
   echo 'For a new Caddyfile see mboxctl origin caddy.'
-  if [[ -t 0 && -f /etc/caddy/Caddyfile ]] && need caddy && mboxctl site caddy; then
-    read -r -p 'Add the site route to the origin host and reload Caddy? Type SITE: ' publish_site || publish_site=
-    if [[ "$publish_site" == SITE ]]; then mboxctl site caddy --apply; fi
-  fi
+  # Web integration follows successful Origin startup.
 fi
 installer_ok
 installer_step "Sync config and restart production origin"
@@ -513,6 +545,8 @@ installer_ok
 installer_step "Verify server health and describe next steps"
 say 'Self-check'
 mboxctl doctor
+python3 /usr/local/lib/mbox/mbox-relay-rotation.py --origin-updated ||
+  echo 'WARNING: daily relay rotation not confirmed. Check SSH and mboxctl relay rotation status.' >&2
 echo 'Origin installed; existing QUIC services were not modified.'
 echo 'REG.RU FastCGI and Caddy/sing-box require separate operator deployment.'
 echo 'TLS renewal is NOT auto-enabled; existing QUIC services remain untouched.'
@@ -523,6 +557,7 @@ if (( FRESH_INSTALL )); then
   installer_ok
   installer_step "Optional REG.RU setup (interactive)"
   if [[ -t 0 ]]; then
+  python3 "$ROOT/tools/mbox-web.py" || echo "Check web integration with --site-setup." >&2
   printf '\nREG.RU shared-host FastCGI relay is optional.\n'
   read -r -p 'Configure and deploy relay now? [y/N] ' relay_answer
   case "${relay_answer,,}" in

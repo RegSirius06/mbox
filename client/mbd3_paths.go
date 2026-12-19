@@ -218,77 +218,60 @@ func raceMBD3Preferred(ctx context.Context, candidates []mbd3Candidate, probe fu
 }
 
 func raceMBD3Recovery(ctx context.Context, candidates []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, previous, avoid string) (mbd3Candidate, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	type result struct {
-		c   mbd3Candidate
-		err error
+	return selectCarrier(ctx, candidates, probe, avoid, 5*time.Second)
+}
+
+// Both authenticated measurements share a deadline. An HTTP response alone
+// cannot win. QUIC has priority unless its last real OPEN/RESUME failed.
+func selectCarrier(parent context.Context, cs []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, avoid string, budget time.Duration) (winner mbd3Candidate, err error) {
+	ctx, cancel := context.WithTimeout(parent, budget)
+	type sample struct {
+		candidate mbd3Candidate
+		ms        int64
 	}
-	results := make(chan result, len(candidates))
-	var wg sync.WaitGroup
-	for _, c := range candidates {
-		wg.Add(1)
-		go func(c mbd3Candidate) { defer wg.Done(); results <- result{c, probe(ctx, c)} }(c)
+	results := make(chan sample, len(cs))
+	for _, c := range cs {
+		go func(c mbd3Candidate) {
+			start := time.Now()
+			ms := int64(-1)
+			if probe(ctx, c) == nil && ctx.Err() == nil {
+				ms = time.Since(start).Milliseconds()
+			}
+			results <- sample{c, ms}
+		}(c)
 	}
-	var winner mbd3Candidate
 	defer func() {
 		cancel()
-		wg.Wait()
-		for _, c := range candidates {
-			if c.http != winner.http {
+		for _, c := range cs {
+			if c.http != nil && c.http != winner.http {
 				c.http.CloseIdleConnections()
 			}
 		}
 	}()
-	var grace *time.Timer
-	var graceC <-chan time.Time
-	defer func() {
-		if grace != nil {
-			grace.Stop()
-		}
-	}()
-	for range candidates {
+	readings := map[string]int64{"QUIC": -1, "HTTPS": -1}
+collect:
+	for range cs {
 		select {
 		case <-ctx.Done():
-			winner = mbd3Candidate{}
-			return mbd3Candidate{}, ctx.Err()
-		case <-graceC:
-			if ctx.Err() != nil {
-				winner = mbd3Candidate{}
-				return mbd3Candidate{}, ctx.Err()
-			}
-			return winner, nil
+			break collect
 		case r := <-results:
-			if r.err == nil && ctx.Err() == nil {
-				if avoid != "" && len(candidates) > 1 {
-					if r.c.path != avoid {
-						winner = r.c
-						return winner, nil
-					}
-					winner = r.c
-					grace = time.NewTimer(time.Second)
-					graceC = grace.C
-					continue
-				}
-				if previous == "" || r.c.path == previous || r.c.path == "QUIC" || len(candidates) == 1 {
-					winner = r.c
-					return winner, nil
-				}
-				winner = r.c
-				// HTTPS is usable now; give an already racing QUIC a small bounded chance.
-				grace = time.NewTimer(250 * time.Millisecond)
-				graceC = grace.C
+			c := r.candidate
+			readings[c.path] = r.ms
+			if r.ms >= 0 && (winner.http == nil || (c.path != avoid && (winner.path == avoid || c.path == "QUIC"))) {
+				winner = c
 			}
 		}
 	}
-	if winner.http != nil && ctx.Err() == nil {
-		return winner, nil
+	if parent.Err() != nil {
+		return mbd3Candidate{}, parent.Err()
 	}
-	winner = mbd3Candidate{}
-	if ctx.Err() != nil {
-		return mbd3Candidate{}, ctx.Err()
+	for _, name := range []string{"QUIC", "HTTPS"} {
+		log.Printf("NET stage=MBD3 code=PATH_RTT path=%s ms=%d", name, readings[name])
 	}
-	return mbd3Candidate{}, errors.New("MBD3 no authenticated carrier")
+	if winner.http == nil {
+		return mbd3Candidate{}, errors.New("MBD3 no authenticated carrier")
+	}
+	return winner, nil
 }
 func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 	preferred := m.preferred
@@ -323,7 +306,7 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 		}
 		return mbd3Candidate{}, errors.New("MBD3 QUIC promotion no longer available")
 	}
-	// Initial selection is fastest; recovery races independently of failback cooldown.
+	// Cold start and recovery share the same preference. No cooldown blocks recovery.
 	return raceMBD3Recovery(ctx, cs, m.probe, m.previous, m.retryOtherThan)
 }
 
@@ -332,8 +315,8 @@ func (m *mbd3PathManager) quicFailed(now time.Time) {
 	delays := [...]time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
 	limit := 5 * time.Minute
 	if m.activeMaintenance() {
-		delays = [...]time.Duration{10 * time.Second, 30 * time.Second, time.Minute, time.Minute}
-		limit = time.Minute
+		m.nextProbe = now.Add(activeProbeInterval)
+		return
 	}
 	i := min(m.failures, len(delays)-1)
 	m.nextProbe = now.Add(min(limit, jitterDuration(delays[i], 20)))
@@ -343,8 +326,8 @@ func (m *mbd3PathManager) quicFailed(now time.Time) {
 }
 
 const (
-	activeProbeInterval = 5 * time.Second
-	activeProbeLimit    = 15
+	activeProbeInterval = 15 * time.Second
+	activeProbeLimit    = 5
 	activeProbePause    = 30 * time.Minute
 )
 

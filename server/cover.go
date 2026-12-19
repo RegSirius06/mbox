@@ -290,7 +290,9 @@ func (e *coverEngine) page(ctx context.Context, count, minDelayMS, maxDelayMS in
 			return false
 		}
 		// Do not consume a burst by polling an unavailable rate limiter.
-		delay := max(e.randDuration(minDelayMS, maxDelayMS), time.Second/time.Duration(e.cfg.MaxRPS))
+		// Sample above the rate floor instead of clamping many samples to it.
+		low := max(minDelayMS, (1000+e.cfg.MaxRPS-1)/e.cfg.MaxRPS)
+		delay := e.randDuration(low, max(maxDelayMS, low+low/4))
 		if !e.waitContext(ctx, delay) {
 			return false
 		}

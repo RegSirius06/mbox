@@ -1,5 +1,4 @@
 package io.mbox.android;
-
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -17,7 +16,6 @@ import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
-
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
@@ -29,9 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-
 import hev.htproxy.TProxyService;
-
 /** Owns the Android TUN, HEV tun2socks and the native MBox client process. */
 public class MBoxVpnService extends VpnService {
     public static final String ACTION_START = "io.mbox.android.START";
@@ -45,9 +41,7 @@ public class MBoxVpnService extends VpnService {
     // MBOX_BETA43_NOTIFICATION_DIAGNOSTICS: public, non-sensitive channel metadata.
     public static String getNotificationChannelId() { return CHANNEL_ID; }
     public static int getNotificationId() { return NOTIFICATION_ID; }
-
     public enum State { DISCONNECTED, CONNECTING, VERIFYING, CONNECTED, RECOVERING, SWITCHING, FAILED, STOPPING, STOPPED }
-
     private static final String TAG = "MBox";
     private static final String CHANNEL_ID = "mbox-vpn";
     private static final int NOTIFICATION_ID = 1;
@@ -55,7 +49,6 @@ public class MBoxVpnService extends VpnService {
     private static final String PREF_DESIRED_RUNNING = "desired_running";
     private static final String PREF_TERMINAL_FAILURE = "terminal_failure";
     private static final String PREF_FAILED_CYCLES = "failed_cycles";
-
     private static final long RECONNECT_MIN_MS = 1_000;
     private static final long RECONNECT_MAX_MS = 30_000;
     private static final long STABLE_CONNECTION_MS = 120_000L;
@@ -65,7 +58,6 @@ public class MBoxVpnService extends VpnService {
     private static final int LAB_DEFAULT_GRACE_MINUTES = 15;
     private static final long LAB_SLEEP_RETRY_MS = 120_000;
     private static final int LAB_RECOVERY_NOTIFICATION_ID = 1045;
-
     private static volatile State state = State.STOPPED;
     private static volatile String lastError = "";
     private static volatile String activeTransport = "";
@@ -80,7 +72,6 @@ public class MBoxVpnService extends VpnService {
     private static final java.util.concurrent.atomic.AtomicLong recoveryAttempts =
             new java.util.concurrent.atomic.AtomicLong();
     private static volatile long lastSuccessfulConnectionElapsed;
-
     private final AtomicBoolean stoppedLogged = new AtomicBoolean(true);
     private final AtomicBoolean stopping = new AtomicBoolean();
     private final AtomicBoolean switching = new AtomicBoolean();
@@ -89,7 +80,6 @@ public class MBoxVpnService extends VpnService {
     private final Object sleepRecoveryGate = new Object();
     private final MaintenanceAdvice maintenanceAdvice = new MaintenanceAdvice();
     private boolean plannedCarrierChange;
-
     private void recordCarrierLoss(boolean byUser) {
         UnderlyingNetworkMonitor monitor = networkMonitor;
         if (desiredRunning && !stopping.get() && !switching.get() && monitor != null)
@@ -106,7 +96,6 @@ public class MBoxVpnService extends VpnService {
             new android.os.Handler(android.os.Looper.getMainLooper())::postDelayed,
             this::notificationText, this::publishNotification, this::notificationDisplayed);
     private final Object recoveryGate = new Object();
-
     private volatile boolean desiredRunning;
     private volatile boolean terminalFailure;
     private volatile boolean cleaning;
@@ -129,18 +118,15 @@ public class MBoxVpnService extends VpnService {
     private ConnectivityManager connectivityManager;
     private UnderlyingNetworkMonitor networkMonitor;
     private BroadcastReceiver wakeReceiver;
-
     private static volatile MBoxVpnService instance;
     static boolean hasUpdateService() { return instance != null; }
     static boolean updateLockdownEnabled() {
         MBoxVpnService service = instance;
         return service != null && service.isLockdownEnabled();
     }
-
     public static State getState() {
         return state;
     }
-
     // Re-render the existing notification after an app-language change; no VPN restart.
     static void refreshNotificationLanguage() {
         MBoxVpnService service = instance;
@@ -160,6 +146,18 @@ public class MBoxVpnService extends VpnService {
     }
     public static long getConnectionAttempts() { return connectionAttempts.get(); }
     public static long getRecoveryAttempts() { return recoveryAttempts.get(); }
+    static boolean requestActiveRtt() {
+        MBoxVpnService s = instance;
+        if (s == null || state != State.CONNECTED || s.stopping.get()) return false;
+        Process core = s.mbox;
+        int pid = s.corePid;
+        if (pid <= 0 || core == null || !core.isAlive() || core != s.mbox) return false;
+        try {
+            CoreDiagnostics.resetRtt();
+            android.os.Process.sendSignal(pid, OsConstants.SIGHUP);
+            return true;
+        } catch (RuntimeException ignored) { return false; }
+    }
     static String pathRtt() { return CoreDiagnostics.pathRtt(); }
     public static long getConnectedForSeconds() {
         long since = lastSuccessfulConnectionElapsed;

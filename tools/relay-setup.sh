@@ -83,9 +83,11 @@ if [[ ! -e "$profile" && ! -L "$profile" ]]; then
     read -r -p 'Publish these static files? Type SITE: ' ok || exit 0
     if [[ "$ok" == SITE ]]; then mboxctl "${site[@]}" --apply; fi
   fi
-  read -r -p 'Restart all MBox relay workers every 24 h (can interrupt HTTPS, SSH key required)? Type DAILY: ' confirm || exit 0
-  if [[ "$confirm" == DAILY ]]; then
+  read -r -p 'Restart all MBox relay workers every 24 h (can interrupt HTTPS, SSH key required)? [Y/n]: ' confirm || exit 0
+  if [[ -z "$confirm" || "${confirm,,}" =~ ^(y|yes|daily)$ ]]; then
     mboxctl relay rotation enable --mode full --hours 24
     mboxctl relay rotation status
+  elif [[ "${confirm,,}" =~ ^(n|no)$ ]]; then
+    mboxctl relay rotation disable
   fi
 fi

@@ -96,6 +96,11 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !subscriptions.allow(cryptoState.clientID, cryptoState.deviceID, 0) {
+		camouflageNotFound(w)
+		return
+	}
+
 	// Fail closed on unknown routes: never silently send a selected country
 	// through the origin's default egress.
 	upstream, err := resolveSessionUpstream(cryptoState.egressID)

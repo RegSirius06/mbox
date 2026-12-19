@@ -1451,7 +1451,15 @@ public class MainActivity extends Activity {
                 return true;
             }
             if (MBoxVpnService.updateLockdownEnabled()) {
-                measureStatus.put(group, UiLanguage.text(this, "Unavailable with Android Lockdown", "Недоступно при Lockdown Android"));
+                String id = groupIds.get(group);
+                if (id.equals(SubscriptionStore.activeId(this)) && MBoxVpnService.requestActiveRtt()) {
+                    measureStatus.put(group, UiLanguage.text(this,"Active connection…","Активное соединение…"));
+                    handler.postDelayed(() -> {
+                        if (profilePickerList != list || !id.equals(SubscriptionStore.activeId(this))) return;
+                        measureStatus.put(group, MBoxVpnService.pathRtt());
+                        adapter.notifyDataSetChanged();
+                    }, 5250);
+                } else measureStatus.put(group, UiLanguage.text(this, "Lockdown · active connection only", "Lockdown · только текущее соединение"));
                 adapter.notifyDataSetChanged();
                 return true;
             }
@@ -1597,7 +1605,7 @@ public class MainActivity extends Activity {
                     });
                 }
             } catch(Exception ex) {
-                handler.post(() -> {subscriptionConnecting=false;if (notify) showImportError(ex);});
+                handler.post(() -> {subscriptionConnecting=false;if (notify || ex instanceof SubscriptionStore.Denied) showImportError(ex);});
             }
         }, "MBox-sub-refresh").start();
     }
@@ -1721,7 +1729,7 @@ public class MainActivity extends Activity {
         uiMessage = "Import error: " + explanation;
         refreshUi();
         new AlertDialog.Builder(this, R.style.MBoxDialog)
-                .setTitle(ui("Profile import failed"))
+                .setTitle(error instanceof SubscriptionStore.Denied ? ui("Subscription") : ui("Profile import failed"))
                 .setMessage(explanation)
                 .setPositiveButton(ui("OK"), null)
                 .show();
@@ -1740,6 +1748,8 @@ public class MainActivity extends Activity {
             TransportSettings.show(this, this::buildUi);
             return;
         }
+        SubscriptionStore.Denied expired = SubscriptionStore.expired(this);
+        if (expired != null) { showImportError(expired); return; }
         connectPending = true;
         connectRequestedAt = android.os.SystemClock.elapsedRealtime();
         uiMessage = "";

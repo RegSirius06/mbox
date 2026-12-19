@@ -14,7 +14,7 @@ func TestRC2FailbackBackoff(t *testing.T) {
 		active bool
 		lo, hi time.Duration
 	}{
-		{"active", true, 48 * time.Second, time.Minute},
+		{"active", true, 15 * time.Second, 15 * time.Second},
 		{"passive", false, 4 * time.Minute, 5 * time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

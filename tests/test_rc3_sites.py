@@ -178,3 +178,42 @@ def test_public_check_identifies_theme_and_rejects_catch_all(monkeypatch, capsys
     files['app.js'] = files['index.html']
     with pytest.raises(SystemExit):
         ctl.verify_public_site(site, server, 'relay')
+
+
+def test_custom_publish_and_revert(dirs,tmp_path):
+    web,private=dirs
+    src=tmp_path/'my-site'
+    (src/'assets').mkdir(parents=True)
+    (src/'index.html').write_bytes(b'<title>Custom</title>')
+    (src/'assets'/'logo-3.svg').write_bytes(b'<svg/>')
+    site.publish(web,private,'custom',site.import_site(src),True)
+    site.publish(web,private,'pulse',site.render(site.archive,'pulse','vps.example'),True)
+    assert not (web/'assets/logo-3.svg').exists()
+    site.publish(web,private,None,{},True,True)
+    assert (web/'assets/logo-3.svg').read_bytes()==b'<svg/>'
+    for name in ['.env','api.php','config.json','secret.key']:
+        (src/name).write_bytes(b'bad')
+        with pytest.raises(ValueError):
+            site.import_site(src)
+        (src/name).unlink()
+    (src/'example.js').symlink_to(src/'index.html')
+    with pytest.raises(ValueError):
+        site.import_site(src)
+
+
+@pytest.mark.parametrize('kind',['nginx','caddy'])
+def test_preserve_other_routes(kind):
+    merge=runpy.run_path(str(ROOT/'tools/mbox-web.py'))['merge']
+    original=('server {\n listen 443 ssl;\n server_name vps.example;\n location /ws { proxy_pass http://127.0.0.1:8800; }\n}\n'
+              if kind=='nginx' else 'vps.example {\n reverse_proxy /ws 127.0.0.1:8800\n}\n')
+    opts=kind,'vps.example','/edge/a','127.0.0.1:9000'
+    keep=merge(original,*opts,'')
+    assert '/srv/mbox-site' not in keep and '/edge/a/health' in keep
+    route=caddy['SITE_ROUTE']
+    updated=merge(keep,*opts,route)
+    assert '/srv/mbox-site' in updated and '/ws' in updated
+    assert merge(updated,*opts,route)==updated
+    with pytest.raises(ValueError):
+        merge(updated.replace('9000','9001'),*opts,route)
+    with pytest.raises(ValueError):
+        merge(original+original,*opts,route)

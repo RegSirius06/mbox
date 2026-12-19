@@ -250,3 +250,36 @@ def test_first_explicit_enable_is_daily_full(rotator, clock):
     clock.now += 1
     rotator.run(['--once'])
     assert clock.calls.count((False, 'full')) == 1
+
+
+def test_daily_from_origin_update_not_deploy(rotator, clock):
+    r=rotator
+    origin=clock.now
+    r.run(['--origin-updated'])
+    assert r.configuration()==(True,24,'full')
+    clock.now+=3600
+    r.deployed('test@host.invalid','/web','/private')
+    assert r.read_state()['anchor']==origin
+    clock.now=origin+86400
+    r.run(['--once'])
+    assert clock.calls.count((False,'full'))==1
+    r.deployed('test@host.invalid','/web','/private')
+    r.run(['--once'])
+    assert clock.calls.count((False,'full'))==1
+    r.run(['--disable'])
+    clock.now+=200
+    r.run(['--origin-updated'])
+    assert r.configuration()==(False,24,'full')
+    assert r.read_state()['anchor']==clock.now
+
+
+def test_late_profile(rotator,clock):
+    r=rotator
+    orig=r.PROFILE.read_bytes()
+    r.PROFILE.unlink()
+    r.run(['--origin-updated'])
+    assert not r.CONFIG.exists()
+    r.PROFILE.write_bytes(orig)
+    clock.now+=20
+    r.run(['--enable'])
+    assert r.read_state()['anchor']==clock.now-20
