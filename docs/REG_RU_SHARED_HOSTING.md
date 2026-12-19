@@ -111,6 +111,10 @@ workers may be interrupted; arrange a maintenance window for production.
 
 Origin updates with a saved deployment profile and no prior schedule enable daily full rotation after SSH and health checks. Admin and relay-only installs only stage the timer. The RC2 two-field configuration keeps idle mode. Use the existing saved SSH deploy profile, a private key usable in batch mode and an independently verified host key in root's known_hosts. Never store a password in the profile. Check the URL in server.public_url. The SSH account needs Python with pidfd support, readable /proc and the rotatable relay binary with a valid configuration. Missing capabilities cause refusal.
 
+When the default Python lacks signal.pidfd_send_signal, the restricted key helper tries /usr/bin/python3.12. If os.pidfd_open is absent, it opens /proc/PID as a process descriptor, verifies signal 0 and checks for exit through that directory. If the required operations fail, rotation stops. Signals are never sent by numeric PID.
+
+To refresh an existing helper, run `python3 tools/setup-rotation-key.py` as root on Origin from the updated source with normal SSH access. This reuses the saved target's key and replaces the hosting-side helper. After ROTATION_KEY_OK, verify the dry run and enable the schedule separately. No FastCGI rebuild is required.
+
 ```bash
 sudo mboxctl relay rotation status
 sudo mboxctl relay rotation dry-run --mode full

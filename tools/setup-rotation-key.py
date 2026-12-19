@@ -20,6 +20,12 @@ request = os.environ.get('SSH_ORIGINAL_COMMAND','')
 if request not in ('mbox-rotation idle dry','mbox-rotation full dry',
                    'mbox-rotation idle run','mbox-rotation full run'):
     raise SystemExit('ROTATION_REFUSED=unexpected_command')
+# Keep the existing forced command in authorized_keys. EL8 can have Python
+# 3.6 as python3 and a system Python 3.12 with pidfd_send_signal alongside.
+import signal
+alternate = '/usr/bin/python3.12'
+if not hasattr(signal, 'pidfd_send_signal') and sys.executable != alternate and os.access(alternate, os.X_OK):
+    os.execv(alternate, [alternate, '-I', __file__])
 _,mode,action = request.split()
 sys.argv = [sys.argv[0], %r, action, mode]
 if mode=='full':

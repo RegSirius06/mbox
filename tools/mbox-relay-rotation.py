@@ -36,22 +36,46 @@ if exe.is_symlink() or not exe.is_file() or exe.stat().st_uid != os.geteuid():
 expected = exe.stat()
 if expected.st_nlink != 1 or expected.st_mode & 0o022:
     raise SystemExit('ROTATION_REFUSED=unsafe_binary')
-# A SIGUSR1 sent to an older relay would terminate it without draining.
-# The marker is emitted only by the explicitly rotatable binary.
-capability = subprocess.run([str(exe), '--rotation-capability'], capture_output=True,
-                            timeout=10, text=True)
-check = subprocess.run([str(exe), '--check-config'], capture_output=True,
-                       timeout=10, text=True)
-if (capability.returncode or capability.stdout.strip() != 'MBOX_FCGI_IDLE_ROTATE_V1'
-        or check.returncode or check.stdout.strip() != 'MBOX_RELAY_CONFIG_OK'):
-    raise SystemExit('ROTATION_REFUSED=relay_without_idle_retirement_or_invalid_config')
-# A pidfd prevents accidental signalling of a reused PID.
-if not hasattr(os, 'pidfd_open') or not hasattr(signal, 'pidfd_send_signal'):
+# An open /proc/PID directory is a stable signal target on older enterprise
+# kernels that support pidfd_send_signal but lack pidfd_open. Probe signal 0
+# on ourselves first. Never send a signal by numeric PID.
+if not hasattr(signal, 'pidfd_send_signal'):
     raise SystemExit('ROTATION_REFUSED=pidfd_unavailable')
-# Test the kernel and the current security context, including in dry-run.
-probe = os.pidfd_open(os.getpid(), 0)
-signal.pidfd_send_signal(probe, 0)
-os.close(probe)
+native = hasattr(os, 'pidfd_open')
+def pin(pid):
+    if native:
+        return os.pidfd_open(pid, 0)
+    return os.open('/proc/%d' % pid, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+try:
+    probe = pin(os.getpid())
+    try:
+        signal.pidfd_send_signal(probe, 0)
+    finally:
+        os.close(probe)
+except OSError:
+    raise SystemExit('ROTATION_REFUSED=pidfd_unavailable')
+
+# A SIGUSR1 sent to an older relay would terminate it without draining.
+def check_relay(option, marker):
+    result = subprocess.run([str(exe), option], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=10)
+    if result.returncode or result.stdout.strip() != marker:
+        raise SystemExit('ROTATION_REFUSED=relay_without_idle_retirement_or_invalid_config')
+check_relay('--rotation-capability', b'MBOX_FCGI_IDLE_ROTATE_V1')
+check_relay('--check-config', b'MBOX_RELAY_CONFIG_OK')
+
+def exited(fd):
+    # A /proc directory fd cannot be polled. Read through the pinned directory
+    # so a recycled PID cannot be mistaken for the original process.
+    try:
+        status = os.open('stat', os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd)
+        with os.fdopen(status, 'rb') as f:
+            state = f.read(4096).rsplit(b') ', 1)[-1].split()[0]
+        return state in (b'Z', b'X', b'x')
+    except (FileNotFoundError, ProcessLookupError):
+        return True
+
 def matches(entry):
     current = (entry / 'exe').stat()
     return (entry.stat().st_uid == current.st_uid == expected.st_uid
@@ -93,7 +117,7 @@ if not workers:
     raise SystemExit(0)
 pid = workers[0]
 try:
-    fd = os.pidfd_open(pid, 0)
+    fd = pin(pid)
     try:
         # Validate the live executable again after obtaining the pidfd.
         current = os.stat('/proc/%d/exe' % pid)
@@ -113,13 +137,14 @@ FULL = PREAMBLE + r'''
 pinned = []
 poll = select.poll()
 for pid in workers:
-    fd = os.pidfd_open(pid, 0)
+    fd = pin(pid)
     entry = pathlib.Path('/proc') / str(pid)
     if not matches(entry):
         raise SystemExit('ROTATION_REFUSED=worker_changed')
     signal.pidfd_send_signal(fd, 0)
     pinned.append((fd, entry))
-    poll.register(fd, select.POLLIN)
+    if native:
+        poll.register(fd, select.POLLIN)
 if dry:
     print('ROTATION_RESULT=dry_run workers=%d' % len(pinned))
     raise SystemExit(0)
@@ -130,6 +155,11 @@ for fd, entry in pinned:
 pending = {fd for fd, _ in pinned}
 deadline = time.monotonic() + 8
 while pending and time.monotonic() < deadline:
+    if not native:
+        pending = {fd for fd in pending if not exited(fd)}
+        if pending:
+            time.sleep(0.1)
+        continue
     for fd, flags in poll.poll(200):
         if flags & select.POLLIN:
             poll.unregister(fd)
@@ -204,6 +234,24 @@ def remote_error(proc):
         return 'worker_permission'
     if 'python3' in detail and 'not found' in detail:
         return 'python_missing'
+    if 'unexpected keyword argument' in detail and ('capture_output' in detail or "'text'" in detail):
+        return 'remote_python_old'
+    if "can't open file" in detail:
+        return 'remote_helper_missing'
+    if 'TimeoutExpired' in detail:
+        return 'relay_check_timeout'
+    if 'ProcessLookupError' in detail or ('FileNotFoundError' in detail and '/proc/' in detail):
+        return 'worker_changed'
+    if 'OSError: [Errno 38]' in detail:
+        return 'remote_syscall_unavailable'
+    if 'Traceback (most recent call last)' in detail:
+        return 'remote_python_exception'
+    if proc.returncode:
+        return 'remote_exit_'+str(abs(proc.returncode))
+    if not proc.stdout.strip():
+        return 'empty_reply'
+    if any(line.startswith(b'ROTATION_RESULT=') for line in proc.stdout.splitlines()):
+        return 'malformed_result'
     return 'unexpected_reply'
 
 

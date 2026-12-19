@@ -126,7 +126,8 @@ def test_actual_health_path_and_retries(rotator, monkeypatch):
     assert not r.healthy()
 
 
-def test_remote_pidfd_scope(rotator, tmp_path):
+@pytest.mark.parametrize('proc_fd', [False, True])
+def test_remote_pidfd_scope(rotator, tmp_path, proc_fd):
     # Three disposable processes built exclusively for this test. Never use a host relay.
     code = tmp_path / 'fixture.c'
     code.write_text('''#include <stdio.h>
@@ -146,7 +147,8 @@ int main(int argc, char **argv) {
         subprocess.run(['cc','-o',str(path),str(code)], check=True)
         path.chmod(0o700)
     def remote(action):
-        return subprocess.run([sys.executable,'-c',rotator.FULL,str(tmp_path),action,'full'],
+        prefix = "import os\nif hasattr(os, 'pidfd_open'): del os.pidfd_open\n" if proc_fd else ''
+        return subprocess.run([sys.executable,'-c',prefix+rotator.FULL,str(tmp_path),action,'full'],
                               timeout=15, text=True, capture_output=True)
     jobs = []
     try:
@@ -155,7 +157,7 @@ int main(int argc, char **argv) {
             jobs.append(p)
             assert p.stdout.readline() == b'ready\n'
         dry = remote('dry')
-        if not hasattr(os,'pidfd_open') or not hasattr(signal,'pidfd_send_signal'):
+        if not hasattr(signal,'pidfd_send_signal'):
             assert dry.returncode and 'pidfd_unavailable' in dry.stderr
             return
         assert 'dry_run workers=2' in dry.stdout, dry.stderr

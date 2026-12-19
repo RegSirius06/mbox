@@ -47,7 +47,7 @@ def test_key_install_and_restrictions(tmp_path):
         env['SSH_ORIGINAL_COMMAND']=cmd
         result=subprocess.run([sys.executable,'-I',str(d/name)],env=env,capture_output=True,text=True)
         if cmd.endswith(('dry','run')):
-            if not hasattr(os,'pidfd_open') or not hasattr(__import__('signal'),'pidfd_send_signal'):
+            if not hasattr(__import__('signal'),'pidfd_send_signal') and not Path('/usr/bin/python3.12').exists():
                 assert 'pidfd_unavailable' in result.stderr
             else:
                 assert result.returncode==0 and 'ROTATION_RESULT=' in result.stdout,result.stderr
@@ -159,3 +159,58 @@ def test_relay_profiles(tmp_path,monkeypatch):
         with pytest.raises(ValueError):
             web.operation_args(data)
         profile['ssh']='relay@test.invalid'
+
+
+@pytest.mark.parametrize('code, out, err, expected', [
+    (1,b'',b"TypeError: __init__() got an unexpected keyword argument 'capture_output'",'remote_python_old'),
+    (2,b'',b"python3: can't open file '/home/secret'",'remote_helper_missing'),
+    (1,b'',b'OSError: [Errno 38] Function not implemented','remote_syscall_unavailable'),
+    (1,b'',b'ProcessLookupError: [Errno 3] No such process','worker_changed'),
+    (1,b'',b'ROTATION_REFUSED=worker_changed','worker_changed'),
+    (255,b'',b'Permission denied (publickey,password).','ssh_publickey'),
+    (0,b'',b'','empty_reply'),
+    (1,b'ROTATION_RESULT=dry_run workers=2',b'','remote_exit_1'),
+    (0,b'hello\nROTATION_RESULT=dry_run workers=1\n',b'','malformed_result'),
+    (0,b'ROTATION_RESULT=dry_run workers=1\nROTATION_RESULT=dry_run workers=2\n',b'','malformed_result')
+])
+def test_refuse_unconfirmed_reply(monkeypatch,tmp_path,code,out,err,expected):
+    r=setup.r
+    monkeypatch.setattr(r,'key_path',lambda:tmp_path/'not-configured')
+    monkeypatch.setattr(r,'profile',lambda:('user@test.invalid','/web'))
+    monkeypatch.setattr(r.subprocess,'run',lambda *a,**kw: SimpleNamespace(
+        returncode=code,stdout=out,stderr=err+b'\nsecret-data'))
+    with pytest.raises(r.RotationError) as e:
+        r.remote_run(True,'full')
+    assert str(e.value)==expected
+
+
+def test_el8_forced_command_uses_isolated_interpreter(tmp_path):
+    import ast
+    import signal
+    if not hasattr(signal, 'pidfd_send_signal'):
+        pytest.skip('Linux Python with pidfd_send_signal required')
+    source=setup.worker(str(tmp_path))
+    # The initial interpreter parses the entire file before switching.
+    ast.parse(source, feature_version=(3,6))
+    exe=tmp_path/'relay.fcgi'
+    exe.write_text('#!/bin/sh\ncase "$1" in\n--rotation-capability) echo MBOX_FCGI_IDLE_ROTATE_V1;;\n--check-config) echo MBOX_RELAY_CONFIG_OK;;\nesac\n')
+    exe.chmod(0o700)
+    script=tmp_path/'worker.py'
+    # Simulate the EL8 pair: old default Python, then a Python without pidfd_open.
+    alt=tmp_path/'python3.12'
+    alt.symlink_to(sys.executable)
+    stub="""import sys, os, signal
+if sys.executable != %r:
+    del signal.pidfd_send_signal
+elif hasattr(os, 'pidfd_open'):
+    del os.pidfd_open
+assert sys.flags.isolated
+""" % str(alt)
+    script.write_text(stub+source.replace("'/usr/bin/python3.12'",repr(str(alt))))
+    for mode in ('idle','full'):
+        env=dict(os.environ,SSH_ORIGINAL_COMMAND='mbox-rotation '+mode+' dry')
+        proc=subprocess.run([sys.executable,'-I',str(script)],env=env,capture_output=True,text=True,timeout=10)
+        assert proc.returncode==0 and proc.stdout.strip()=='ROTATION_RESULT=dry_run workers=0',proc.stderr
+    script.write_text("import signal\ndef refused(*args): raise PermissionError()\nsignal.pidfd_send_signal=refused\n"+source)
+    proc=subprocess.run([sys.executable,'-I',str(script)],env=env,capture_output=True,text=True,timeout=10)
+    assert proc.returncode!=0 and 'ROTATION_REFUSED=pidfd_unavailable' in proc.stderr
