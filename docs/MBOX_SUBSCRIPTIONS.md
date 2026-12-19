@@ -23,3 +23,9 @@ handle /mbox/sub/* {
 ```
 
 Do not strip the prefix with `handle_path`. Keep token-bearing URLs out of logs and analytics. Validate/reload Caddy separately. Check that an invalid token returns 404. The install command does not restart Origin/QUIC or modify Caddy. See [server setup](SERVER_QUICKSTART.md).
+
+## RC3 and first stable release contract
+
+MBox 1.0.0-rc.3 and 1.0.0 use MBD3 and subscription JSON v2. The embedded profile has its own version. Android sends `X-MBox-Versions: 2` and expects the integer 2 in `version`. No header selects plain v2. An explicit offer without a common version returns HTTP 406. Beta subscription v1 is retired. For a v1 cache, save the URL and confirm the trusted endpoint serves v2. Stop the VPN, remove only that v1 entry and reimport the verified URL. An in-place refresh requires a readable cache for identity checks.
+
+Starting with 1.0.0, test each stable release with every earlier stable release in both directions. Old clients must receive compatible subscriptions from new servers and new clients must read old servers. Unknown optional fields may be ignored. Negotiate mandatory features explicitly. If a client cannot meet an access policy, explain the refusal and keep restrictions enforced. Prereleases are outside this guarantee.

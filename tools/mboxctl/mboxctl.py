@@ -1374,6 +1374,14 @@ def user_rename(args):
     con=db_connect(); ts=now()
     try:
         with con:
+            if args.id==args.new_id:
+                die('Choose a different user ID')
+            tables={row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'subscription_tokens' in tables:
+                con.execute("UPDATE subscription_tokens SET revoked_at=? WHERE user_id IN (?,?) AND revoked_at IS NULL",
+                            (int(time.time()),args.id,args.new_id))
+            if 'subscription_primary' in tables:
+                con.execute("DELETE FROM subscription_primary WHERE user_id IN (?,?)",(args.id,args.new_id))
             con.execute("UPDATE users SET id=?, label=CASE WHEN label=? THEN ? ELSE label END, updated_at=? WHERE id=?",
                         (args.new_id,args.id,args.new_id,ts,args.id))
     except sqlite3.IntegrityError:
@@ -1427,7 +1435,10 @@ def link_inspect(args):
     print(json.dumps(obj,indent=2,ensure_ascii=False))
 
 def config_upgrade(args):
-    require_root(); cp=load_conf(); ensure_origin_hmac_key(cp); validate_config(cp); save_conf(cp)
+    require_root(); cp=load_conf(); ensure_origin_hmac_key(cp)
+    if cp['cover']['status_file']=='/run/mbox-cover-status.json':
+        cp['cover']['status_file']='/run/mbox/cover-status.json'
+    validate_config(cp); save_conf(cp)
     print(f"config upgraded: {CONF}")
 
 
@@ -1467,6 +1478,8 @@ def cover_status(args):
     print(f"path={cp['cover']['path']}")
     print(f"max_rps={cp['cover']['max_rps']} max_requests_per_hour={cp['cover']['max_requests_per_hour']}")
     p=Path(cp['cover']['status_file'])
+    if str(p)=='/run/mbox-cover-status.json':
+        print('LEGACY_STATUS_PATH: mboxctl config set cover.status_file /run/mbox/cover-status.json (restarts Origin)')
     if not p.exists():
         print(f"runtime_status=unavailable ({p})")
         return
@@ -2273,7 +2286,8 @@ def _relay_ssh_call(host, script, args, data=None, retry_transport=0):
     wire = str(len(source)).encode('ascii') + b'\n' + source + (data or b'')
     for attempt in range(retry_transport + 1):
         try:
-            result = subprocess.run(['ssh', '-T', '-o', 'ConnectTimeout=15',
+            batch = ['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes'] if os.environ.get('MBOX_ADMIN_BATCH')=='1' else []
+            result = subprocess.run(['ssh', '-T', *batch, '-o', 'ConnectTimeout=15',
                                      '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3',
                                      host, cmd], input=wire, check=True,
                                     timeout=180, stdout=subprocess.PIPE,
@@ -2361,7 +2375,11 @@ def relay_rotation(args):
         argv += ['--mode', args.mode]
     if args.hours is not None:
         argv += ['--hours', str(args.hours)]
-    rotation_module().run(argv)
+    module = rotation_module()
+    try:
+        module.run(argv)
+    except module.RotationError as exc:
+        die('ROTATION_FAILED='+str(exc))
 
 
 def relay_deploy(args):
@@ -2696,7 +2714,7 @@ def backup_files(directory=Path("/root")):
     files=[]
     for pattern in ("mbox-backup-*.tar.gz","mbox-preinstall-*.tar.gz","mbox-pre-reinit-*.tar.gz"):
         files.extend(directory.glob(pattern))
-    return sorted({p.resolve() for p in files if p.is_file()}, key=lambda p:p.stat().st_mtime, reverse=True)
+    return sorted({p.absolute() for p in files if p.is_file() and not p.is_symlink()}, key=lambda p:p.stat().st_mtime, reverse=True)
 
 
 def backup_list(args):

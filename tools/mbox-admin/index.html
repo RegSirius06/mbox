@@ -96,6 +96,17 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 @media(max-width:800px){body{padding:0!important}.mbox-rail{position:sticky;top:0;left:auto;bottom:auto;width:100%;height:auto;padding:10px 12px;flex-direction:row;align-items:center;gap:10px;border-right:0;border-bottom:1px solid var(--mbox-edge)}.mbox-brand{padding:0}.mbox-mark{height:32px;flex-basis:32px;font-size:18px;border-radius:9px}.mbox-brand strong{font-size:15px}.mbox-brand small,.mbox-rail-foot{display:none!important}.mbox-rail #mbox-nav{display:flex;flex:1;overflow:auto;gap:4px;white-space:nowrap}.mbox-rail #mbox-nav button{width:auto;min-width:max-content;font-size:12px;padding:8px 10px}body>header{padding-top:16px}#mbox-overview .mbox-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#app .configrow{grid-template-columns:1fr}#app section{padding:16px}}
 @media(max-width:460px){.mbox-rail{flex-wrap:wrap}.mbox-rail #mbox-nav{flex-basis:100%;width:100%}#mbox-overview .mbox-cards{grid-template-columns:1fr}#mbox-overview .mbox-pane{padding:15px}}
 
+#operations .opgrid,#quota .opgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-block:16px}
+#operations label,#quota label{display:grid;gap:7px;min-width:0;font-size:13px;color:var(--mbox-muted)}
+#operations select,#operations input,#quota input{box-sizing:border-box;width:100%;min-width:0}
+#operations pre,#quota pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42vh;overflow:auto}
+#opOut:empty{display:none}
+#quota{width:min(580px,88vw);padding:24px;color:var(--mbox-ink);background:var(--mbox-panel);border:1px solid var(--mbox-edge);border-radius:18px}
+#quota::backdrop{background:#050a14bd}
+#quota button,#operations button{margin:4px 6px 4px 0}
+#quotaSave,#opRun{background:#89e4c5;color:#073b31;font-weight:650}
+#quotaUsed{padding:14px;background:var(--mbox-panel2);border-radius:10px;line-height:1.75}
+#opHelp{line-height:1.65}
 </style>
 <aside class="mbox-rail" aria-label="MBox Admin">
   <div class="mbox-brand"><div class="mbox-mark" aria-hidden="true">M</div><div><strong>MBox</strong><small>CONTROL CENTER · rc.3</small></div></div>
@@ -105,6 +116,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
     <button type="button" data-mbox-tab="subscriptions">Подписки</button>
     <button type="button" data-mbox-tab="configuration">Конфигурация</button>
     <button type="button" data-mbox-tab="monitoring">Мониторинг</button>
+    <button type="button" data-mbox-tab="operations">Управление</button>
     <button type="button" data-mbox-tab="diagnostics">Диагностика</button>
   </nav>
   <div class="mbox-rail-foot"><span>●</span> Панель администратора<br>SSH (рекомендуется) · HTTPS-домен (по настройке)<br><a href="https://t.me/github_mailbox" target="_blank" rel="noopener noreferrer">Сообщество MBox</a></div>
@@ -167,6 +179,30 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <p id="cfgStatus" role="status"></p>
 <small>Путь подписки: поле <code>subscription.public_url</code>. Например <code>https://lupka.zalupka.fun/api/v2</code>. При изменении старые ссылки перестанут открываться — новые адреса нужно отправить пользователям.</small>
 </section>
+<section data-mbox-panel="operations" id="operations">
+<h2>Управление MBox</h2>
+<p class="quiet">Состояние и обслуживание действующей установки. Для доступа к релею используется сохранённый профиль SSH.</p>
+<form id="opForm"><div class="opgrid">
+<label>Раздел<select id="opGroup"></select></label>
+<label>Действие<select id="opChoice"></select></label></div>
+<div class="opgrid" id="opParams"></div>
+<p class="quiet" id="opHelp"></p>
+<button type="submit" id="opRun" disabled>Выполнить</button>
+<button type="button" id="opClear">Очистить результат</button></form>
+<pre id="opOut" aria-live="polite"></pre>
+</section>
+<dialog id="quota" aria-labelledby="quotaTitle">
+<h2 id="quotaTitle">Устройства и трафик</h2>
+<pre id="quotaUsed" aria-live="polite"></pre>
+<p class="quiet">Ноль снимает ограничение. Лимит устройств действует на установки приложения. Одновременные подключения настраиваются отдельно.</p>
+<form id="quotaForm"><div class="opgrid">
+<label>Устройства · от 0 до 64<input id="quotaDevices" type="number" step="1" min="0" max="64" required></label>
+<label>Общий трафик · байты<input id="quotaBytes" inputmode="numeric" pattern="[0-9]{1,19}" required></label></div>
+<button id="quotaSave">Сохранить</button>
+<button type="button" id="quotaTraffic">Обнулить трафик</button>
+<button type="button" id="quotaReset">Освободить места</button>
+<button type="button" id="quotaClose">Закрыть</button></form>
+</dialog>
 <section data-mbox-panel="diagnostics"><h2>Состояние системы</h2><div class="row"><select id="ctlcommand"><option value="doctor">Проверить состояние</option><option value="resources">Ресурсы и лимиты</option><option value="db-check">Проверить базу</option><option value="user-list">Список клиентов</option><option value="user-count">Количество клиентов</option><option value="version">Версия MBox</option></select><button id="runctl">Выполнить</button></div><pre id="ctloutput" style="white-space:pre-wrap"></pre><small>Проверки не изменяют настройки и не перезапускают VPN.</small></section>
 <section data-mbox-panel="monitoring"><h2>Мониторинг REG.RU</h2>
 <p>CPU FastCGI (% одного ядра), суммарный RSS и слоты. Не тарифная статистика REG.RU. Автоматического опроса нет. CPU — нижняя оценка: короткоживущие workers могут не попасть в измерения.</p>
@@ -189,7 +225,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 let csrf='',loggedIn=false;
 const $=id=>document.getElementById(id);
 const setmsg=(s,bad=false)=>{$('message').textContent=s;$('message').className=bad?'error':'good'};
-const showLogin=()=>{monCancelPoll();monRows=[];loggedIn=false;csrf='';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden');$('link').value='';$('secretbox').classList.add('hidden')};
+const showLogin=()=>{$('quota').close();$('opOut').textContent='';$('secretqr').removeAttribute('src');monCancelPoll();monRows=[];loggedIn=false;csrf='';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden');$('link').value='';$('secretbox').classList.add('hidden')};
 const positiveDays=s=>{const v=String(s).trim();if(!/^[0-9]+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<1||Number(v)>3650)throw Error('Укажите целое число дней от 1 до 3650');return Number(v)};
 const sessionLimit=s=>{const v=String(s).trim();if(!/^(?:-1|[0-9]+)$/.test(v)||!Number.isSafeInteger(Number(v))||(Number(v)!==-1&&(Number(v)<1||Number(v)>10000)))throw Error('Лимит: от 1 до 10000 или -1 без ограничений');return Number(v)};
 async function req(path,data){
@@ -284,12 +320,13 @@ async function refresh({quiet=false}={}){
    cell(tr,u.max_sessions===-1?'∞':u.max_sessions===0?'По умолч.':u.max_sessions);
    cell(tr,u.expires_at||'∞');cell(tr,u.subscription_count??0);
    const td=document.createElement('td');
-   const actions=[['Профиль','link'],['Показать подписку','sub_issue'],['Отозвать подписки','sub_revoke'],[u.enabled?'Выключить':'Включить',u.enabled?'disable':'enable'],['Продлить','renew'],['Без срока','expiry_clear'],['Лимит','limit'],['Сменить ключ','rotate'],['Удалить','delete']];
+   const actions=[['Устройства и трафик','limits'],['Профиль','link'],['App Link','app_link'],['Показать подписку','sub_issue'],['Отозвать подписки','sub_revoke'],[u.enabled?'Выключить':'Включить',u.enabled?'disable':'enable'],['Продлить','renew'],['Без срока','expiry_clear'],['Сессии','limit'],['Сменить ключ','rotate'],['Удалить','delete']];
    for(const [label,a] of actions){
     const b=document.createElement('button');b.textContent=label;b.style.margin='2px';
     b.onclick=async()=>{
       const d={action:a,id:u.id};
-       if(a==='link'){
+       if(a==='limits'){openQuota(u.id);return}
+       if(a==='link'||a==='app_link'){
          const id=prompt('Укажи ID выхода (например dk или kz):','');
          if(id===null)return;
          if(!/^[a-z][a-z0-9_-]{0,15}$/.test(id)){setmsg('Неверный ID выхода',true);return}
@@ -498,7 +535,89 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('link').va
 $('close').onclick=()=>{$('link').value='';$('secretqr').removeAttribute('src');$('secretqr').classList.add('hidden');$('secretbox').classList.add('hidden')};
 
 // MBOX_BETA43_POLISH: navigation only; never changes API requests or privileges.
+let quotaId='',quotaEpoch=0;
+function openQuota(id){
+ quotaId=id;
+ $('quotaTitle').textContent='Лимиты · '+id;
+ $('quotaDevices').value=$('quotaBytes').value='';
+ $('quota').showModal();
+ quotaRequest('status');
+}
+async function quotaRequest(op){
+ const id=quotaId,data={action:'limits',op,id};
+ if(op!=='status'){
+   const message=op==='reset-devices'?'Все установки потеряют регистрацию.':op==='reset-traffic'?'Счётчик трафика вернётся к нулю.':'Новые лимиты действуют сразу. Нулевые значения отключают лимиты.';
+   if(!confirm(id+' · '+message+' Продолжить?'))return;
+   data.confirm_id=id;
+ }
+ if(op==='set'){data.devices=Number($('quotaDevices').value);data.bytes=$('quotaBytes').value}
+ const epoch=++quotaEpoch;
+ const lock=v=>['quotaSave','quotaReset','quotaTraffic','quotaDevices','quotaBytes'].forEach(k=>$(k).disabled=v);
+ lock(true);$('quotaUsed').textContent='Получаем данные Origin…';
+ try{
+   const r=await req('/api/action',data);
+   if(epoch!==quotaEpoch||!loggedIn)return;
+   $('quotaDevices').value=r.device_limit;$('quotaBytes').value=r.traffic_limit_bytes;
+   const amount=n=>BigInt(n).toLocaleString('ru-RU')+' Б';
+   $('quotaUsed').textContent='Устройства   '+(r.device_limit==='0'?'без ограничения':r.device_used+' из '+r.device_limit)+'\nТрафик   '+(r.traffic_limit_bytes==='0'?'без ограничения':amount(r.traffic_used_bytes)+' из '+amount(r.traffic_limit_bytes))+(r.exhausted?' · исчерпан':'');
+   lock(false);
+ }catch(e){if(epoch===quotaEpoch){$('quotaUsed').textContent=e.message;if(op!=='status')lock(false)}}
+}
+$('quota').onclose=()=>{quotaEpoch++;quotaId='';$('quotaUsed').textContent=''};
+$('quotaClose').onclick=()=>$('quota').close();
+$('quotaForm').onsubmit=e=>{e.preventDefault();quotaRequest('set')};
+$('quotaReset').onclick=()=>quotaRequest('reset-devices');
+$('quotaTraffic').onclick=()=>quotaRequest('reset-traffic');
+let opList=[],opBusy=false;
+const currentOp=()=>opList.find(x=>x.key===$('opChoice').value);
+function renderOperation(){
+ const op=currentOp();if(!op)return;
+ $('opParams').replaceChildren();$('opOut').textContent='';
+ for(const [name,[label,init]] of Object.entries(op.fields)){
+   const wrap=document.createElement('label');wrap.textContent=label;
+   const el=document.createElement(Array.isArray(init)?'select':'input');el.name=name;el.required=true;
+   if(Array.isArray(init))init.forEach(v=>el.add(new Option(v==='random'?'Случайный':v,v)));
+   else if(name==='date')el.placeholder=init;else el.value=init;
+   wrap.append(el);$('opParams').append(wrap);
+ }
+ const notes={profile:'Будет применён профиль /etc/mbox-admin/relay-target.json. Проверьте владельца и ключ хоста на VPS.',deploy:'Возможен разрыв HTTPS. Сначала проверьте пакет. Нужен отдельный доступ SSH для деплоя.',rollback:'Укажите ID копии из результата деплоя. Возможен разрыв HTTPS.',rename:'Выдайте новую ссылку после переименования. Если старая ссылка утекла, также смените ключ пользователя.',prune:'Сначала выполните предпросмотр. Удаление архивов необратимо.',create:'Архив включает конфигурацию и SQLite. Состояние лимитов в /var/lib/mbox-access сохраните отдельно.',logs:'Показаны только разрешённые категории событий без содержимого журнала.',stop:'Остановит VPN для всех пользователей. Подготовьте независимый доступ к VPS.',custom:'Используется доверенная статическая сборка root в /srv/mbox-import.'};
+ $('opHelp').textContent=notes[op.key]||(op.confirm?'Действие изменяет состояние системы или создаёт нагрузку. Потребуется подтверждение.':'Результат доступен только в текущем сеансе.');
+ $('opRun').textContent=op.confirm?'Подтвердить действие':'Выполнить';$('opRun').disabled=opBusy;
+}
+function renderGroup(){
+ $('opChoice').replaceChildren();
+ for(const x of opList.filter(x=>x.group===$('opGroup').value))$('opChoice').add(new Option(x.title,x.key));
+ renderOperation();
+}
+$('opGroup').onchange=renderGroup;$('opChoice').onchange=renderOperation;
+$('opClear').onclick=()=>{$('opOut').textContent=''};
+async function loadOps(){
+ if(opList.length)return;
+ try{
+   const r=await req('/api/action',{action:'catalog'});if(!loggedIn)return;
+   opList=r.ops;$('opGroup').replaceChildren();
+   for(const g of new Set(opList.map(x=>x.group)))$('opGroup').add(new Option(g,g));
+   renderGroup();
+ }catch(e){$('opOut').textContent=e.message}
+}
+$('opForm').onsubmit=async e=>{
+ e.preventDefault();const op=currentOp();if(!op||opBusy)return;
+ const data={action:'operation',key:op.key,params:Object.fromEntries(new FormData(e.target))};
+ if(op.confirm){
+   const code=prompt(op.title+' · '+Object.values(data.params).join(' ')+'\nДля подтверждения введите '+op.key);
+   if(code!==op.key)return;
+   data.confirm=code;
+ }
+ opBusy=true;$('opOut').textContent='Выполняется…';
+ $('opRun').disabled=$('opGroup').disabled=$('opChoice').disabled=true;
+ try{
+   const r=await req('/api/action',data);
+   if(loggedIn)$('opOut').textContent=op.title+'\n'+r.output;
+ }catch(e){if(loggedIn)$('opOut').textContent=e.message}
+ finally{opBusy=false;$('opRun').disabled=$('opGroup').disabled=$('opChoice').disabled=false}
+};
 function mboxAdminSelectTab(name){
+  if(name==="operations")loadOps();
   document.querySelectorAll('[data-mbox-panel]').forEach(panel=>
     panel.classList.toggle('mbox-tab-hidden',panel.dataset.mboxPanel!==name));
   document.querySelectorAll('[data-mbox-tab]').forEach(button=>{
@@ -533,7 +652,7 @@ function monRender(j){
  $('mon-charts').replaceChildren(monGraph('CPU FastCGI','cpu_pct','%'),monGraph('RSS FastCGI','rss_kib',' МиБ',1/1024),monGraph('Активные слоты','active_slots',''));
  $('mon-start').disabled=$('mon-snapshot').disabled=j.state==='running';$('mon-stop').disabled=j.state!=='running';$('mon-export').disabled=!monRows.length;
 }
-const rotNames={ENABLED:'Включено',MODE:'Режим',INTERVAL_HOURS:'Интервал, ч',DEPLOY:'Деплой UTC',RESTART:'Перезапуск UTC',NEXT:'Следующий UTC',WORKERS:'Завершено',HEALTH:'Проверка HTTPS',ERROR:'Ошибка',STATE:'Состояние'};
+const rotNames={ANCHOR:'Точка отсчёта UTC',ENABLED:'Включено',MODE:'Режим',INTERVAL_HOURS:'Интервал, ч',DEPLOY:'Деплой UTC',RESTART:'Перезапуск UTC',NEXT:'Следующий UTC',WORKERS:'Завершено',HEALTH:'Проверка HTTPS',ERROR:'Ошибка',STATE:'Состояние'};
 const rotButtons=document.querySelectorAll('[data-rotate]');
 rotButtons.forEach(button=>button.onclick=async()=>{
  const op=button.dataset.rotate,mode=$('rotmode').value,hours=Number($('rothours').value);
@@ -550,7 +669,7 @@ rotButtons.forEach(button=>button.onclick=async()=>{
      if(op==='status'&&key==='INTERVAL_HOURS')$('rothours').value=v;
      return (rotNames[key]||key)+' · '+v;
    }).join('\n');
- }catch(e){$('rotstatus').textContent=e.message}
+ }catch(e){$('rotstatus').textContent=e.message.includes('ssh_publickey')?'REG.RU отклонил SSH-ключ. Настройте ключ ротации на Origin. Деплой повторять не нужно.':e.message}
  finally{rotButtons.forEach(b=>b.disabled=false)}
 });
 async function monRead(epoch){try{const j=await req('/api/monitor');if(epoch!==monEpoch||!loggedIn)return;monRender(j);if(j.state==='running')monTimer=setTimeout(()=>monRead(epoch),2500)}catch(e){if(epoch===monEpoch)$('mon-state').textContent=e.message}}

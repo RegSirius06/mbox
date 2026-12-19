@@ -202,6 +202,149 @@ def load_password(path):
     return bytes.fromhex(d['salt']), bytes.fromhex(d['digest'])
 
 
+# Browser uses a closed command catalogue. Never interpret a command line from HTTP.
+# id -> (section, title, fixed argv with optional typed placeholders, confirmation)
+OPS = {}
+def operation(group, key, title, argv, confirm=False):
+    OPS[key] = (group,title,argv.split(),confirm)
+
+for key,title,cmd in (
+    ('server-status','Состояние службы','server status'),('admin-status','Состояние панели','admin status'),
+    ('status','Общий статус','status'),('validate','Проверить конфигурацию','config validate'),
+    ('logs','События службы','logs --lines 80'),('paths','Файлы Origin','origin paths'),
+    ('caddy','Фрагмент Caddy для Origin','origin caddy'),('db','Проверить базу','db check'),
+    ('assetlinks','Android Asset Links','android assetlinks --sha256-cert :fingerprint')):
+    operation('Сервер',key,title,cmd)
+for key,title,cmd in (
+    ('start','Запустить Origin','server start'),('restart','Перезапустить Origin','server restart'),
+    ('stop','Остановить Origin','server stop'),('sync','Синхронизировать конфигурацию','sync'),
+    ('upgrade','Обновить формат конфигурации','config upgrade'),('vacuum','Уплотнить SQLite','db vacuum')):
+    operation('Сервер',key,title,cmd,True)
+for name,title in [('status','Состояние'),('test','Проверить маршрут'),('enable','Включить и перезапустить Origin'),
+                   ('disable','Отключить и перезапустить Origin'),('simulate','Симуляция без сетевых запросов')]:
+    operation('Фоновый трафик','cover-'+name,title,'cover '+name+(' --hours :hours' if name=='simulate' else ''),name in ('enable','disable'))
+for key,title,cmd,change in (
+    ('site','Текущий сайт','site status',False),('verify','Проверить публикацию','site verify :target',False),
+    ('choose','Сменить сайт Origin','site set :theme',True),('custom','Импорт из /srv/mbox-import','site set --from-dir /srv/mbox-import',True),
+    ('restore','Вернуть предыдущий сайт Origin','site rollback',True),
+    ('check-caddy','Проверить маршрут Caddy','site caddy',False),('apply-caddy','Применить маршрут Caddy','site caddy --apply',True),
+    ('preview','Проверить сайт REG.RU','site relay :relaytheme',False),
+    ('publish','Опубликовать на REG.RU','site relay :relaytheme --apply',True),
+    ('undo','Откатить сайт REG.RU','site relay-rollback --apply',True)):
+    operation('Сайты',key,title,cmd,change)
+for key,title,cmd,change in (
+    ('test','Запрос без авторизации','relay test',False),('stats','Процессы и слоты','relay stats',False),
+    ('state','Проверить деплой','relay status',False),('files','Локальные пути','relay paths',False),
+    ('plan','Проверить пакет без отправки','relay deploy --dry-run',False),
+    ('bundle','Собрать пакет на VPS','relay bundle',True),('deploy','Развернуть на сохранённом хосте','relay deploy',True),
+    ('rollback','Восстановить резервную копию релея','relay rollback --backup-id :backupid',True),
+    ('profile','Выбрать заранее проверенный профиль SSH','relay configure',True),
+    ('bench','Тест нагрузки на собственный /health · 40 запросов','relay bench --confirm --requests 40 --rps 4',True),
+    ('uninstall','Удалить таймер и службу ротации','relay rotation uninstall',True)):
+    operation('Релей',key,title,cmd,change)
+for key,title,cmd,change in (
+    ('list','Список копий','backup list',False),('create','Создать и проверить','backup create',True),
+    ('verify-copy','Проверить архив','backup verify :archive',False),
+    ('preview-prune','Предпросмотр очистки','backup prune --keep :keep --dry-run',False),
+    ('prune','Удалить старые копии','backup prune --keep :keep',True)):
+    operation('Архивы',key,title,cmd,change)
+for key,title,cmd,change in (
+    ('user','Карточка пользователя','user show :id',False),('rename','Переименовать и отозвать старые ссылки подписки','user rename :id :newid',True),
+    ('expiry','Установить точную дату окончания','user expiry :id --at :date',True),
+    ('import-users','Импорт /etc/mbox-admin/users.csv','user import /etc/mbox-admin/users.csv',True),
+    ('export-users','Экспорт активных профилей в /root','user export --all-enabled --egress-id :egress',True),
+    ('inspect','Проверить профиль без PSK','link inspect /etc/mbox-admin/profile.mbox --redact',False)):
+    operation('Пользователи',key,title,cmd,change)
+
+THEMES = ['nebosvod','pulse','duet','pigment','takt']
+FIELDS = {
+    'theme':('Сайт',['random']+THEMES),'relaytheme':('Сайт',THEMES),'target':('Где проверить',['origin','relay']),
+    'hours':('Часы, 1–168','24'),'keep':('Сколько последних оставить','3'),
+    'id':('ID пользователя',''),'newid':('Новый ID',''),'date':('Дата с часовым поясом','2027-01-01T00:00:00Z'),
+    'egress':('ID выхода',''),'fingerprint':('SHA-256 сертификата Android',''),
+    'backupid':('ID копии релея','latest'),'archive':('Имя архива в /root','')}
+
+
+def op_field(name,value):
+    if not isinstance(value,str) or not value or len(value)>180:
+        raise ValueError('Проверьте поле '+name)
+    if name in ('id','newid'):
+        return validate_uid(value)
+    if name in ('hours','keep'):
+        if not re.fullmatch('[1-9][0-9]{0,2}',value) or int(value)>168:
+            raise ValueError('Допустимо от 1 до 168')
+        return value
+    if name=='archive':
+        if not re.fullmatch(r'mbox-(?:backup|preinstall|pre-reinit)-[a-zA-Z0-9_-]+\.tar\.gz',value):
+            raise ValueError('Требуется имя резервной копии MBox')
+        return '/root/'+value
+    if name in ('theme','relaytheme','target'):
+        if value not in FIELDS[name][1]:
+            raise ValueError('Неизвестный вариант')
+    elif not re.fullmatch({'egress':'[a-z][a-z0-9_-]{0,15}','fingerprint':'(?:[a-fA-F0-9]{2}:?){31}[a-fA-F0-9]{2}',
+                           'date':r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{5,8}(?:Z|[+-][0-9]{2}:[0-9]{2})',
+                           'backupid':'latest|[0-9]{8}-[0-9]{6}-[a-f0-9]{8}'}[name],value):
+        raise ValueError('Неверный формат поля '+name)
+    return value
+
+
+def operation_args(data):
+    key=data.get('key')
+    if not isinstance(key,str) or key not in OPS:
+        raise ValueError('Неизвестное действие')
+    _,_,template,change=OPS[key]
+    if change and data.get('confirm')!=key:
+        raise ValueError('Подтвердите действие')
+    params=data.get('params',{})
+    if not isinstance(params,dict) or set(params)!={arg[1:] for arg in template if arg.startswith(':')}:
+        raise ValueError('Проверьте параметры')
+    args=[op_field(arg[1:],params[arg[1:]]) if arg.startswith(':') else arg for arg in template]
+    if key=='export-users':
+        args+=['--output','/root/mbox-profiles-'+secrets.token_hex(8)+'.tar.gz']
+    if key in ('profile','rollback'):
+        path=Path('/etc/mbox-admin/relay-target.json' if key=='profile' else '/etc/mbox/relay-deploy.json')
+        if not path.is_file() or path.is_symlink() or path.stat().st_uid or path.stat().st_mode & 0o022:
+            raise ValueError('Нужен проверенный профиль root на VPS')
+        profile=json.loads(path.read_bytes())
+        for option,field in [('--ssh','ssh'),('--remote-dir','remote_dir'),('--remote-private-dir','remote_private_dir')]:
+            value=profile.get(field)
+            pattern=r'[A-Za-z0-9_.]+[A-Za-z0-9_.-]*@[A-Za-z0-9][A-Za-z0-9.-]*' if field=='ssh' else r'/[A-Za-z0-9_./-]+'
+            if not isinstance(value,str) or not re.fullmatch(pattern,value) or '..' in value.split('/'):
+                raise ValueError('Недопустимый профиль')
+            args+=[option,value]
+    return args
+
+
+def run_operation(ctl,data):
+    if not os.path.isabs(ctl):
+        raise ValueError('Invalid CLI')
+    args=operation_args(data)
+    # The panel has ProtectHome and a read-only system. Invoke only this validated argv.
+    proc=subprocess.run(['/usr/bin/systemd-run','--quiet','--wait','--pipe','--collect',
+          '--property=RuntimeMaxSec=240','--property=UMask=0077','--setenv=MBOX_ADMIN_BATCH=1',
+          ctl,*args],capture_output=True,text=True,timeout=250,stdin=subprocess.DEVNULL)
+    if proc.returncode:
+        raise RuntimeError('Operation failed')
+    output=proc.stdout.strip()
+    if data['key']=='user':
+        person=json.loads(output)
+        output=json.dumps({k:person.get(k) for k in ('id','state','expires_at','session_limit','created_at')},indent=2)
+    if data['key']=='inspect':
+        profile=json.loads(output)
+        output=json.dumps({'v':profile.get('v'),'egress_id':profile.get('transport',{}).get('egress_id')})
+    if data['key'] in ('logs','status','server-status'):
+        # Never pass free-form journal entries, headers or URLs to the browser.
+        lines=[]
+        for line in output.splitlines():
+            match=re.search(r'\b(?:Active: (?:active|inactive|failed)|COVER (?:enabled|disabled)|SHUTDOWN (?:signal|complete)|(?:ACTIVE_SESSIONS|WORKERS|REQUESTS)=[0-9]+)\b',line)
+            if match:
+                lines.append(match[0])
+        output='\n'.join(lines) or 'Нет событий для безопасного отображения'
+    if data['key']=='export-users':
+        output=args[-1]
+    return output[:16000] or 'Готово'
+
+
 class AdminConfig:
     def __init__(self, ctl, db, status, password_path, quic_url='', quic_ca_file=''):
         self.ctl, self.db, self.status = str(ctl), str(db), str(status)
@@ -271,6 +414,9 @@ class AdminConfig:
                                '--property=RuntimeMaxSec=210', *args], text=True, capture_output=True,
                               timeout=220, stdin=subprocess.DEVNULL)
         if proc.returncode:
+            error=re.search(r'ROTATION_FAILED=([a-z0-9_]{1,64})\b',proc.stderr or '')
+            if error:
+                raise ValueError('ROTATION_FAILED='+error.group(1))
             raise RuntimeError('Relay maintenance failed')
         return [s for s in proc.stdout.splitlines() if
                 re.fullmatch(r'(?:RELAY_ROTATION_[A-Z_]+|ROTATION_RESULT|RELAY_HEALTH)=[A-Za-z0-9=.:+ _-]{1,90}',s)]
@@ -330,11 +476,37 @@ class AdminConfig:
         return result
 
     def execute(self, action, data):
+        if action=='catalog':
+            return dict(ops=[dict(key=key,group=g,title=t,confirm=change,
+                             fields={a[1:]:FIELDS[a[1:]] for a in args if a.startswith(':')})
+                      for key,(g,t,args,change) in OPS.items()])
+        if action=='operation':
+            return dict(output=run_operation(self.ctl,data))
+        if action=='limits':
+            uid=validate_uid(data.get('id'))
+            op=data.get('op')
+            cmd=['user','limits',uid]
+            if op!='status':
+                if data.get('confirm_id')!=uid:
+                    raise ValueError('Подтвердите ID пользователя')
+                if op=='set':
+                    devices=data.get('devices')
+                    amount=data.get('bytes')
+                    if type(devices)!=int or not 0<=devices<=64 or not isinstance(amount,str) or not re.fullmatch('[0-9]{1,19}',amount) or int(amount)>=2**63:
+                        raise ValueError('Устройства 0–64, трафик в байтах до 2⁶³−1')
+                    cmd+=['--devices',str(devices),'--bytes',amount]
+                elif op in ('reset-traffic','reset-devices'):
+                    cmd+=['--'+op]
+                else:
+                    raise ValueError('Неизвестная операция')
+            out=json.loads(self.run(*cmd))
+            return {k:str(out[k]) for k in ('device_limit','device_used','traffic_limit_bytes','traffic_used_bytes')} | {'exhausted':'traffic_limit' in out['reasons']}
         if action == 'config_apply':
             return config_ui.apply(data.get('revision'), data.get('changes'), data.get('confirm'))
         if action == 'qr_encode':
             link = data.get('link')
-            if not isinstance(link, str) or len(link) > 32000 or '\n' in link or '\r' in link or not (link.startswith('mbox://') or (link.startswith(config_ui.snapshot()['subscription_url'] + '/') and re.fullmatch(r'[A-Za-z0-9_-]{42,48}', link.rsplit('/',1)[-1]) is not None)):
+            app_url = isinstance(link,str) and re.fullmatch(r'https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/mbox/provision#profile=mbox%3A%2F%2F[A-Za-z0-9%._~-]+',link)
+            if not isinstance(link, str) or len(link) > 32000 or '\n' in link or '\r' in link or not (app_url or link.startswith('mbox://') or (link.startswith(config_ui.snapshot()['subscription_url'] + '/') and re.fullmatch(r'[A-Za-z0-9_-]{42,48}', link.rsplit('/',1)[-1]) is not None)):
                 raise ValueError('Only MBox profile or subscription links may be encoded')
             try:
                 result = subprocess.run(['qrencode', '-8', '-t', 'PNG', '-o', '-', '-s', '5'],
@@ -481,15 +653,15 @@ class AdminConfig:
             if data.get('confirm_id') != uid:
                 raise ValueError('Deletion requires the exact user ID as confirmation')
             return self.run('user', 'delete', uid, '--yes')
-        if action == 'link':
+        if action in ('link','app_link'):
             egress = data.get('egress_id')
             if not isinstance(egress, str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,15}', egress):
                 raise ValueError('Select an explicit egress ID')
-            cmd = ['user', 'link', uid, '--egress-id', egress]
+            cmd = ['user', 'link' if action=='link' else 'app-link', uid, '--egress-id', egress]
             if self.quic_url:
                 cmd += ['--quic-url', self.quic_url, '--quic-ca-file', self.quic_ca_file]
             link = self.run(*cmd)
-            if not link.startswith('mbox://') or '\n' in link or len(link) > 32768:
+            if not link.startswith('mbox://' if action=='link' else 'https://') or '\n' in link or len(link) > 32768:
                 raise RuntimeError('Invalid provisioning output from mboxctl')
             return link
         raise ValueError('Unknown action')
@@ -662,7 +834,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/rotation':
             try:
                 return self.respond(200, {'lines': ADMIN.rotation(data)})
-            except ValueError:
+            except ValueError as exc:
+                if str(exc).startswith('ROTATION_FAILED='):
+                    return self.respond(503,{'error':str(exc)})
                 return self.respond(400, {'error': 'Недопустимый режим или интервал'})
             except (OSError, RuntimeError, subprocess.SubprocessError):
                 return self.respond(503, {'error': 'Операция не подтверждена. Проверьте статус ротации и журнал systemd.'})
@@ -670,10 +844,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(404, {'error': 'Not found'})
         try:
             action = data.get('action')
-            if not isinstance(action, str) or action not in {'add','add_batch','enable','disable','revoke','rotate','renew','limit','expiry_clear','delete','delete_batch','link','sub_issue','sub_revoke','endpoint_list','endpoint_set','endpoint_delete','exit_list','exit_set','exit_delete','ctl_read','config_apply','qr_encode','subscription_name_get','subscription_name_set'}:
+            if not isinstance(action, str) or action not in {'catalog','operation','limits','app_link','add','add_batch','enable','disable','revoke','rotate','renew','limit','expiry_clear','delete','delete_batch','link','sub_issue','sub_revoke','endpoint_list','endpoint_set','endpoint_delete','exit_list','exit_set','exit_delete','ctl_read','config_apply','qr_encode','subscription_name_get','subscription_name_set'}:
                 raise ValueError('Invalid action')
             result = ADMIN.execute(action, data)
-            if action in ('link', 'sub_issue'):
+            if action in ('catalog','operation','limits'):
+                return self.respond(200,result)
+            if action in ('link', 'app_link', 'sub_issue'):
                 return self.respond(200, {'link': result})
             if action == 'config_apply':
                 return self.respond(200, result)
@@ -686,6 +862,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(400, {'error': str(exc)})
         except RuntimeError as exc:
             # config_ui errors are fixed safe labels (never subprocess output).
+            if action=='limits':
+                return self.respond(503,{'error':'Проверьте службу Origin и занятые места. Для снижения лимита ниже занятого сначала освободите устройства.'})
+            if action=='operation':
+                return self.respond(503,{'error':'Выполнение не подтверждено. Проверьте состояние службы и доступ SSH перед повтором.'})
             if action == 'config_apply':
                 return self.respond(503, {'error': str(exc)})
             return self.respond(503, {'error': 'Command failed; inspect server locally'})

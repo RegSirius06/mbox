@@ -88,7 +88,11 @@ case "${1:-}" in
     mboxctl cover test
     mboxctl cover simulate --hours 24
     mboxctl cover status
-    mboxctl relay rotation dry-run --mode full
+    echo 'Deployment complete. Checking unattended SSH for rotation separately.'
+    mboxctl relay rotation dry-run --mode full || {
+      echo 'Rotation unavailable. Do not redeploy. For ssh_publickey use tools/setup-rotation-key.py.' >&2
+      exit 1
+    }
     mboxctl relay rotation enable --mode full --hours 24
     mboxctl relay rotation status
     systemctl is-active --quiet mbox-relay-rotation.timer

@@ -178,6 +178,35 @@ def profile():
     return host, web
 
 
+class RotationError(RuntimeError):
+    """Fixed diagnostic codes only, never remote stderr."""
+
+
+def key_path():
+    return Path('/root/.ssh') / ('mbox-rotation-'+target()[:16])
+
+
+def remote_error(proc):
+    detail = proc.stderr.decode(errors='replace')[:4096]
+    for key in ('invalid_webroot','invalid_binary','unsafe_binary',
+                'relay_without_idle_retirement_or_invalid_config','pidfd_unavailable',
+                'stale_instance','worker_changed','process_changed_or_unavailable',
+                'worker_exit_timeout','unexpected_command'):
+        if 'ROTATION_REFUSED='+key in detail:
+            return key
+    if proc.returncode==255:
+        if 'Host key verification failed' in detail or 'HOST IDENTIFICATION HAS CHANGED' in detail:
+            return 'host_key'
+        if 'Permission denied' in detail:
+            return 'ssh_publickey'
+        return 'ssh_unavailable'
+    if 'PermissionError' in detail:
+        return 'worker_permission'
+    if 'python3' in detail and 'not found' in detail:
+        return 'python_missing'
+    return 'unexpected_reply'
+
+
 def remote_run(dry, mode='idle'):
     host, web = profile()
     bootstrap = 'import sys; n=int(sys.stdin.buffer.readline()); b=sys.stdin.buffer.read(n); assert len(b)==n; exec(compile(b,"<relay-rotation>","exec"))'
@@ -186,13 +215,24 @@ def remote_run(dry, mode='idle'):
     args = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
             '-o', 'PreferredAuthentications=publickey', '-o', 'ConnectTimeout=8',
             '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=2', host, cmd]
-    proc = subprocess.run(args, input=str(len(payload)).encode()+b'\n'+payload,
-                          capture_output=True, timeout=45)
+    key = key_path()
+    message = str(len(payload)).encode()+b'\n'+payload
+    if key.exists() or key.is_symlink():
+        owned_file(key)
+        if key.stat().st_mode & 0o077:
+            raise RotationError('private_key_mode')
+        args[-2:] = ['-o','IdentitiesOnly=yes','-o','IdentityAgent=none','-o','ControlPath=none',
+                      '-i',str(key),host,'mbox-rotation '+mode+(' dry' if dry else ' run')]
+        message = b''
+    try:
+        proc = subprocess.run(args, input=message, capture_output=True, timeout=45)
+    except subprocess.TimeoutExpired as exc:
+        raise RotationError('ssh_timeout') from exc
     result = proc.stdout.decode(errors='replace').strip()
     valid = r'dry_run workers=\d+' if dry else (r'restarted count=\d+' if mode == 'full'
             else r'(?:signal_sent count=1 other_workers=\d+|no_eligible_worker)')
     if proc.returncode or not re.fullmatch('ROTATION_RESULT='+valid, result):
-        raise RuntimeError('remote_refused')
+        raise RotationError(remote_error(proc))
     print(result, flush=True)
     return result
 
@@ -434,7 +474,7 @@ def run(argv=None):
             remote_run(True, chosen)
             health_url()
             if chosen == 'full' and not healthy():
-                raise RuntimeError('relay health unavailable')
+                raise RotationError('https_health')
             subprocess.run(['systemctl','enable','--now',TIMER], check=True)
             if not data:
                 data = dict(anchor=origin_anchor() or int(time.time()), target=target())
@@ -453,6 +493,9 @@ def run(argv=None):
 if __name__ == '__main__':
     try:
         run()
+    except RotationError as exc:
+        print('ROTATION_FAILED='+str(exc), file=sys.stderr)
+        raise SystemExit(1)
     except Exception as exc:
         print('ROTATION_FAILED='+type(exc).__name__, file=sys.stderr)
         raise SystemExit(1)

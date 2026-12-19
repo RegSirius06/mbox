@@ -96,7 +96,7 @@ final class SubscriptionStore {
     }
     private static JSONObject cached(Context c, String id) throws Exception {
         JSONObject doc = new JSONObject(CredentialVault.decryptFromFile(bundleFile(c, id)));
-        validate(doc);
+        validate(c,doc);
         return doc;
     }
     static final class Denied extends Exception {
@@ -140,7 +140,7 @@ final class SubscriptionStore {
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod(activate ? "POST" : "GET");
-            conn.setRequestProperty("X-MBox-Versions","2,1");
+            conn.setRequestProperty("X-MBox-Versions","2");
             conn.setRequestProperty("X-MBox-Platform","android");
             String scope = hash(url.substring(url.lastIndexOf('/')+1));
             conn.setRequestProperty("X-MBox-Installation",hash(scope+":"+ProfileStore.installationDeviceId(c)));
@@ -179,12 +179,15 @@ final class SubscriptionStore {
                 }
                 throw denied(c,reasons);
             }
-            validate(d);
+            validate(c,d);
             return d;
         } finally { if (conn != null) conn.disconnect(); }
     }
-    private static void validate(JSONObject doc) throws Exception {
-        if (doc.getInt("version") != 1 && doc.getInt("version") != 2) throw new Exception("Неподдерживаемый формат подписки");
+    private static void validate(Context c, JSONObject doc) throws Exception {
+        if (!Integer.valueOf(2).equals(doc.opt("version"))) {
+            throw new Denied(UiLanguage.text(c,"Unsupported subscription format. Ask your administrator for a v2 subscription.",
+                    "Формат подписки не поддерживается. Запросите у администратора подписку v2."));
+        }
         // MBOX_BETA5_SUBSCRIPTION_BRANDING_V1: optional metadata; old subscriptions remain readable.
         if (doc.has("name")) {
             String title = doc.getString("name");
