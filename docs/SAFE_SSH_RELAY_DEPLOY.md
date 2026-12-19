@@ -9,7 +9,7 @@ No relay redeployment is required by the client stabilization patch. Retain dry-
 
 `mboxctl relay deploy` uses a staged server's actual `server.json` and its HMAC secret, **never** generates a new HMAC key and **never** silently deploys an old `/usr/local/lib/mbox/relay.fcgi` template. The caller must supply the verified relay ELF binary. The remote key, lock directory and rollback snapshots are kept outside the public webroot.
 
-This command updates the FastCGI relay only. It does not modify Caddy, the origin daemon, `.htaccess`, index pages, or Android profiles (unless `--site` explicitly requests decoy page updates). Prepare and verify the origin and Caddy routing first. A successful HTTP health probe does not substitute for an end-to-end Android/Noise test.
+This command updates the FastCGI relay only. It does not modify Caddy, the origin daemon, `.htaccess`, index pages, or Android profiles. Use `mboxctl site relay` separately for static content. Prepare and verify the origin and Caddy routing first. A successful HTTP health probe does not substitute for an end-to-end Android/Noise test.
 
 ## Prerequisites
 

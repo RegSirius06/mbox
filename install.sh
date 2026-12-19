@@ -116,7 +116,7 @@ grep -Fq "mboxctl $source_version" "$ROOT/tools/mboxctl/mboxctl.py" || {
   echo "CLI version differs from VERSION; refusing mixed release" >&2; exit 1;
 }
 
-for path in server client relay tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer tools/mbox-relay-rotation.py deploy/systemd/mbox-relay-rotation.service deploy/systemd/mbox-relay-rotation.timer; do
+for path in server client relay tools/install-sites.sh tools/mbox-site.py tools/mbox-subscription/caddy_route.py deploy/five-sites.zip tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer tools/mbox-relay-rotation.py deploy/systemd/mbox-relay-rotation.service deploy/systemd/mbox-relay-rotation.timer; do
   [[ -e "$ROOT/$path" ]] || { echo "Missing repository component: $path" >&2; exit 1; }
 done
 
@@ -163,6 +163,17 @@ if (( FRESH_INSTALL )); then
     echo 'REFUSED: a running systemd host is required.' >&2
     exit 1
   fi
+  site_name=${MBOX_SITE:-}
+  if [[ -z "$site_name" && -t 0 ]]; then
+    echo 'VPS site: nebosvod (cloud atlas), pulse (network), duet (chat), pigment (photos), takt (music)'
+    read -r -p 'Site name [Enter = random]: ' site_name
+  fi
+  site_name=${site_name:-random}
+  case "$site_name" in
+    random|nebosvod|pulse|duet|pigment|takt) ;;
+    *) echo 'Unknown MBOX_SITE'; exit 2 ;;
+  esac
+  echo 'Server cover starts enabled on new production installations. Disable with mboxctl cover disable.'
   # Reuse an existing standard upstream Go installation, if sudo hid it.
   if ! need go && [[ -x /usr/local/go/bin/go ]]; then
     export PATH="/usr/local/go/bin:$PATH"
@@ -331,6 +342,7 @@ if (( WITH_ADMIN )); then
   if [[ ! -f /etc/mbox-admin/password.json ]]; then
     python3 "$ROOT/tools/mbox-admin/mbox_admin.py" init
   fi
+  bash "$ROOT/tools/install-sites.sh"
   install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" "/usr/local/bin/.mboxctl.new.$$"
   mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
   install -d -m 0755 /usr/local/lib/mbox
@@ -412,6 +424,7 @@ for p in /etc/mbox /var/lib/mbox /etc/systemd/system/mbox-server.service \
    /usr/local/bin/mbox-server /usr/local/bin/mbox-client /usr/local/bin/mboxctl \
    /usr/local/bin/mbox-key /usr/local/bin/mbox-link /usr/local/bin/mbox-native-quic \
    /usr/local/bin/mbox-native-quic-staging /usr/local/sbin/mbox-quic-caddy-sync \
+   /srv/mbox-site /var/lib/mbox-sites /usr/local/share/mbox/five-sites.zip \
    /etc/mbox/quic-caddy /usr/local/lib/mbox /usr/local/share/mbox/regru-site; do
   [[ -e "$p" ]] && items+=("${p#/}")
 done
@@ -444,6 +457,7 @@ for n in "${origin_bins[@]}"; do
   install -m 0755 "$BUILD_DIR/$n" "/usr/local/bin/.$n.new.$$"
   mv -f -- "/usr/local/bin/.$n.new.$$" "/usr/local/bin/$n"
 done
+bash "$ROOT/tools/install-sites.sh"
 install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" "/usr/local/bin/.mboxctl.new.$$"
 mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
 install -m 0755 "$BUILD_DIR/relay.fcgi" /usr/local/lib/mbox/relay.fcgi
@@ -477,6 +491,14 @@ elif [[ -s /etc/mbox/server.json ]]; then
 else
   echo 'Fresh install: configure public HTTPS frontend, origin URL and first user.'
   mboxctl init
+  mboxctl site set "$site_name"
+  mboxctl relay bundle >/dev/null
+  echo 'VPS files installed. For an existing origin domain use mboxctl site caddy, then mboxctl site caddy --apply.'
+  echo 'For a new Caddyfile see mboxctl origin caddy.'
+  if [[ -t 0 && -f /etc/caddy/Caddyfile ]] && need caddy && mboxctl site caddy; then
+    read -r -p 'Add the site route to the origin host and reload Caddy? Type SITE: ' publish_site || publish_site=
+    if [[ "$publish_site" == SITE ]]; then mboxctl site caddy --apply; fi
+  fi
 fi
 installer_ok
 installer_step "Sync config and restart production origin"

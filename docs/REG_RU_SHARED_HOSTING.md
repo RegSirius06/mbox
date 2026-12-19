@@ -74,8 +74,7 @@ and rolls back on failure.
 
 FTPS deployment is **disabled for HMAC-protected relay bundles**, because a shared-host
 FTP jail often cannot access an HMAC-key directory outside the webroot.
-Normal deployment preserves existing website pages and `.htaccess`; use
-`--site` only to intentionally replace the optional decoy pages.
+Normal deployment preserves the website and `.htaccess`. The old `--site` flag now stops with instructions to use `mboxctl site relay` separately.
 
 ## Verify the frontend
 
@@ -125,3 +124,16 @@ sudo mboxctl relay rotation uninstall
 These commands illustrate separate choices. Restart is immediate even with the schedule off and can interrupt all HTTPS sessions. Disable stops the timer and preserves settings. Uninstall also removes both systemd units. The monitoring page provides the same operations except uninstall. Idle asks at most one eligible worker to drain. Full mode checks the complete matching worker set under the SSH UID, pins each exact executable with a pidfd, sends TERM and waits for exit. Apache should spawn replacements on demand. HTTP 200 on /health alone cannot confirm tunnel recovery.
 
 One Origin coordinates deployment, rollback, profile changes and maintenance with a non-blocking lock. Do not schedule from multiple VPSs. The timer checks once a minute. Full cycles of 1–168 hours start at the last health-confirmed CLI deploy of that profile. An older installation without a recorded deploy uses first activation as its initial anchor. Skipped health checks, failed deploys and rollback do not advance it. The private schedule under /var/lib/mbox/relay-rotation survives reboot and catches up once. SSH preflight failure defers the operation. An uncertain reply after the operation is claimed requires inspection before a manual retry. Three failed HTTPS checks allow one recovery attempt, followed by at most three more checks. Review the unit journal and status fields, confirm independent QUIC and inspect real HTTPS traffic. The cause of the reported HTTP 500 is unconfirmed.
+
+
+## RC3 sites and background traffic
+
+A fresh installation offers `nebosvod`, `pulse`, `duet`, `pigment` and `takt`. Enter draws once from all five. Set `MBOX_SITE` to skip this selection. Upgrades preserve the installed site. Duet uses a direct browser connection and Pulse can display only information available to the browser.
+
+On an existing Origin, inspect `sudo mboxctl site status`. Run `sudo mboxctl site set random` once or specify a theme. This writes to `/srv/mbox-site`. Preview with `sudo mboxctl site caddy` and add the route with `sudo mboxctl site caddy --apply` for an existing standalone Origin host block. For a new host or complex configuration review `sudo mboxctl origin caddy` and preserve API, subscription and admin routes. Configure HTTPS separately.
+
+Preview the saved SSH target with `sudo mboxctl site relay` and publish with `sudo mboxctl site relay --apply`. Both default to the VPS theme rendered for the frontend domain. Specify the same explicit alternative theme in both commands to override. Run `sudo mboxctl site verify origin` and `sudo mboxctl site verify relay`. Check links and relay health. Existing FastCGI rules must permit static files. The publisher preserves `.htaccess`, recognizes unmodified Private Rooms by hash and refuses collisions with custom files. Replacements are atomic per file. One previous site is kept outside the webroot. Restore with `sudo mboxctl site rollback` locally or `sudo mboxctl site relay-rollback --apply` remotely. Restore Caddy separately from its backup. Inspect the result after SSH interruptions.
+
+Fresh production Origins enable server cover. Upgrades preserve the setting. Run `sudo mboxctl cover test` before `sudo mboxctl cover enable`. Enabling or disabling restarts Origin. Use `sudo mboxctl cover status`, `sudo mboxctl cover disable` and the offline `sudo mboxctl cover simulate --hours 24 --seed 42`. After a random 60–180 second grace the engine selects quiet, casual, active or burst with weights 35/40/20/5 per draw. Real sessions suppress cover. An error ends the profile. Defaults limit one process to 4 attempts per second and 1200 per rolling hour. This consumes hosting resources via your own HTTPS frontend. It adds no phone traffic and offers no guarantee of indistinguishability.
+
+The first explicit rotation enable without saved settings selects a full cycle every 24 hours. Old idle settings persist. DAILY in the new SSH profile wizard selects full mode. A missed cycle can run shortly after activation.

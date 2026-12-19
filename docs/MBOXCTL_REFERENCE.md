@@ -34,6 +34,9 @@ The installed `mboxctl` is the administration CLI, not a tunnel client. Run on t
 | `mboxctl config validate` | Validate operator configuration |
 | `mboxctl origin paths` | Show Origin path information |
 | `mboxctl origin caddy` | Display Caddy configuration guidance; review before applying |
+| `mboxctl site set [theme]` / `status` / `rollback` | Install, inspect or restore the VPS site |
+| `mboxctl site caddy [--apply]` | Preview or add the Origin domain route |
+| `mboxctl site relay [theme] [--apply]` / `relay-rollback [--apply]` | Preview, publish or restore using the saved SSH profile |
 | `mboxctl cover status` / `test` | Inspect/test optional cover settings |
 | `mboxctl cover enable` / `disable` | Change optional cover setting and restart Origin |
 | `mboxctl cover simulate --hours 24 --seed 1` | Simulate cover schedule; not a deployment or security proof |
@@ -51,7 +54,7 @@ Use `section.key`, e.g. `mboxctl config get limits.max_sessions_global`. `config
 | `quic` | `enabled` (default false), `url`, `server_name`, `ca_file` |
 | `auth` | `require_authenticated_control` must be true; legacy settings cannot re-enable the previous protocol |
 | `camouflage` | `open_path`, `up_path`, `down_path`, `close_path`, `content_type`, `down_max_bytes`, `up_max_bytes`, `padding_classes`, `padding_extra_class_percent`, `padding_random_max_bytes`, `batch_min_bytes`, `noise_chunk_min_bytes`, `noise_chunk_max_bytes`, `idle_min_ms`, `idle_max_ms`, `wake_min_ms`, `wake_max_ms`, `active_jitter_percent`, `active_min_ms`, `active_max_ms`, `active_backoff_max_ms`, `failure_timeout_ms`, `retry_min_ms`, `retry_max_ms` |
-| `cover` | `enabled` (false), `path`, `status_file`, `idle_after_ms`, `start_grace_min_ms`, `start_grace_max_ms`, `max_rps`, `max_requests_per_hour`, `request_timeout_ms`, `quiet_weight`, `casual_weight`, `active_weight`, `burst_weight` |
+| `cover` | `enabled` (true on fresh production Origins, existing choice preserved), `path`, `status_file`, `idle_after_ms`, `start_grace_min_ms`, `start_grace_max_ms`, `max_rps`, `max_requests_per_hour`, `request_timeout_ms`, `quiet_weight`, `casual_weight`, `active_weight`, `burst_weight` |
 
 `server.aptcp_buffer_bytes` accepts 65536–5242880 (default 5242880). URLs must use HTTPS; `public_url` must end with `base_path`, which starts with `/` and does not end with `/`. Credential paths must be absolute. Do not change server keys or routes without a separate migration plan.
 
@@ -122,7 +125,7 @@ These commands control the optional relay on an authorized hosting account. They
 | `stats` | Slot and worker statistics |
 | `bench --requests 12 --concurrency 1 --rps 1 --timeout 5 --confirm` | Small authorized benchmark; not a production stress test |
 
-Deploy flags include `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--site`, `--skip-health-check`. Prefer authenticated SSH, preserve existing frontend and backup, and leave health checks enabled. `--site` changes site files; plain FTP risks credential exposure. `--skip-health-check` bypasses automatic health check/rollback and is not normal maintenance. A hash mismatch is not by itself a fault: the active remote binary may be an intentionally retained older build.
+Deploy flags include `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--skip-health-check`. Prefer authenticated SSH, preserve existing frontend and backup, and leave health checks enabled. `--site` changes site files; plain FTP risks credential exposure. `--skip-health-check` bypasses automatic health check/rollback and is not normal maintenance. A hash mismatch is not by itself a fault: the active remote binary may be an intentionally retained older build.
 
 ## Backup and other utilities
 

@@ -237,3 +237,16 @@ def test_admin_rotation_post_requires_session_csrf_and_fixed_arguments(monkeypat
     assert not calls
     assert post()==(200,dict(lines=['RELAY_ROTATION_MODE=full']))
     assert calls[0][-8:]==[admin.ctl,'relay','rotation','enable','--mode','full','--hours','24']
+
+
+def test_first_explicit_enable_is_daily_full(rotator, clock):
+    assert rotator.configuration() == (False, 24, 'full')
+    rotator.run(['--enable'])
+    assert rotator.configuration() == (True, 24, 'full')
+    assert clock.calls == [(True, 'full')]
+    clock.now += 86399
+    rotator.run(['--once'])
+    assert clock.calls == [(True, 'full')]
+    clock.now += 1
+    rotator.run(['--once'])
+    assert clock.calls.count((False, 'full')) == 1

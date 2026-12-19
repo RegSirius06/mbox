@@ -64,3 +64,28 @@ if [[ "$confirmation" != DEPLOY ]]; then
 fi
 mboxctl "${args[@]}"
 printf '\nRelay deploy finished. The deploy command checks public HTTPS health.\n'
+
+# Saving a profile can retarget maintenance. Never overwrite an existing one.
+profile="${MBOX_ETC:-/etc/mbox}/relay-deploy.json"
+if [[ ! -e "$profile" && ! -L "$profile" ]]; then
+  read -r -p 'Save this SSH target for site and daily worker management? Type SAVE: ' save || exit 0
+  [[ "$save" == SAVE ]] || exit 0
+  mboxctl relay configure --ssh "$host" --remote-dir "$web" --remote-private-dir "$private"
+  read -r -p 'Site on REG.RU [Enter keeps current, same copies VPS, or enter a theme]: ' theme || exit 0
+  if [[ -n "$theme" ]]; then
+    site=(site relay)
+    case "$theme" in
+      same) ;;
+      nebosvod|pulse|duet|pigment|takt) site+=("$theme") ;;
+      *) echo 'Unknown theme. Website unchanged.'; exit 2 ;;
+    esac
+    mboxctl "${site[@]}"
+    read -r -p 'Publish these static files? Type SITE: ' ok || exit 0
+    if [[ "$ok" == SITE ]]; then mboxctl "${site[@]}" --apply; fi
+  fi
+  read -r -p 'Restart all MBox relay workers every 24 h (can interrupt HTTPS, SSH key required)? Type DAILY: ' confirm || exit 0
+  if [[ "$confirm" == DAILY ]]; then
+    mboxctl relay rotation enable --mode full --hours 24
+    mboxctl relay rotation status
+  fi
+fi

@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -128,5 +130,52 @@ func TestCoverDoesNotForgeBrowserHeaders(t *testing.T) {
 	}
 	if got.Get("Accept-Language") != "" {
 		t.Fatalf("unexpected browser-like Accept-Language %q", got.Get("Accept-Language"))
+	}
+}
+
+func TestCoverOnlyHTTPSFrontend(t *testing.T) {
+	for _, raw := range []string{"http://test.invalid", "https://foo@test.invalid", "https://test.invalid/a?b"} {
+		if _, err := normalizeCoverConfig(coverConfig{Enabled: true, PublicURL: raw}); err == nil {
+			t.Fatalf("accepted %q", raw)
+		}
+	}
+}
+func TestCoverDoesNotFollowRedirectOrRetryBusyProfile(t *testing.T) {
+	var count atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count.Add(1)
+		http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	e := &coverEngine{cfg: coverConfig{PublicURL: srv.URL, Path: "/assets/", MaxRPS: 4, MaxRequestsPerHour: 10, IdleAfterMS: 120000}, rng: seedRand(), client: coverClient(time.Second)}
+	if e.page(context.Background(), e.randInt(30, 120), 50, 350) || count.Load() != 1 || e.total != 0 || len(e.reqTimes) != 1 {
+		t.Fatal("failed profile was retried, redirected or not counted against the budget")
+	}
+}
+func TestCoverMixAndBudget(t *testing.T) {
+	cfg, err := normalizeCoverConfig(coverConfig{Enabled: true, PublicURL: "https://site.test/edge", MaxRequestsPerHour: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &coverEngine{cfg: cfg, rng: rand.New(rand.NewSource(42))}
+	counts := map[string]int{}
+	for i := 0; i < 10000; i++ {
+		counts[e.chooseProfile()]++
+	}
+	for profile, w := range map[string]int{"quiet": 35, "casual": 40, "active": 20, "burst": 5} {
+		if n := counts[profile]; n < w*100-200 || n > w*100+200 {
+			t.Fatalf("%s=%d", profile, n)
+		}
+	}
+	if !e.allowRequest() {
+		t.Fatal("first attempt rejected")
+	}
+	e.lastAttempt = time.Now().Add(-time.Minute)
+	if e.allowRequest() {
+		t.Fatal("hourly budget exceeded")
+	}
+	e.reqTimes[0] = time.Now().Add(-61 * time.Minute)
+	if !e.allowRequest() {
+		t.Fatal("expired budget not released")
 	}
 }

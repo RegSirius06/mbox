@@ -34,6 +34,9 @@
 | `mboxctl config validate` | Проверка настроек |
 | `mboxctl origin paths` | Информация о путях Origin |
 | `mboxctl origin caddy` | Конфигурация для Caddy; проверить до применения |
+| `mboxctl site set [тема]` / `status` / `rollback` | Установить сайт на VPS, проверить выбор или вернуть предыдущие файлы |
+| `mboxctl site caddy [--apply]` | Проверить или добавить маршрут на домене Origin |
+| `mboxctl site relay [тема] [--apply]` / `relay-rollback [--apply]` | Проверка, публикация и откат по сохранённому SSH-профилю |
 | `mboxctl cover status` / `test` | Просмотр/проверка необязательного cover |
 | `mboxctl cover enable` / `disable` | Изменение настройки cover с перезапуском Origin |
 | `mboxctl cover simulate --hours 24 --seed 1` | Симуляция расписания cover, не развёртывание и не доказательство |
@@ -51,7 +54,7 @@
 | `quic` | `enabled` (по умолчанию false), `url`, `server_name`, `ca_file` |
 | `auth` | `require_authenticated_control` — обязательно true; старые legacy-параметры не включают прежний протокол |
 | `camouflage` | `open_path`, `up_path`, `down_path`, `close_path`, `content_type`, `down_max_bytes`, `up_max_bytes`, `padding_classes`, `padding_extra_class_percent`, `padding_random_max_bytes`, `batch_min_bytes`, `noise_chunk_min_bytes`, `noise_chunk_max_bytes`, `idle_min_ms`, `idle_max_ms`, `wake_min_ms`, `wake_max_ms`, `active_jitter_percent`, `active_min_ms`, `active_max_ms`, `active_backoff_max_ms`, `failure_timeout_ms`, `retry_min_ms`, `retry_max_ms` |
-| `cover` | `enabled` (false), `path`, `status_file`, `idle_after_ms`, `start_grace_min_ms`, `start_grace_max_ms`, `max_rps`, `max_requests_per_hour`, `request_timeout_ms`, `quiet_weight`, `casual_weight`, `active_weight`, `burst_weight` |
+| `cover` | `enabled` (true для нового production Origin, прежний выбор сохраняется), `path`, `status_file`, `idle_after_ms`, `start_grace_min_ms`, `start_grace_max_ms`, `max_rps`, `max_requests_per_hour`, `request_timeout_ms`, `quiet_weight`, `casual_weight`, `active_weight`, `burst_weight` |
 
 `server.aptcp_buffer_bytes`: 65536–5242880 (по умолчанию 5242880). URL должны быть HTTPS, `public_url` должен завершаться `base_path`; `base_path` начинается с `/` и не заканчивается `/`. Пути credential должны быть абсолютными. Не меняйте ключи сервера и маршруты без отдельного плана миграции.
 
@@ -122,7 +125,7 @@ mboxctl user link alice --egress-id exit1
 | `stats` | Слоты и рабочие процессы |
 | `bench --requests 12 --concurrency 1 --rps 1 --timeout 5 --confirm` | Небольшой разрешённый замер, не нагрузочный тест production |
 
-Параметры deploy: `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--site`, `--skip-health-check`. Предпочитайте аутентифицированный SSH, сохраняйте frontend и копии, оставляйте health check включённым. `--site` меняет файлы сайта; обычный FTP создаёт риск раскрытия credentials. `--skip-health-check` отключает автоматическую проверку/откат и не подходит для штатной эксплуатации. Несовпадение хешей само по себе не означает дефект: удалённая сборка могла быть намеренно сохранена.
+Параметры deploy: `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--skip-health-check`. Предпочитайте аутентифицированный SSH, сохраняйте frontend и копии, оставляйте health check включённым. `--site` меняет файлы сайта; обычный FTP создаёт риск раскрытия credentials. `--skip-health-check` отключает автоматическую проверку/откат и не подходит для штатной эксплуатации. Несовпадение хешей само по себе не означает дефект: удалённая сборка могла быть намеренно сохранена.
 
 ## Резервирование и прочие операции
 

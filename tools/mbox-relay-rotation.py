@@ -149,7 +149,8 @@ def owned_file(path):
 
 def configuration():
     if not CONFIG.exists():
-        return False, 24, 'idle'
+        # A first explicit enable uses a daily full cycle. Preserve RC2 idle files.
+        return False, 24, 'full'
     owned_file(CONFIG)
     val = json.loads(CONFIG.read_text())
     if not isinstance(val, dict) or set(val) - {'enabled', 'interval_hours', 'mode'}:

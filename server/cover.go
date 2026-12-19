@@ -10,6 +10,7 @@ import (
 	"log"
 	mrand "math/rand"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,8 +110,11 @@ func normalizeCoverConfig(c coverConfig) (coverConfig, error) {
 	if c.RequestTimeoutMS < 1000 || c.RequestTimeoutMS > 60000 {
 		return c, fmt.Errorf("cover.request_timeout_ms out of range")
 	}
-	if c.PublicURL == "" && c.Enabled {
-		return c, fmt.Errorf("cover.public_url is required when cover is enabled")
+	if c.Enabled {
+		u, err := url.Parse(c.PublicURL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return c, fmt.Errorf("cover.public_url requires the HTTPS frontend without credentials, query or fragment")
+		}
 	}
 	for _, w := range []int{c.QuietWeight, c.CasualWeight, c.ActiveWeight, c.BurstWeight} {
 		if w < 0 || w > 10000 {
@@ -152,6 +156,12 @@ func seedRand() *mrand.Rand {
 	return mrand.New(mrand.NewSource(seed))
 }
 
+func coverClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+}
+
 func startCoverEngine(cfg coverConfig) {
 	cfg, err := normalizeCoverConfig(cfg)
 	if err != nil {
@@ -161,7 +171,7 @@ func startCoverEngine(cfg coverConfig) {
 	e := &coverEngine{
 		cfg:        cfg,
 		rng:        seedRand(),
-		client:     &http.Client{Timeout: time.Duration(cfg.RequestTimeoutMS) * time.Millisecond},
+		client:     coverClient(time.Duration(cfg.RequestTimeoutMS) * time.Millisecond),
 		state:      "disabled",
 		stateSince: time.Now(),
 	}
@@ -171,7 +181,7 @@ func startCoverEngine(cfg coverConfig) {
 		log.Printf("COVER disabled")
 		return
 	}
-	log.Printf("COVER enabled public=%s path=%s max_rps=%d max_hour=%d", cfg.PublicURL, cfg.Path, cfg.MaxRPS, cfg.MaxRequestsPerHour)
+	log.Printf("COVER enabled max_rps=%d max_hour=%d", cfg.MaxRPS, cfg.MaxRequestsPerHour)
 	go e.run()
 }
 
@@ -276,11 +286,12 @@ func (e *coverEngine) page(ctx context.Context, count, minDelayMS, maxDelayMS in
 			return false
 		}
 		if !e.sendOne(ctx) {
-			if ctx.Err() != nil {
-				return false
-			}
+			// End this profile on overload, a failed request or exhausted budget.
+			return false
 		}
-		if !e.waitContext(ctx, e.randDuration(minDelayMS, maxDelayMS)) {
+		// Do not consume a burst by polling an unavailable rate limiter.
+		delay := max(e.randDuration(minDelayMS, maxDelayMS), time.Second/time.Duration(e.cfg.MaxRPS))
+		if !e.waitContext(ctx, delay) {
 			return false
 		}
 	}
@@ -307,7 +318,7 @@ func (e *coverEngine) sendOne(ctx context.Context) bool {
 	path := strings.TrimRight(e.cfg.PublicURL, "/") + e.cfg.Path + hex.EncodeToString(token[:]) + "." + ext
 	req, err := http.NewRequestWithContext(ctx, method, path, body)
 	if err != nil {
-		e.noteError(err)
+		e.noteError(fmt.Errorf("invalid cover request"))
 		return false
 	}
 	if method == http.MethodPost {
@@ -316,12 +327,18 @@ func (e *coverEngine) sendOne(ctx context.Context) bool {
 	started := time.Now()
 	resp, err := e.client.Do(req)
 	if err != nil {
-		e.noteError(err)
+		if ctx.Err() == nil {
+			e.noteError(fmt.Errorf("cover request failed"))
+		}
 		return false
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 256*1024))
+	n, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 256*1024+1))
 	_ = resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
+	if readErr != nil || n > 256*1024 {
+		e.noteError(fmt.Errorf("invalid cover response"))
+		return false
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		e.noteError(fmt.Errorf("HTTP %d", resp.StatusCode))
 		return false
 	}
@@ -373,11 +390,13 @@ func (e *coverEngine) noteError(err error) {
 }
 func (e *coverEngine) setState(s string) {
 	e.mu.Lock()
-	if e.state != s {
-		e.state = s
-		e.stateSince = time.Now()
-		log.Printf("COVER state=%s", s)
+	if e.state == s {
+		e.mu.Unlock()
+		return
 	}
+	e.state = s
+	e.stateSince = time.Now()
+	log.Printf("COVER state=%s", s)
 	e.mu.Unlock()
 	e.writeStatus()
 }

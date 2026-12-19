@@ -637,7 +637,9 @@ def validate_config(cp):
         cv_enabled=cp.getboolean("cover","enabled")
     except ValueError:
         die("cover.enabled must be true or false")
-    if not cv["path"].startswith("/") or not cv["path"].endswith("/"):
+    if cv_enabled and (not public.hostname or public.username is not None or public.query or public.fragment):
+        die("cover requires an HTTPS frontend without credentials, query or fragment")
+    if not cv["path"].startswith("/") or not cv["path"].endswith("/") or any(ch in cv["path"] for ch in "?#"):
         die("cover.path must start and end with /")
     if int(cv["idle_after_ms"]) < 10000:
         die("cover.idle_after_ms must be >= 10000")
@@ -782,6 +784,9 @@ def init_cmd(args):
     }
     cp["camouflage"] = DEFAULT_CAMO.copy()
     cp["cover"] = DEFAULT_COVER.copy()
+    # Only new production Origins. Never opt a lab, legacy import or upgrade in.
+    if ETC == Path('/etc/mbox') and STATE == Path('/var/lib/mbox'):
+        cp["cover"]["enabled"] = "true"
     cp["quic"] = DEFAULT_QUIC.copy()
     cp["limits"] = DEFAULT_LIMITS.copy()
     cp["auth"] = DEFAULT_AUTH.copy()
@@ -1434,7 +1439,7 @@ def cover_set_enabled(enabled):
 def cover_status(args):
     cp=load_conf(); validate_config(cp)
     print(f"configured={'enabled' if cp.getboolean('cover','enabled') else 'disabled'}")
-    print(f"public_url={cp['server']['public_url']}")
+    print(f"frontend={urlparse(cp['server']['public_url']).hostname}")
     print(f"path={cp['cover']['path']}")
     print(f"max_rps={cp['cover']['max_rps']} max_requests_per_hour={cp['cover']['max_requests_per_hour']}")
     p=Path(cp['cover']['status_file'])
@@ -1451,11 +1456,13 @@ def cover_status(args):
 def cover_test(args):
     cp=load_conf(); validate_config(cp)
     url=cp['server']['public_url'].rstrip('/')+cp['cover']['path']+'probe.json'
-    p=run(['curl','-sS','-o','/tmp/mbox-cover-test','-w','%{http_code}','--max-time','10',url],check=False,capture=True)
-    code=(p.stdout or '').strip()
-    print(f"HTTP={code} URL={url}")
-    if code != '200':
-        die('cover endpoint is not reachable through the public frontend')
+    p=run(['curl','-q','-fsS','--max-filesize','16384','--max-time','10','-w','%{http_code}',url],check=False,capture=True)
+    try:
+        body = json.loads(p.stdout[:-3])
+        if p.returncode or not p.stdout.endswith('200') or not isinstance(body, dict) or body.get('ok') is not True or 'pad' not in body:
+            raise ValueError()
+    except ValueError:
+        die('cover probe did not receive the expected JSON through the public frontend')
     print('cover route: OK')
 
 
@@ -1467,24 +1474,35 @@ def cover_simulate(args):
     t=0.0; requests=0; states={"quiet":0,"casual":0,"active":0,"burst":0}; periods=0; max_period=0
     weights=[int(cv[k]) for k in ['quiet_weight','casual_weight','active_weight','burst_weight']]
     names=['quiet','casual','active','burst']
+    from collections import deque
+    window = deque()
     cap=int(cv['max_requests_per_hour'])
+    gap=1/int(cv['max_rps'])
     while t < end:
-        t += rng.uniform(int(cv['start_grace_min_ms']),int(cv['start_grace_max_ms']))/1000.0
+        t += rng.uniform(int(cv['start_grace_min_ms']) or 60000,int(cv['start_grace_max_ms']) or 180000)/1000.0
         if t>=end: break
         profile=rng.choices(names,weights=weights,k=1)[0]; states[profile]+=1; periods+=1; before=requests
         if profile=='quiet':
             t += rng.uniform(60,20*60)
-        elif profile=='casual':
-            for _ in range(rng.randint(1,5)):
-                n=rng.randint(4,14); requests+=n; t+=n*rng.uniform(.12,.9); t+=rng.uniform(5,120)
-        elif profile=='active':
-            for _ in range(rng.randint(3,12)):
-                n=rng.randint(8,30); requests+=n; t+=n*rng.uniform(.06,.5); t+=rng.uniform(2,45)
-        else:
-            n=rng.randint(30,120); requests+=n; t+=n*rng.uniform(.05,.35)
+            continue
+        pages, count, delay, pause = {
+            'casual': ((1,5),(4,14),(.12,.9),(5,120)),
+            'active': ((3,12),(8,30),(.06,.5),(2,45)),
+            'burst': ((1,1),(30,120),(.05,.35),(0,0)),
+        }[profile]
+        for _ in range(rng.randint(*pages)):
+            for _ in range(rng.randint(*count)):
+                while window and window[0] <= t-3600:
+                    window.popleft()
+                if len(window)>=cap or t>=end: break
+                window.append(t)
+                requests+=1
+                t+=max(gap,rng.uniform(*delay))
+            else:
+                t+=rng.uniform(*pause)
+                continue
+            break
         max_period=max(max_period,requests-before)
-        theoretical=int((t/3600.0+1)*cap)
-        requests=min(requests,theoretical)
     print(f"seed={seed}")
     print(f"simulated_hours={args.hours}")
     print(f"estimated_requests={requests}")
@@ -1492,6 +1510,108 @@ def cover_simulate(args):
     print(f"activity_periods={periods} max_period_requests={max_period}")
     print('states='+ ' '.join(f'{k}={v}' for k,v in states.items()))
     print('No network requests were sent.')
+
+
+def site_module():
+    import importlib.util
+    path = Path(__file__).resolve().parents[1]
+    helper = (path if path.name == 'tools' else path / 'lib/mbox') / 'mbox-site.py'
+    spec = importlib.util.spec_from_file_location('mbox_site', helper)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.caddy = (path / 'mbox-subscription' if path.name == 'tools' else helper.parent) / 'caddy_route.py'
+    module.archive = (path.parent / 'deploy' if path.name == 'tools' else path / 'share/mbox') / 'five-sites.zip'
+    return module
+
+
+def managed_site():
+    if STATE == Path('/var/lib/mbox') and Path('/var/lib/mbox-sites/mbox-site.json').exists():
+        m = site_module()
+        return m, m.state(m.PRIVATE)['theme']
+    return None, None
+
+
+def verify_public_site(m, server, target):
+    url = urlparse(server['origin_url' if target == 'origin' else 'public_url'])
+    if url.scheme != 'https' or not url.hostname or url.username is not None:
+        die('Invalid site URL')
+    def fetch(name):
+        # Fetch only public static paths. A redirect or a 200 catch-all is not a pass.
+        result = subprocess.run(['curl', '-q', '-fsS', '--max-time', '10', '--max-filesize',
+                                 '131072', '-w', '%{http_code}', 'https://' + url.netloc + '/' + name],
+                                stdout=subprocess.PIPE)
+        if result.returncode or not result.stdout.endswith(b'200'):
+            die('Public site unavailable: /' + name)
+        return result.stdout[:-3]
+    index = fetch('')
+    for theme in m.THEMES:
+        files = m.render(m.archive, theme, url.hostname)
+        if files['index.html'] == index:
+            if target == 'origin' and m.state(m.PRIVATE)['theme'] != theme:
+                die('Public site differs from selected VPS theme')
+            for name in files:
+                if name.endswith(('.css', '.js', '.xml', '.txt')) and fetch(name) != files[name]:
+                    die('Public file mismatch: ' + name)
+            print('PUBLIC_SITE_OK', target, theme)
+            return
+    die('Public index does not match any shipped theme')
+
+
+def site_command(args):
+    m = site_module()
+    op = args.operation
+    if ETC != Path('/etc/mbox') or STATE != Path('/var/lib/mbox'):
+        die('Site management requires a production instance')
+    if op == 'status':
+        print('ORIGIN_SITE=' + str(m.state(m.PRIVATE)['theme'] or 'unset'))
+        return
+    if op == 'caddy':
+        run(['python3', str(m.caddy), '--site',
+             '--apply' if args.apply else '--check'])
+        return
+    cp = load_conf()
+    if op == 'verify':
+        return verify_public_site(m, cp['server'], args.target)
+    relay = op.startswith('relay')
+    rollback = op.endswith('rollback')
+    theme = args.theme
+    if not rollback:
+        if not theme and relay:
+            theme = m.state(m.PRIVATE)['theme']
+            if not theme:
+                die('Select the origin site first or supply a theme')
+        if not theme or theme == 'random':
+            theme = secrets.choice(m.THEMES)
+        domain = urlparse(cp['server']['public_url' if relay else 'origin_url']).hostname
+        files = m.render(m.archive, theme, domain)
+    else:
+        files = {}
+    if relay:
+        host, web, private = _relay_profile_paths(args)
+        packet = dict(origin=cp['server']['origin_url'], prefix=cp['server']['base_path']+'/api/v1/',
+                      files=m.encode(files), theme=theme,
+                      apply=args.apply, rollback=rollback)
+        if args.apply:
+            _relay_wait_public_health()
+        source = Path(m.__file__).read_text() + '\nremote()\n'
+        result = _relay_ssh_call(host, source, (web, private), json.dumps(packet).encode())
+        if not any(line in ('SITE_INSTALLED','SITE_RESTORED','SITE_UNCHANGED','SITE_PREFLIGHT_OK')
+                   for line in result.splitlines()):
+            die('Site outcome unknown. Check the remote directory before retrying')
+        if args.apply:
+            try:
+                _relay_wait_public_health()
+            except RuntimeError:
+                die('Site operation completed but public health failed. Inspect site and relay before retrying.')
+        return
+    for directory, mode in ((m.ROOT, 0o755), (m.PRIVATE, 0o700)):
+        if op == 'set' and not directory.exists():
+            directory.mkdir(mode=mode, parents=True)
+            directory.chmod(mode)
+        if directory.resolve() != directory or directory.stat().st_uid != 0 or directory.stat().st_mode & 0o022:
+            die('Unsafe site directory')
+    m.publish(m.ROOT, m.PRIVATE, theme, files, True, rollback)
+    generate_origin_files()
 
 
 def generate_relay_files():
@@ -1513,7 +1633,15 @@ def generate_relay_files():
     shutil.copy2(secret,REGRU/"origin-hmac.key"); os.chmod(REGRU/"origin-hmac.key",0o600)
     site=REGRU/"site"
     if site.exists(): shutil.rmtree(site)
-    if SITE_TEMPLATE.is_dir(): shutil.copytree(SITE_TEMPLATE,site)
+    # Only the site/ subdirectory may contain public files. Keep secrets private.
+    m, selected = managed_site()
+    if selected:
+        for name, body in m.render(m.archive, selected, urlparse(cp['server']['public_url']).hostname).items():
+            dest = site / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(body)
+    elif SITE_TEMPLATE.is_dir():
+        shutil.copytree(SITE_TEMPLATE,site)
     instructions=f"""MBox REG.RU/shared-hosting deployment bundle
 
 Authoritative generated files on the MBox admin/origin host:
@@ -1522,9 +1650,8 @@ Authoritative generated files on the MBox admin/origin host:
   {REGRU}/site/index.html
   {REGRU}/site/404.html
 
-Upload relay.fcgi + relay.json + origin-hmac.key into the shared-hosting web root. Keep origin-hmac.key mode 0600 and outside public static-file routing.
-The decoy site files are optional and are deployed only with relay deploy --site.
-They belong on the shared-hosting frontend, not on the MBox origin VPS.
+Use mboxctl relay deploy. Keep origin-hmac.key in a private directory outside the webroot.
+Publish static files separately with mboxctl site relay --apply. Never publish this bundle root.
 The existing FastCGI routing/.htaccess is deployment-specific and is not overwritten automatically.
 Public endpoint: {cp['server']['public_url']}
 Origin target: {cp['server']['origin_url']}
@@ -1532,7 +1659,7 @@ Base path: {base}
 """
     (REGRU/"DEPLOY.txt").write_text(instructions)
     hashes=[]
-    for rel in [Path("relay.fcgi"),Path("relay.json"),Path("origin-hmac.key"),Path("site/index.html"),Path("site/404.html")]:
+    for rel in [Path("relay.fcgi"),Path("relay.json"),Path("origin-hmac.key"),*(f.relative_to(REGRU) for f in sorted(site.rglob("*")))]:
         path=REGRU/rel
         if path.is_file():
             b=path.read_bytes(); hashes.append(f"{hashlib.sha256(b).hexdigest()}  {rel.as_posix()}")
@@ -1546,6 +1673,11 @@ def generate_origin_files():
     host=origin.hostname
     base=cp["server"]["base_path"]
     listen=cp["server"]["listen"]
+    static = ""
+    m, selected = managed_site()
+    if selected:
+        import runpy
+        static = runpy.run_path(str(m.caddy))['SITE_ROUTE']
     text=f"""# Generated by mboxctl. Review before merging into an existing Caddyfile.
 {host} {{
     @mbox_health path {base}/health
@@ -1553,7 +1685,7 @@ def generate_origin_files():
 
     @mbox path {base}/api/v1/*
     reverse_proxy @mbox {listen}
-}}
+{static}}}
 """
     (ORIGIN/"Caddyfile.mbox").write_text(text)
     (ORIGIN/"DEPLOY.txt").write_text(
@@ -1824,11 +1956,7 @@ def _relay_deploy_payload(args):
         'origin-hmac.key': key_bytes,
     }
     if args.site:
-        for name in ('index.html', '404.html'):
-            p = SITE_TEMPLATE / name
-            if not p.is_file():
-                die(f'decoy page is missing: {p}')
-            files[name] = p.read_bytes()
+        die('Use mboxctl site relay [theme] --apply separately. No relay files changed.')
     return webroot, private, digest, files
 
 
@@ -2657,7 +2785,7 @@ def make_parser():
     q.add_argument("--mode", choices=["idle","full"])
     q.add_argument("--hours", type=int)
     q.set_defaults(func=relay_rotation)
-    q=rs.add_parser("deploy"); q.add_argument("--ssh"); q.add_argument("--ftp-host"); q.add_argument("--ftp-user"); q.add_argument("--ftp-plain",action="store_true"); q.add_argument("--remote-dir"); q.add_argument("--remote-private-dir"); q.add_argument("--origin-config"); q.add_argument("--relay-binary"); q.add_argument("--relay-sha256"); q.add_argument("--dry-run",action="store_true"); q.add_argument("--skip-health-check",action="store_true",help="disable automatic HTTP health check and rollback (only for maintenance)"); q.add_argument("--site",action="store_true",help="also deploy decoy index.html and 404.html to the shared-hosting web root"); q.set_defaults(func=relay_deploy)
+    q=rs.add_parser("deploy"); q.add_argument("--ssh"); q.add_argument("--ftp-host"); q.add_argument("--ftp-user"); q.add_argument("--ftp-plain",action="store_true"); q.add_argument("--remote-dir"); q.add_argument("--remote-private-dir"); q.add_argument("--origin-config"); q.add_argument("--relay-binary"); q.add_argument("--relay-sha256"); q.add_argument("--dry-run",action="store_true"); q.add_argument("--skip-health-check",action="store_true",help="disable automatic HTTP health check and rollback (only for maintenance)"); q.add_argument("--site",action="store_true",help="retired, use site relay instead"); q.set_defaults(func=relay_deploy)
     q=rs.add_parser("rollback"); q.add_argument("--ssh",required=True); q.add_argument("--remote-dir",required=True); q.add_argument("--remote-private-dir",required=True); q.add_argument("--backup-id",default="latest"); q.set_defaults(func=relay_rollback)
     q=rs.add_parser("configure"); q.add_argument("--ssh",required=True); q.add_argument("--remote-dir",required=True); q.add_argument("--remote-private-dir",required=True); q.set_defaults(func=relay_configure)
     q=rs.add_parser("status"); q.add_argument("--ssh"); q.add_argument("--remote-dir"); q.add_argument("--remote-private-dir"); q.set_defaults(func=relay_deployment_status)
@@ -2681,13 +2809,23 @@ def make_parser():
     q=bs.add_parser("verify"); q.add_argument("path"); q.set_defaults(func=backup_verify)
     q=bs.add_parser("list"); q.add_argument("--directory",default="/root"); q.set_defaults(func=backup_list)
     q=bs.add_parser("prune"); q.add_argument("--directory",default="/root"); q.add_argument("--keep",type=int,default=3); q.add_argument("--dry-run",action="store_true"); q.set_defaults(func=backup_prune)
+    site = sp.add_parser("site").add_subparsers(dest='operation', required=True)
+    for op in ('set','status','rollback','relay','relay-rollback','caddy','verify'):
+        q = site.add_parser(op)
+        if op == 'verify':
+            q.add_argument('target', choices=['origin','relay'])
+        if op in ('set', 'relay'):
+            q.add_argument('theme', nargs='?', choices=['nebosvod','pulse','duet','pigment','takt'] + (['random'] if op == 'set' else []))
+        if op in ('relay', 'relay-rollback', 'caddy'):
+            q.add_argument('--apply', action='store_true')
+        q.set_defaults(func=site_command, theme=None)
     q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-rc.3"))
     return p
 
 
 def main():
     args = make_parser().parse_args()
-    if args.func in (relay_deploy, relay_rollback, relay_configure, relay_rotation):
+    if args.func in (relay_deploy, relay_rollback, relay_configure, relay_rotation, site_command):
         require_root()
         try:
             if args.func == relay_rotation:
@@ -2697,6 +2835,8 @@ def main():
         except BlockingIOError:
             die('Relay maintenance already in progress')
         except Exception as exc:
+            if args.func == site_command:
+                die('Site operation failed: ' + str(exc))
             die('Relay operation failed: '+type(exc).__name__)
     rv = args.func(args)
     return rv if isinstance(rv, int) else 0

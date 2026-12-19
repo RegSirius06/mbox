@@ -173,8 +173,8 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <div class="row"><label>Время <select id="mon-duration"><option value="300">5 мин</option><option value="900" selected>15 мин</option><option value="1800">30 мин</option><option value="3600">60 мин</option></select></label><label>Интервал <select id="mon-interval"><option value="5">5 с</option><option value="10" selected>10 с</option><option value="30">30 с</option></select></label><button type="button" id="mon-start">Начать</button><button type="button" id="mon-stop">Остановить</button><button type="button" id="mon-snapshot">Снимок</button><button type="button" id="mon-read">Обновить результат</button><button type="button" id="mon-export">CSV</button></div>
 <p id="mon-state" role="status">Нет измерений</p><div class="mbox-cards"><div class="mbox-metric"><span class="caption">CPU FastCGI</span><strong id="mon-cpu">—</strong></div><div class="mbox-metric"><span class="caption">RSS</span><strong id="mon-rss">—</strong></div><div class="mbox-metric"><span class="caption">Workers</span><strong id="mon-workers">—</strong></div><div class="mbox-metric"><span class="caption">Активные слоты</span><strong id="mon-slots">—</strong></div></div>
 <h3>Обслуживание HTTPS relay</h3>
-<p>Щадящая ротация выводит один worker после обработки запросов. Полный перезапуск временно прервёт HTTPS.</p>
-<div class="row"><label>Режим <select id="rotmode"><option value="idle">Щадящий</option><option value="full">Полный</option></select></label>
+<p>Щадящая ротация выводит один worker после обработки запросов. Полный перезапуск завершает все воркеры этого релея и временно прерывает HTTPS. Перед изменением расписания проверьте статус.</p>
+<div class="row"><label>Режим <select id="rotmode"><option value="idle">Щадящий</option><option value="full" selected>Полный</option></select></label>
 <label>Часы <input type="number" min="1" max="168" value="24" id="rothours"></label>
 <button data-rotate="status">Статус</button><button data-rotate="dry-run">Проверить без остановки</button>
 <button data-rotate="enable">Включить / применить</button><button data-rotate="disable">Отключить</button>

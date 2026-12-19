@@ -19,6 +19,7 @@ for p in /usr/local/bin/mboxctl /usr/local/lib/mbox/relay.fcgi \
     if [[ -f "$p" ]]; then cp -p -- "$p" "$backup/$(basename "$p")"; fi
 done
 install -m 0755 "$work/relay.fcgi" /usr/local/lib/mbox/.relay.fcgi.new.$$
+bash "$ROOT/tools/install-sites.sh"
 install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" /usr/local/bin/.mboxctl.new.$$
 mv -f -- /usr/local/lib/mbox/.relay.fcgi.new.$$ /usr/local/lib/mbox/relay.fcgi
 install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
