@@ -107,6 +107,81 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 #quotaSave,#opRun{background:#89e4c5;color:#073b31;font-weight:650}
 #quotaUsed{padding:14px;background:var(--mbox-panel2);border-radius:10px;line-height:1.75}
 #opHelp{line-height:1.65}
+/* Clients: compact rows, one shared dialog for less frequent actions. */
+#clientsCard{container-type:inline-size}
+#clientsCard h2{margin:0}
+#clientsCard .listHead{justify-content:space-between;margin-bottom:14px}
+#clientsCard .listHead input{width:clamp(124px,28cqw,310px);margin-left:auto}
+#clientsCard .listHead :is(input,button){padding:9px 12px;font-size:13px}
+#clientCount{color:var(--mint);background:#193433;border-radius:20px;font-size:12px;padding:3px 9px}
+#users table{table-layout:fixed;font-variant-numeric:tabular-nums}
+#users :is(td,th){padding:11px 6px;min-width:0}
+#users th{font-weight:550;font-size:12px}
+#users :is(td,th):first-child{width:32px}
+#users :is(td,th):nth-child(3){width:105px}
+#users :is(td,th):nth-child(4){width:96px;text-align:center}
+#users :is(td,th):nth-child(5){width:102px}
+#users :is(td,th):nth-child(6){width:62px;text-align:center}
+#users :is(td,th):last-child{width:148px;text-align:right}
+#users tr:hover td{background:#162431}
+#users tr:has(:checked) td{background:#183034}
+#users input{width:15px;height:15px;accent-color:var(--mint);cursor:pointer;vertical-align:middle}
+#users td:nth-child(2){font-weight:650;overflow-wrap:anywhere}
+#users .state{display:inline-flex;align-items:center;gap:6px;border-radius:12px;font-size:12px;padding:4px 8px;background:#223040;color:#b4c3d3}
+#users .state:before{content:"";height:6px;width:6px;border-radius:50%;background:currentColor}
+#users .active{color:#8ce5c5;background:#183731}
+#users .expired{color:#ffc480;background:#392d23}
+#users td button{font-weight:550;margin:0;padding:7px 10px;min-height:34px;border-radius:9px;vertical-align:middle}
+#users .more{margin-left:6px;min-width:36px;font-size:16px;line-height:1;background:transparent}
+#users .quick{color:#adf1db;border-color:#30534e;background:#18312f}
+#clientMeta,#clientEmpty{margin:14px 0 0;line-height:1.55;color:var(--muted);font-size:12px}
+#deletebatch{color:#ffb6bc;margin-top:12px}
+#clientDialog{width:min(490px,94vw);max-height:90dvh;padding:22px;border-radius:18px;border:1px solid #364455;background:var(--surface);color:inherit;box-shadow:0 20px 70px #0007}
+#clientDialog::backdrop{background:#030912b8}
+#clientDialog h2{font-size:19px;overflow-wrap:anywhere;margin:0;flex:1}
+#clientDialog h3{margin:18px 0 9px;color:var(--muted);font-size:12px;font-weight:600}
+#clientDialog .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#clientDialog button{font-size:13px;text-align:left;padding:11px 12px}
+#clientDialog .danger button{color:#ffb4bc;background:#302329;border-color:#57333c}
+#clientDialog .danger button:hover{border-color:#ffb4bc}
+@container(max-width:710px){
+ #users table,#users tbody{display:block}
+ #users tr{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:12px 0;border-bottom:1px solid var(--border)}
+ #users tr :is(td,th):nth-child(n){width:auto;border:none;padding:0;text-align:left}
+ #users thead{display:block}
+ #users thead tr{padding:4px 0}
+ #users tr th:nth-child(n+2){display:none}
+ #users thead tr:after{content:"Выбрать всех на экране";font-size:12px;color:var(--muted)}
+ #users td:nth-child(4),#users td:nth-child(5),#users td:nth-child(6){grid-column:2/4;color:var(--muted);font-size:12px}
+ #users td:nth-child(4):before{content:"Сессии · "}
+ #users td:nth-child(5):before{content:"Срок · "}
+ #users td:nth-child(6):before{content:"Ссылок · "}
+ #users td:last-child{grid-column:2/4}
+}
+@container(max-width:390px){#clientsCard .listHead input{order:3;width:100%}#refresh{margin-left:auto}}
+#users td:last-child{min-width:0;white-space:nowrap}
+#originSite h2{margin:0 auto 0 0}
+#originSite .siteInfo{display:flex;flex-wrap:wrap;gap:12px 32px;padding:18px 0;font-size:13px;color:var(--muted)}
+#originSite strong{color:var(--mint)}
+#siteChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(144px,100%),1fr));gap:12px;margin:6px 0 20px}
+#siteChoices label{display:grid;cursor:pointer;background:#0e1822;border:1px solid #30404e;border-radius:13px;overflow:hidden}
+#siteChoices label:hover,#siteChoices label:focus-within{border-color:var(--mint)}
+#siteChoices label:has(:checked){background:#193433;border-color:var(--mint);box-shadow:0 0 0 1px var(--mint)}
+#siteChoices svg{width:100%;height:auto;display:block}
+#siteChoices b{display:flex;align-items:center;gap:7px;padding:12px 10px 4px;font-size:14px}
+#siteChoices input{width:15px;height:15px;margin:0;accent-color:var(--mint)}
+#siteChoices small{padding:0 10px 14px;font-size:12px}
+#originSite p{font-size:13px;color:var(--muted);line-height:1.55}
+#originSite #siteResult{border-top:1px solid #293847;padding-top:16px;margin:18px 0 0}
+#originSite #siteResult.error{color:#ffb4bc}
+#originSite button{font-size:13px}
+#originSite #siteInstall:enabled{color:#073b31;background:var(--mint);border-color:var(--mint);font-weight:700}
+@media(max-width:800px){
+ .mbox-rail #mbox-nav{flex-wrap:nowrap;min-width:0}
+ .mbox-rail #mbox-nav button{flex:none}
+ html{scroll-padding-top:104px}
+}
+#originSite button:disabled{opacity:.55;cursor:default}
 </style>
 <aside class="mbox-rail" aria-label="MBox Admin">
   <div class="mbox-brand"><div class="mbox-mark" aria-hidden="true">M</div><div><strong>MBox</strong><small>CONTROL CENTER · rc.3</small></div></div>
@@ -116,6 +191,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
     <button type="button" data-mbox-tab="subscriptions">Подписки</button>
     <button type="button" data-mbox-tab="configuration">Конфигурация</button>
     <button type="button" data-mbox-tab="monitoring">Мониторинг</button>
+    <button type="button" data-mbox-tab="site">Сайт VPS</button>
     <button type="button" data-mbox-tab="operations">Управление</button>
     <button type="button" data-mbox-tab="diagnostics">Диагностика</button>
   </nav>
@@ -141,9 +217,23 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
   <div class="mbox-home-note">Рекомендуется SSH-доступ. По желанию администратор может включить HTTPS-домен через защищённый reverse proxy. Редактирование конфигурации сохраняет проверку ревизии и подтверждение APPLY. Секреты не отображаются в обзоре.</div>
 </section>
 
-<section data-mbox-panel="clients"><h2>Создать клиента</h2><form id="newuser" class="row"><input name="id" required maxlength="63" pattern="[A-Za-z0-9._-]+" placeholder="client-001" aria-label="ID"><input name="max_sessions" type="number" min="1" max="10000" placeholder="Сессий (по умолчанию)" aria-label="Лимит сессий"><input name="days" type="number" min="1" max="3650" placeholder="Дней (без срока)" aria-label="Срок в днях"><button>Добавить</button></form><small>Один клиент = индивидуальные PSK и профиль. Лимит IP и квоты трафика пока не реализованы.</small></section>
+<section data-mbox-panel="clients"><h2>Создать клиента</h2><form id="newuser" class="row"><input name="id" required maxlength="63" pattern="[A-Za-z0-9._-]+" placeholder="client-001" aria-label="ID"><input name="max_sessions" type="number" min="1" max="10000" placeholder="Сессий (по умолчанию)" aria-label="Лимит сессий"><input name="days" type="number" min="1" max="3650" placeholder="Дней (без срока)" aria-label="Срок в днях"><button>Добавить</button></form><small>Один клиент = индивидуальные PSK и профиль. Лимиты устройств и трафика доступны в меню «⋯» клиента.</small></section>
 <section data-mbox-panel="clients"><h2>Создать несколько клиентов</h2><form id="newbatch" class="row"><input name="prefix" required maxlength="60" pattern="[A-Za-z0-9._-]+" value="user-" placeholder="user-" aria-label="Префикс"><input name="count" type="number" min="2" max="100" value="10" required aria-label="Количество"><input name="max_sessions" type="number" min="1" max="10000" placeholder="Сессий (по умолчанию)" aria-label="Лимит сессий"><input name="days" type="number" min="1" max="3650" placeholder="Дней (без срока)" aria-label="Срок в днях"><button>Создать группу</button></form><small>Создаёт от 2 до 100 пользователей с отдельными PSK: user-001, user-002 и т.д. Повторный префикс с существующими ID отклоняется. Лимит — одновременные сессии, а не зарегистрированные устройства.</small></section>
-<section data-mbox-panel="clients"><div class="row" style="justify-content:space-between"><h2>Клиенты</h2><button id="refresh">Обновить</button></div><div id="users"><table><thead><tr><th><input id="selectall" type="checkbox" aria-label="Выбрать всех"></th><th>ID</th><th>Статус</th><th>Онлайн</th><th>Сессии</th><th>До</th><th>Ссылок</th><th>Управление</th></tr></thead><tbody id="userrows"></tbody></table></div><div class="row"><button id="deletebatch">Удалить выбранных пользователей</button></div><small>Онлайн — число активных сессий, не уникальных IP. Трафик не показывается, пока нет серверного учёта. Новые профили используют QUIC из серверного конфига, если он включён; HTTPS остаётся запасным транспортом.</small></section>
+<section id="clientsCard" data-mbox-panel="clients">
+<div class="row listHead"><h2>Клиенты</h2><span id="clientCount"></span>
+<input type="search" id="clientFilter" placeholder="Поиск по ID" aria-label="Поиск по ID" autocomplete="off">
+<button id="refresh">Обновить</button></div>
+<div id="users"><table><thead><tr>
+<th><input id="selectall" type="checkbox" aria-label="Выбрать всех на экране"></th>
+<th>Клиент</th><th>Статус</th><th>Сессии</th><th>До</th><th>Ссылок</th><th>Действия</th>
+</tr></thead><tbody id="userrows"></tbody></table></div>
+<p id="clientEmpty" hidden>Клиенты не найдены</p>
+<button id="deletebatch" type="button" hidden>Удалить выбранных пользователей</button>
+<p id="clientMeta">Сессии — онлайн / лимит. Наведите на дату для точного времени. Квоты доступны в меню «⋯».</p>
+<dialog id="clientDialog" aria-labelledby="clientTitle">
+<div class="row"><h2 id="clientTitle"></h2><button id="clientClose" type="button" aria-label="Закрыть действия">Закрыть</button></div>
+<div id="clientOptions"></div></dialog>
+</section>
 <section data-mbox-panel="subscriptions"><h2>Подписки и точки входа</h2>
 <small><b>Показать подписку</b> — открывает одну и ту же постоянную ссылку, без повторной выдачи токена. Если раньше выпускались разные ссылки, они остаются действительными; столбец «Ссылок» показывает их количество. Кнопка «Отозвать подписки» отключает ВСЕ ссылки выбранного пользователя. После отзыва можно получить новую постоянную ссылку.</small>
 <small>Постоянная HTTPS-подписка; при её обновлении Android получает актуальные MBox-профили. Дополнительные точки входа (например, REG.RU и Beget) должны вести к одному origin с совместимыми camouflage-путями.</small>
@@ -178,6 +268,35 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <div class="row"><button id="cfgSave">Сохранить изменения</button><span id="cfgChanged" class="quiet"></span></div>
 <p id="cfgStatus" role="status"></p>
 <small>Путь подписки: поле <code>subscription.public_url</code>. Например <code>https://lupka.zalupka.fun/api/v2</code>. При изменении старые ссылки перестанут открываться — новые адреса нужно отправить пользователям.</small>
+</section>
+<section data-mbox-panel="site" id="originSite">
+ <div class="row"><h2>Сайт VPS</h2><button id="siteRefresh">Обновить статус</button></div>
+ <div class="siteInfo"><span>Файлы на VPS · <strong id="siteCurrent">—</strong></span><span>HTTPS · <strong id="sitePublic">Нет проверки</strong></span></div>
+ <div id="siteChoices" role="group" aria-label="Выберите сайт">
+  <label>
+   <svg viewBox="0 0 160 94" aria-hidden="true"><rect width="160" height="94" fill="#699fce"/><circle cx="119" cy="27" r="14" fill="#ffe5ae"/><path fill="#f3f4ef" d="M0 64Q4 47 28 49C33 10 92 15 92 54Q122 49 124 78H0Z"/><path fill="#bbd9ef" d="M0 94V75Q25 57 51 75Q74 45 110 67Q136 41 160 53V94Z"/></svg>
+   <b><input type="radio" name="siteTheme" value="nebosvod">Небосвод</b><small>Атлас облаков</small>
+  </label>
+  <label>
+   <svg viewBox="0 0 160 94" aria-hidden="true"><rect width="160" height="94" fill="#0b3436"/><path stroke="#195153" d="M0 24H160M0 47H160M0 70H160M40 0V94M80 0V94M120 0V94"/><path stroke="#6cf5c8" stroke-width="3" fill="none" stroke-linejoin="round" d="M0 55H36L47 42L60 66L76 15L92 79L106 39L117 55H160"/></svg>
+   <b><input type="radio" name="siteTheme" value="pulse">Пульс сети</b><small>Ваше соединение</small>
+  </label>
+  <label>
+   <svg viewBox="0 0 160 94" aria-hidden="true"><rect width="160" height="94" fill="#382541"/><circle cx="61" cy="47" r="29" fill="#ffa68c"/><circle cx="99" cy="47" r="29" fill="#bc98ff"/><path fill="#ffefdb" d="M80 25a29 29 0 0 1 0 44a29 29 0 0 1 0-44"/></svg>
+   <b><input type="radio" name="siteTheme" value="duet">Дуэт</b><small>Только двое</small>
+  </label>
+  <label>
+   <svg viewBox="0 0 160 94" aria-hidden="true"><rect width="160" height="94" fill="#ffc77b"/><path fill="#6ba6c1" d="M0 0H67L0 90Z"/><path fill="#f26f5f" d="M0 90L67 0H100L30 94H0Z"/><path fill="#914c75" d="M88 94L158 0H160V94Z"/><path fill="#482e58" d="M122 94L160 43V94Z"/></svg>
+   <b><input type="radio" name="siteTheme" value="pigment">Пигмент</b><small>Цвета из кадра</small>
+  </label>
+  <label>
+   <svg viewBox="0 0 160 94" aria-hidden="true"><rect width="160" height="94" fill="#242534"/><path stroke="#535366" stroke-width="12" stroke-dasharray="12 5" d="M15 22H146M15 39H146M15 56H146M15 73H146"/><path stroke="#ffd679" stroke-width="12" d="M15 22h12M83 22h12M49 39h12M117 39h12"/><path stroke="#ee8a79" stroke-width="12" d="M32 56h12M66 56h12M100 56h12M134 56h12M15 73h12M83 73h12"/></svg>
+   <b><input type="radio" name="siteTheme" value="takt">ТАКТ / 16</b><small>Ритм-машина</small>
+  </label>
+ </div>
+ <div class="row"><button id="siteInstall" disabled>Установить сайт</button><button id="siteRandom">Выбрать случайно</button><button id="siteVerify">Проверить HTTPS</button><button id="siteUndo">Откатить файлы</button></div>
+ <p id="siteResult" role="status" aria-live="polite"></p>
+ <p>Меняются только файлы сайта на VPS. Если Caddy уже обслуживает этот каталог, изменения видны сразу. Маршруты Caddy и сайт REG.RU остаются прежними.</p>
 </section>
 <section data-mbox-panel="operations" id="operations">
 <h2>Управление MBox</h2>
@@ -225,7 +344,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 let csrf='',loggedIn=false;
 const $=id=>document.getElementById(id);
 const setmsg=(s,bad=false)=>{$('message').textContent=s;$('message').className=bad?'error':'good'};
-const showLogin=()=>{$('quota').close();$('opOut').textContent='';$('secretqr').removeAttribute('src');monCancelPoll();monRows=[];loggedIn=false;csrf='';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden');$('link').value='';$('secretbox').classList.add('hidden')};
+const showLogin=()=>{clientDialog.close();clientList=[];$('userrows').replaceChildren();$('clientFilter').value='';$('quota').close();$('opOut').textContent='';$('secretqr').removeAttribute('src');monCancelPoll();monRows=[];loggedIn=false;csrf='';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden');$('link').value='';$('secretbox').classList.add('hidden')};
 const positiveDays=s=>{const v=String(s).trim();if(!/^[0-9]+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<1||Number(v)>3650)throw Error('Укажите целое число дней от 1 до 3650');return Number(v)};
 const sessionLimit=s=>{const v=String(s).trim();if(!/^(?:-1|[0-9]+)$/.test(v)||!Number.isSafeInteger(Number(v))||(Number(v)!==-1&&(Number(v)<1||Number(v)>10000)))throw Error('Лимит: от 1 до 10000 или -1 без ограничений');return Number(v)};
 async function req(path,data){
@@ -311,70 +430,117 @@ function mboxUpdateOverview(users){
   }
 }
 
+let clientList=[];
+const clientDialog=$('clientDialog');
+$('clientClose').onclick=()=>clientDialog.close();
+clientDialog.onclose=()=>$('clientOptions').replaceChildren();
+function openClient(u){
+ $('clientTitle').textContent=u.id;
+ const options=$('clientOptions');options.replaceChildren();
+ const groups=[
+   ['Доступ',[['Устройства и трафик','limits'],['Сессии','limit'],['Продлить','renew'],['Без срока','expiry_clear']]],
+   ['Подключение',[['Профиль','link'],['App Link','app_link'],['Показать подписку','sub_issue'],[u.enabled?'Выключить':'Включить',u.enabled?'disable':'enable']]],
+   ['Требуют подтверждения',[['Отозвать подписки','sub_revoke'],['Сменить ключ','rotate'],['Удалить','delete']]]
+ ];
+ for(const [title,actions] of groups){
+   const h=document.createElement('h3');h.textContent=title;
+   const box=document.createElement('div');box.className='choices'+(actions[0][1]==='sub_revoke'?' danger':'');
+   options.append(h,box);
+   for(const [label,a] of actions){
+     const b=document.createElement('button');b.type='button';b.textContent=label;
+     b.onclick=()=>{clientDialog.close();clientAction(u,a)};
+     box.append(b);
+   }
+ }
+ clientDialog.showModal();
+}
+async function clientAction(u,a){
+ const d={action:a,id:u.id};
+  if(a==='limits'){openQuota(u.id);return}
+  if(a==='link'||a==='app_link'){
+    const id=prompt('Укажи ID выхода (например dk или kz):','');
+    if(id===null)return;
+    if(!/^[a-z][a-z0-9_-]{0,15}$/.test(id)){setmsg('Неверный ID выхода',true);return}
+    d.egress_id=id;
+  }
+ try{
+  if(a==='disable'&&!confirm('Отключить клиента '+u.id+'?'))return;
+  if(a==='sub_revoke'){
+    const n=prompt('Отозвать ВСЕ ссылки подписок для '+u.id+'? Введите ID:','');
+    if(n!==u.id)return;d.confirm_id=n;
+  }
+  if(a==='rotate'&&!confirm('Смена PSK сделает старые ссылки пользователя '+u.id+' недействительными. Продолжить?'))return;
+  if(a==='renew'){
+    const n=prompt(u.expires_at?'Продлить на сколько дней (1–3650)?':'Сейчас срок бессрочный (∞). Продление задаст дату окончания! Введите 1–3650 дней:','30');
+    if(n===null)return;d.days=positiveDays(n);
+    if(!u.expires_at&&!confirm('У '+u.id+' сейчас нет срока окончания. Установить конечный срок?'))return;
+  }
+  if(a==='limit'){
+    const n=prompt('Одновременные сессии: 1–10000; -1 для безлимита',String(u.max_sessions===-1?-1:(u.max_sessions||2)));
+    if(n===null)return;d.max_sessions=sessionLimit(n);
+  }
+  if(a==='expiry_clear'&&!confirm('Сделать срок профиля '+u.id+' бессрочным?'))return;
+  if(a==='delete'){
+    const n=prompt('НАВСЕГДА удалить '+u.id+' и его PSK? Введите ТОЧНО ID пользователя:','');
+    if(n===null)return;
+    if(n!==u.id)throw Error('Удаление отменено: ID не совпал');
+    if(!confirm('Последнее подтверждение: удалить '+u.id+' без возможности восстановления из панели?'))return;
+    d.confirm_id=n;
+  }
+  await action(d);
+ }catch(err){setmsg(err.message,true)}
+}
+function updateSelection(){
+ const n=document.querySelectorAll('.pickuser:checked').length,total=$('userrows').children.length;
+ $('selectall').checked=n>0&&n===total;$('selectall').indeterminate=n>0&&n<total;
+ $('deletebatch').hidden=n<2;$('deletebatch').textContent='Удалить выбранных ('+n+')';
+}
+function renderClients(){
+ const filter=$('clientFilter').value.trim().toLowerCase(),body=$('userrows');
+ body.replaceChildren();
+ for(const u of clientList){
+   if(!u.id.toLowerCase().includes(filter))continue;
+   const tr=document.createElement('tr'),ck=document.createElement('input');
+   ck.type='checkbox';ck.className='pickuser';ck.value=u.id;ck.setAttribute('aria-label','Выбрать '+u.id);
+   ck.onchange=updateSelection;cell(tr,'').append(ck);cell(tr,u.id);
+   const state=document.createElement('span');
+   state.className='state '+(u.expired?'expired':u.enabled?'active':'disabled');
+   state.textContent=u.expired?'Истёк':u.enabled?'Активен':'Выключен';cell(tr,'').append(state);
+   const limit=u.max_sessions===-1?'∞':u.max_sessions===0?'авто':u.max_sessions;
+   cell(tr,u.online+' / '+limit).title='Онлайн / лимит сессий · авто — настройка сервера';
+   const date=u.expires_at?new Date(u.expires_at):null;
+   const dateCell=cell(tr,date&&Number.isFinite(date.getTime())?date.toLocaleDateString('ru-RU'):u.expires_at||'Бессрочно');
+   if(date){dateCell.title=date.toLocaleString('ru-RU')+' · '+u.expires_at;dateCell.setAttribute('aria-label',dateCell.title)}
+   cell(tr,u.subscription_count??0);
+   const td=cell(tr,''),sub=document.createElement('button'),more=document.createElement('button');
+   sub.type=more.type='button';sub.className='quick';sub.textContent='Подписка';sub.title='Показать подписку · '+u.id;
+   sub.onclick=()=>clientAction(u,'sub_issue');
+   more.className='more';more.textContent='⋯';more.setAttribute('aria-label','Действия · '+u.id);
+   more.setAttribute('aria-haspopup','dialog');more.onclick=()=>openClient(u);
+   td.append(sub,more);body.append(tr);
+ }
+ $('clientCount').textContent=(filter?body.children.length+' / ':'')+clientList.length;
+ $('clientEmpty').hidden=!!body.children.length;updateSelection();
+}
+$('clientFilter').oninput=renderClients;
 async function refresh({quiet=false}={}){
  try{
-  const data=await req('/api/users');mboxUpdateOverview(data.users);const body=$('userrows');body.replaceChildren();
-  for(const u of data.users){
-   let tr=document.createElement('tr');const pick=document.createElement('td');const ck=document.createElement('input');ck.type='checkbox';ck.className='pickuser';ck.value=u.id;pick.appendChild(ck);tr.appendChild(pick);cell(tr,u.id);
-   cell(tr,u.expired?'Истёк':u.enabled?'Активен':'Выключен');cell(tr,u.online);
-   cell(tr,u.max_sessions===-1?'∞':u.max_sessions===0?'По умолч.':u.max_sessions);
-   cell(tr,u.expires_at||'∞');cell(tr,u.subscription_count??0);
-   const td=document.createElement('td');
-   const actions=[['Устройства и трафик','limits'],['Профиль','link'],['App Link','app_link'],['Показать подписку','sub_issue'],['Отозвать подписки','sub_revoke'],[u.enabled?'Выключить':'Включить',u.enabled?'disable':'enable'],['Продлить','renew'],['Без срока','expiry_clear'],['Сессии','limit'],['Сменить ключ','rotate'],['Удалить','delete']];
-   for(const [label,a] of actions){
-    const b=document.createElement('button');b.textContent=label;b.style.margin='2px';
-    b.onclick=async()=>{
-      const d={action:a,id:u.id};
-       if(a==='limits'){openQuota(u.id);return}
-       if(a==='link'||a==='app_link'){
-         const id=prompt('Укажи ID выхода (например dk или kz):','');
-         if(id===null)return;
-         if(!/^[a-z][a-z0-9_-]{0,15}$/.test(id)){setmsg('Неверный ID выхода',true);return}
-         d.egress_id=id;
-       }
-      try{
-       if(a==='sub_revoke'){
-         const n=prompt('Отозвать ВСЕ ссылки подписок для '+u.id+'? Введите ID:','');
-         if(n!==u.id)return;d.confirm_id=n;
-       }
-       if(a==='rotate'&&!confirm('Смена PSK сделает старые ссылки пользователя '+u.id+' недействительными. Продолжить?'))return;
-       if(a==='renew'){
-         const n=prompt(u.expires_at?'Продлить на сколько дней (1–3650)?':'Сейчас срок бессрочный (∞). Продление задаст дату окончания! Введите 1–3650 дней:','30');
-         if(n===null)return;d.days=positiveDays(n);
-         if(!u.expires_at&&!confirm('У '+u.id+' сейчас нет срока окончания. Установить конечный срок?'))return;
-       }
-       if(a==='limit'){
-         const n=prompt('Одновременные сессии: 1–10000; -1 для безлимита',String(u.max_sessions===-1?-1:(u.max_sessions||2)));
-         if(n===null)return;d.max_sessions=sessionLimit(n);
-       }
-       if(a==='expiry_clear'&&!confirm('Сделать срок профиля '+u.id+' бессрочным?'))return;
-       if(a==='delete'){
-         const n=prompt('НАВСЕГДА удалить '+u.id+' и его PSK? Введите ТОЧНО ID пользователя:','');
-         if(n===null)return;
-         if(n!==u.id)throw Error('Удаление отменено: ID не совпал');
-         if(!confirm('Последнее подтверждение: удалить '+u.id+' без возможности восстановления из панели?'))return;
-         d.confirm_id=n;
-       }
-       await action(d);
-      }catch(err){setmsg(err.message,true)}
-    };
-    td.appendChild(b);
-   }
-   tr.appendChild(td);body.appendChild(tr);
-  }
-  if(!quiet)setmsg('Загружено клиентов: '+data.users.length);
+   const data=await req('/api/users');if(!loggedIn)return;
+   mboxUpdateOverview(data.users);clientList=data.users;renderClients();
+   if(!quiet)setmsg('Загружено клиентов: '+data.users.length);
  }catch(e){if(loggedIn)setmsg(e.message,true)}
 }
 async function action(data){
  try{
   const j=await req('/api/action',data);
-  if(j.link){$('link').value=j.link;$('secretqr').classList.add('hidden');$('secretqr').removeAttribute('src');$('secretbox').classList.remove('hidden');setmsg(data.action==='sub_issue'?'Постоянная подписка показана · повторное нажатие не создаёт новую ссылку':'Личный профиль получен')}
-  else{await refresh({quiet:true});if(loggedIn)setmsg('Готово: '+data.action+' ('+data.id+')')}
+  if(!loggedIn || (j.link && $('clientsCard').classList.contains('mbox-tab-hidden')))return false;
+  if(j.link){$('secretbox').querySelector('h2').textContent='Личная ссылка · '+data.id;$('link').value=j.link;$('secretqr').classList.add('hidden');$('secretqr').removeAttribute('src');$('secretbox').classList.remove('hidden');$('secretbox').scrollIntoView({block:'nearest'});setmsg(data.action==='sub_issue'?'Постоянная подписка показана · повторное нажатие не создаёт новую ссылку':'Личный профиль получен')}
+  else{$('close').click();await refresh({quiet:true});if(loggedIn)setmsg('Готово: '+data.action+' ('+data.id+')')}
   return true;
  }catch(e){if(loggedIn)setmsg(e.message,true);return false}
 }
 $('refresh').onclick=()=>refresh();
-$('selectall').onchange=e=>{document.querySelectorAll('.pickuser').forEach(c=>c.checked=e.target.checked)};
+$('selectall').onchange=e=>{document.querySelectorAll('.pickuser').forEach(c=>c.checked=e.target.checked);updateSelection()};
 $('deletebatch').onclick=async()=>{
  const ids=Array.from(document.querySelectorAll('.pickuser:checked'),c=>c.value);
  if(ids.length<2||ids.length>100){setmsg('Выберите от 2 до 100 пользователей',true);return}
@@ -616,8 +782,68 @@ $('opForm').onsubmit=async e=>{
  }catch(e){if(loggedIn)$('opOut').textContent=e.message}
  finally{opBusy=false;$('opRun').disabled=$('opGroup').disabled=$('opChoice').disabled=false}
 };
+const siteChoices=[...document.querySelectorAll('#siteChoices input')];
+let siteTheme=null,siteBusy=false;
+function siteControls(){
+ const selected=siteChoices.find(x=>x.checked);
+ for(const el of document.querySelectorAll('#originSite button,#originSite input'))
+   el.disabled=siteBusy||(!siteTheme&&el.id!=='siteRefresh');
+ $('siteInstall').disabled=siteBusy||!siteTheme||!selected||selected.value===siteTheme;
+ $('siteInstall').textContent=!siteTheme||siteTheme==='unset'?'Установить сайт':'Сменить сайт';
+ $('siteVerify').disabled=$('siteUndo').disabled=siteBusy||!siteTheme||siteTheme==='unset';
+}
+$('siteChoices').onchange=siteControls;
+$('siteRandom').onclick=()=>{
+ const choices=siteChoices.filter(x=>x.value!==siteTheme&&!x.checked);
+ choices[Math.floor(Math.random()*choices.length)].click();
+};
+async function siteRun(key){
+ if(siteBusy)return;
+ const selected=siteChoices.find(x=>x.checked);
+ const write=key==='choose'||key==='restore';
+ if(write){
+   const question=key==='choose'?'Установить «'+selected.parentElement.textContent+'» на VPS?':'Вернуть предыдущие файлы на VPS? Откат первой установки удалит установленные файлы сайта.';
+   if(!confirm(question+'\nЕсли каталог подключён к Caddy, сайт изменится сразу.'))return;
+ }
+ const result=$('siteResult'),pub=$('sitePublic');
+ const call=async (key,params={},confirm)=> (await req('/api/action',{action:'operation',key,params,confirm})).output;
+ siteBusy=true;siteControls();result.classList.remove('error');result.textContent='Выполняется…';
+ pub.textContent='Нет проверки';
+ try{
+   if(key==='verify'){
+     const output=await call(key,{target:'origin'});
+     if(output.trim()!=='PUBLIC_SITE_OK origin '+siteTheme)throw Error();
+     pub.textContent='Совпадает';result.textContent='Проверка пройдена. По HTTPS открывается установленный сайт VPS.';
+     return;
+   }
+   if(write)await call(key,key==='choose'?{theme:selected.value}:{},key);
+   const name=(await call('site')).match(/^ORIGIN_SITE=([a-z]+)$/m)?.[1];
+   const current=siteChoices.find(x=>x.value===name);
+   if(!current&&name!=='unset'&&name!=='custom')throw Error();
+   siteTheme=name;
+   $('siteCurrent').textContent=current?current.parentElement.textContent:name==='unset'?'Не установлен':'Свой сайт';
+   for(const choice of siteChoices)choice.checked=choice===current;
+   result.textContent=name==='unset'?'Выберите сайт. Для первой публикации потребуется проверить и подключить маршрут Caddy.':
+     'Здесь показано состояние файлов. Нажмите «Проверить HTTPS», чтобы сверить их с публичным сайтом.';
+ }catch(e){
+   result.classList.add('error');
+   if(key==='verify'){
+     pub.textContent='Не подтверждено';
+     result.textContent='Проверьте доступность домена и маршрут Caddy. Подробности на VPS — mboxctl site verify origin.';
+   }else{
+     siteTheme=null;$('siteCurrent').textContent='Неизвестно';
+     result.textContent='Не удалось подтвердить состояние файлов. Обновите статус перед повторной попыткой.';
+   }
+ }finally{siteBusy=false;siteControls()}
+}
+$('siteRefresh').onclick=()=>siteRun('site');
+$('siteInstall').onclick=()=>siteRun('choose');
+$('siteVerify').onclick=()=>siteRun('verify');
+$('siteUndo').onclick=()=>siteRun('restore');
 function mboxAdminSelectTab(name){
+  if(name!=='clients')$('close').click();
   if(name==="operations")loadOps();
+  if(name==="site")siteRun("site");
   document.querySelectorAll('[data-mbox-panel]').forEach(panel=>
     panel.classList.toggle('mbox-tab-hidden',panel.dataset.mboxPanel!==name));
   document.querySelectorAll('[data-mbox-tab]').forEach(button=>{
