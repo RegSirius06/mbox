@@ -2,6 +2,7 @@
 
 [Русский](RELEASE_CHECKLIST.ru.md) · [Status](docs/STATUS.md)
 
+- [ ] For shared Caddy check `--shared`, the site and subscriptions on 443, the separate listener and rollback. Test actual sessions for other applications.
 - [ ] Record the exact source SHA. Check clean tree, release identity, secret scans, links and formatting.
 - [ ] Obtain green CI for that revision including Go, race, fuzz, native QUIC, AF_UNIX gateways, Python, Android and long transport. Review Lint findings.
 - [ ] Repeat Lean in the dedicated Ubuntu lab, retain axiom reports and run the Go trace comparison. Obtain independent review before making any external audit claim.

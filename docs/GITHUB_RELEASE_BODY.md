@@ -3,6 +3,7 @@
 
 Android 10+ ARM64, io.mbox.android, versionCode 17. The source candidate is not signed for distribution.
 
+- The admin panel adds compact client rows, search and an action menu. The VPS site tab switches between five bundled sites, verifies HTTPS and restores previous files. Use `mboxctl site caddy --shared` to check a shared Caddy host. Applying a route may disconnect WebSockets.
 - Settings now offers AUTO, QUIC only and HTTPS only independently of Active or Passive. Recovery Grace moved to Notifications. The single APK exports a state snapshot, Event Log, notification details and last probe RTT on request. The hidden menu is gone.
 - In AUTO + Active over HTTPS, QUIC probes target a 15-second interval. After 5 consecutive failures they pause for 30 minutes. A network change resets the pause. A failed HTTPS connection still triggers immediate recovery.
 - **Known limitation.** On Android 13, force-stopping and reopening the app exposed DNS names to the Wi-Fi access point despite configured Lockdown. Full IPv6, mobile handover and upgrade coverage remains unverified.

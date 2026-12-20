@@ -18,7 +18,7 @@
 | `tools/installer-progress.sh` | Внутренние функции отображения прогресса; не самостоятельный installer |
 | `tools/mboxctl/mboxctl.py` | Устанавливается как `mboxctl`; [перечень команд](MBOXCTL_REFERENCE.md) |
 | `tools/mbox-subscription/mbox_subscription.py` | Издатель подписок и CLI; [подписки](MBOX_SUBSCRIPTIONS.md), [эксплуатация](ORIGIN_OPERATIONS.md) |
-| `tools/mbox-subscription/caddy_route.py` | Инструмент маршрута подписки Caddy; проверить действующий конфиг и TLS |
+| `tools/mbox-subscription/caddy_route.py` | Маршруты подписок и сайта. Для общего домена с импортами см. [установку](SERVER_QUICKSTART.md). |
 | `tools/mbox-admin/mbox_admin.py`, `config_ui.py`, `index.html` | Служба панели, конфигурационные функции и UI; installer `--with-admin` или `--with-subscriptions`; [панель](ADMIN.md) |
 | `tools/mbox-admin/deploy-monitor-admin.sh` | Обновление только кода/UI панели с сохранением отката |
 | `tools/mbox-admin/qr-preflight.sh` | Предварительная проверка QR в панели; см. исходник |

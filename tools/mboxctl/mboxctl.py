@@ -1610,6 +1610,16 @@ def site_command(args):
         print('ORIGIN_SITE=' + str(m.state(m.PRIVATE)['theme'] or 'unset'))
         return
     if op == 'caddy':
+        if args.undo and not args.shared:
+            die('Use --shared --undo to remove the managed shared-host route')
+        if args.shared:
+            import runpy
+            from urllib.parse import urlsplit
+            srv = load_conf()['server']
+            if (urlsplit(srv['origin_url']).port or 443) != 443:
+                die('Shared Caddy site requires HTTPS port 443')
+            return runpy.run_path(str(m.caddy))['shared_site'](
+                m, args.apply, args.undo, lambda: verify_public_site(m, srv, 'origin'))
         run(['python3', str(m.caddy), '--site',
              '--apply' if args.apply else '--check'])
         return
@@ -2880,7 +2890,12 @@ def make_parser():
             q.add_argument('--from-dir')
         if op in ('set', 'relay'):
             q.add_argument('theme', nargs='?', choices=['nebosvod','pulse','duet','pigment','takt'] + (['random'] if op == 'set' else []))
-        if op in ('relay', 'relay-rollback', 'caddy'):
+        if op == 'caddy':
+            q.add_argument('--shared', action='store_true', help='existing Caddy site on 443, including imports')
+            edit = q.add_mutually_exclusive_group()
+            edit.add_argument('--apply', action='store_true')
+            edit.add_argument('--undo', action='store_true', help='remove only the --shared route')
+        if op in ('relay', 'relay-rollback'):
             q.add_argument('--apply', action='store_true')
         q.set_defaults(func=site_command, theme=None)
     q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-rc.3"))

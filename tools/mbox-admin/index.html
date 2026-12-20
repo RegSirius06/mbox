@@ -297,6 +297,10 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
  <div class="row"><button id="siteInstall" disabled>Установить сайт</button><button id="siteRandom">Выбрать случайно</button><button id="siteVerify">Проверить HTTPS</button><button id="siteUndo">Откатить файлы</button></div>
  <p id="siteResult" role="status" aria-live="polite"></p>
  <p>Меняются только файлы сайта на VPS. Если Caddy уже обслуживает этот каталог, изменения видны сразу. Маршруты Caddy и сайт REG.RU остаются прежними.</p>
+ <details><summary>Общий сервер Caddy · порт 443</summary>
+ <p>Для встроенных сайтов на домене с действующим файловым сервером. Сначала проверьте маршрут. Подключение и удаление перезагрузят конфигурацию Caddy. Соединения WebSocket могут прерваться.</p>
+ <div class="row"><button id="sharedCheck">Проверить маршрут</button><button id="sharedApply">Подключить сайт</button><button id="sharedUndo">Убрать маршрут</button></div>
+ <pre id="sharedResult" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
 </section>
 <section data-mbox-panel="operations" id="operations">
 <h2>Управление MBox</h2>
@@ -344,7 +348,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 let csrf='',loggedIn=false;
 const $=id=>document.getElementById(id);
 const setmsg=(s,bad=false)=>{$('message').textContent=s;$('message').className=bad?'error':'good'};
-const showLogin=()=>{clientDialog.close();clientList=[];$('userrows').replaceChildren();$('clientFilter').value='';$('quota').close();$('opOut').textContent='';$('secretqr').removeAttribute('src');monCancelPoll();monRows=[];loggedIn=false;csrf='';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden');$('link').value='';$('secretbox').classList.add('hidden')};
+const showLogin=()=>{$('sharedResult').textContent='';clientDialog.close();clientList=[];$('userrows').replaceChildren();$('clientFilter').value='';$('quota').close();$('opOut').textContent='';$('secretqr').removeAttribute('src');monCancelPoll();monRows=[];loggedIn=false;csrf='';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden');$('link').value='';$('secretbox').classList.add('hidden')};
 const positiveDays=s=>{const v=String(s).trim();if(!/^[0-9]+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<1||Number(v)>3650)throw Error('Укажите целое число дней от 1 до 3650');return Number(v)};
 const sessionLimit=s=>{const v=String(s).trim();if(!/^(?:-1|[0-9]+)$/.test(v)||!Number.isSafeInteger(Number(v))||(Number(v)!==-1&&(Number(v)<1||Number(v)>10000)))throw Error('Лимит: от 1 до 10000 или -1 без ограничений');return Number(v)};
 async function req(path,data){
@@ -787,7 +791,7 @@ let siteTheme=null,siteBusy=false;
 function siteControls(){
  const selected=siteChoices.find(x=>x.checked);
  for(const el of document.querySelectorAll('#originSite button,#originSite input'))
-   el.disabled=siteBusy||(!siteTheme&&el.id!=='siteRefresh');
+   el.disabled=siteBusy||(!siteTheme&&!['siteRefresh','sharedUndo'].includes(el.id));
  $('siteInstall').disabled=siteBusy||!siteTheme||!selected||selected.value===siteTheme;
  $('siteInstall').textContent=!siteTheme||siteTheme==='unset'?'Установить сайт':'Сменить сайт';
  $('siteVerify').disabled=$('siteUndo').disabled=siteBusy||!siteTheme||siteTheme==='unset';
@@ -836,6 +840,25 @@ async function siteRun(key){
    }
  }finally{siteBusy=false;siteControls()}
 }
+async function sharedRoute(key){
+ if(siteBusy)return;
+ const write=key!=='shared-check';
+ const title=key==='shared-undo'?'Убрать маршрут сайта':'Подключить сайт на порту 443';
+ if(write&&prompt(title+' и перезагрузить Caddy? Введите '+key)!==key)return;
+ const result=$('sharedResult');
+ siteBusy=true;siteControls();result.textContent='Выполняется…';
+ if(write)$('sitePublic').textContent='Нет проверки';
+ try{
+   const data={action:'operation',key,params:{}};
+   if(write)data.confirm=key;
+   const r=await req('/api/action',data);
+   if(loggedIn)result.textContent=r.output;
+ }catch(e){if(loggedIn)result.textContent='Операция не подтверждена. Проверьте на VPS командой mboxctl site caddy --shared.'}
+ finally{siteBusy=false;siteControls()}
+}
+$('sharedCheck').onclick=()=>sharedRoute('shared-check');
+$('sharedApply').onclick=()=>sharedRoute('shared-apply');
+$('sharedUndo').onclick=()=>sharedRoute('shared-undo');
 $('siteRefresh').onclick=()=>siteRun('site');
 $('siteInstall').onclick=()=>siteRun('choose');
 $('siteVerify').onclick=()=>siteRun('verify');

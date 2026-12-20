@@ -228,6 +228,9 @@ for key,title,cmd,change in (
     ('choose','Сменить сайт Origin','site set :theme',True),('custom','Импорт из /srv/mbox-import','site set --from-dir /srv/mbox-import',True),
     ('restore','Вернуть предыдущий сайт Origin','site rollback',True),
     ('check-caddy','Проверить маршрут Caddy','site caddy',False),('apply-caddy','Применить маршрут Caddy','site caddy --apply',True),
+    ('shared-check','Общий Caddy · проверить маршрут','site caddy --shared',False),
+    ('shared-apply','Общий Caddy · подключить сайт и проверить HTTPS','site caddy --shared --apply',True),
+    ('shared-undo','Общий Caddy · убрать маршрут сайта','site caddy --shared --undo',True),
     ('preview','Проверить сайт REG.RU','site relay :relaytheme',False),
     ('publish','Опубликовать на REG.RU','site relay :relaytheme --apply',True),
     ('undo','Откатить сайт REG.RU','site relay-rollback --apply',True)):

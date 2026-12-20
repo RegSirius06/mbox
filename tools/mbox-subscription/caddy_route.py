@@ -4,6 +4,8 @@
 Only changes an exact single-host site block, not global Caddy config. Stdlib.
 """
 import argparse
+import fnmatch
+import tempfile
 import json
 from urllib.parse import urlparse
 import configparser
@@ -11,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -67,6 +70,8 @@ def edit_caddy(text, domain, site=False):
     start = starts[0]
     # Conservative syntax detection; refuse quoted braces and inline nested site blocks.
     if site:
+        if TAG in text:
+            raise ValueError('shared route installed, use mboxctl site caddy --shared')
         route = current_site_route()
         body = ''.join(lines[start+1:])
         if body.startswith('    @public_static path / /') and body.partition('\n')[2].startswith(SITE_ROUTE.partition('\n')[2]):
@@ -94,6 +99,192 @@ def edit_caddy(text, domain, site=False):
         raise ValueError('unbalanced site block')
     lines.insert(start+1, route if site else ROUTE)
     return ''.join(lines)
+
+
+CFG = Path('/etc/caddy/Caddyfile')
+ROOT = Path('/srv/mbox-site')
+TAG = 'mbox_rc3_origin_files'
+
+
+def need(ok, msg):
+    if not ok:
+        raise RuntimeError(msg)
+
+
+def run(args, data=None, limit=30):
+    r = subprocess.run(args, input=data, capture_output=True, timeout=limit, cwd=CFG.parent)
+    need(r.returncode == 0, 'failed: ' + ' '.join(args[:2]))
+    return r.stdout
+
+
+def adapt(text):
+    return json.loads(run(['caddy','adapt','--adapter','caddyfile','--config','-'], text))
+
+
+def routes(doc, host):
+    matches = []
+    for server in doc['apps']['http']['servers'].values():
+        ports = {addr.rsplit(':',1)[-1] for addr in server.get('listen',[])}
+        if '443' not in ports:
+            continue
+        for r in server.get('routes',[]):
+            if any(host in m.get('host',[]) for m in r.get('match',[])):
+                need(ports == {'443'} and r.get('match') == [{'host':[host]}]
+                     and r.get('terminal') and len(r['handle']) == 1, 'Shared listener or host')
+                need(r['handle'][0].get('handler') == 'subroute', 'Unexpected host handler')
+                matches.append(r['handle'][0]['routes'])
+    need(len(matches) == 1, 'Expected one HTTPS host')
+    return matches[0]
+
+
+def check_delta(before, after, host, paths):
+    old, new = adapt(before), adapt(after)
+    orig = routes(old, host)
+    modified = routes(new, host)
+    need(orig and not orig[-1].get('match') and orig[-1]['handle'][-1]['handler']=='file_server',
+         'Expected existing file server fallback')
+    for route in orig:
+        if not route.get('match'):
+            allowed = {'vars', 'headers', 'encode'}
+            if route is orig[-1]:
+                allowed.add('file_server')
+            need(all(h['handler'] in allowed for h in route['handle']), 'Unexpected catch-all')
+        for matcher in route.get('match',[]):
+            need(set(matcher)=={'path'}, 'Unexpected route matcher')
+            for path in matcher['path']:
+                need(not any(fnmatch.fnmatchcase(p.lower(),path.lower()) for p in paths),
+                     'Overlap with an existing route')
+    need(len(modified) == len(orig)+1, 'Unexpected route count')
+    extra = modified.pop(-2)
+    need(len(extra['handle'])==1 and extra['handle'][0].get('root')==str(ROOT)
+         and extra['handle'][0]['handler']=='file_server'
+         and len(extra['match'])==1 and extra['match'][0]['path']==paths
+         and extra['match'][0]['method']==['GET','HEAD']
+         and extra['match'][0]['file']['root']==str(ROOT)
+         and extra['match'][0]['not']==[{'header':{'Upgrade':['*']}}],
+         'Unexpected static handler or ordering')
+    need(old == new, 'Unexpected changes outside the new static handler')
+    print('ROUTE_DIFF_OK one file_server on 443, existing handlers preserved')
+
+
+# Keep the deployed RC3 block byte-identical. Only this specific block can be undone.
+def block(paths):
+    return (f'''    # BEGIN {TAG}
+    @{TAG} {{
+        method GET HEAD
+        path {' '.join(paths)}
+        not header Upgrade *
+        file {{
+            root {ROOT}
+            try_files {{path}} {{path}}index.html
+        }}
+    }}
+    file_server @{TAG} {{
+        root {ROOT}
+    }}
+    # END {TAG}
+''').encode()
+
+
+def shared_plan(src, host, paths, undo):
+    rx = rb'(?m)^[ \t]*(?:https://)?'+re.escape(host.encode())+rb'(?::443)?[ \t]*\{[ \t]*(?:#[^\r\n]*)?\r?\n'
+    hits = list(re.finditer(rx, src))
+    need(len(hits)==1, 'Ambiguous Origin block')
+    pos = hits[0].end()
+    addition = block(paths)
+    if src[pos:].startswith(addition):
+        base = src[:pos]+src[pos+len(addition):]
+        check_delta(base,src,host,paths)
+        return base if undo else src
+    need(not undo and TAG.encode() not in src and str(ROOT).encode() not in src,
+         'Missing or edited site block, check manually')
+    dst = src[:pos]+addition+src[pos:]
+    check_delta(src,dst,host,paths)
+    return dst
+
+
+def replace_config(expected, data):
+    with tempfile.NamedTemporaryFile(dir=CFG.parent, prefix='.mbox-',delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            st = CFG.stat()
+            os.fchown(f.fileno(),st.st_uid,st.st_gid)
+            os.fchmod(f.fileno(),stat.S_IMODE(st.st_mode))
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+            need(not CFG.is_symlink() and CFG.read_bytes()==expected, 'Concurrent edit, stopped')
+            os.replace(tmp,CFG)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def reload_caddy():
+    run(['caddy','validate','--config',str(CFG),'--adapter','caddyfile'])
+    run(['systemctl','reload','caddy.service'],limit=60)
+    run(['systemctl','is-active','--quiet','caddy.service'])
+
+
+def shared_site(site, apply, undo, verify):
+    """Called under the existing mboxctl maintenance lock. Never re-enter the CLI."""
+    need(not (apply and undo), 'Conflicting route actions')
+    need(CFG.is_file() and CFG.resolve() == CFG and CFG.stat().st_uid == 0
+         and not CFG.stat().st_mode & 0o022 and CFG.stat().st_size <= 262144, 'Unsafe Caddyfile')
+    host = domain_name(True)
+    paths = SITE_ROUTE.splitlines()[0].split()[2:]
+    if not undo:
+        need(ROOT.is_dir() and ROOT.resolve() == ROOT and ROOT.stat().st_uid == 0
+             and not ROOT.stat().st_mode & 0o022, 'Unsafe site root')
+        state = site.state(site.PRIVATE)
+        theme = state['theme']
+        need(theme in site.THEMES, 'Select a bundled site first')
+        expected = site.render(site.archive, theme, host)
+        need({n:site.digest(b) for n,b in expected.items()} == state['files'], 'Unexpected site manifest')
+        for path in paths:
+            name = path[1:]
+            f = ROOT / name
+            need(f.resolve() == f, 'Symlink in site tree')
+            if f.parent != ROOT and name and f.parent.exists():
+                need(f.parent.stat().st_uid == 0 and not f.parent.stat().st_mode & 0o022,
+                     'Unsafe site subdirectory')
+            if name in expected:
+                need(f.is_file() and f.stat().st_uid == 0 and not f.stat().st_mode & 0o022
+                     and f.stat().st_size == len(expected[name])
+                     and f.read_bytes() == expected[name], 'Site file differs from package')
+            elif name:
+                need(not f.exists(), 'Unmanaged asset in site directory')
+        need(set('/'+n for n in expected) <= set(paths), 'Missing site path')
+        print('FILES_OK', theme, len(expected))
+    run(['systemctl','is-active','--quiet','caddy.service'])
+    src = CFG.read_bytes()
+    dst = shared_plan(src, host, paths, undo)
+    if src == dst:
+        print('ROUTE_ALREADY_INSTALLED')
+        if apply:
+            verify()
+        return
+    run(['caddy','adapt','--adapter','caddyfile','--config','-','--validate'],dst)
+    if not (apply or undo):
+        print('PLAN_OK no changes')
+        return
+    publish_shared(src, dst, undo, verify)
+
+
+def publish_shared(src, dst, undo, verify):
+    backup = Path(tempfile.mkdtemp(prefix='mbox-site-backup-',dir='/root')) / 'Caddyfile'
+    shutil.copy2(CFG, backup)
+    print('BACKUP',backup,flush=True)
+    replace_config(src,dst)
+    try:
+        reload_caddy()
+        if not undo:
+            verify()
+    except BaseException:
+        replace_config(dst,src)
+        reload_caddy()
+        print('ROLLBACK_OK',flush=True)
+        raise
+    print('ROUTE_REMOVED' if undo else 'ORIGIN_SITE_LIVE')
 
 
 def main():

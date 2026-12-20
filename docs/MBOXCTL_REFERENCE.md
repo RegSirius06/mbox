@@ -1,8 +1,8 @@
-# mboxctl command reference — MBox 1.0.0-rc.2
+# mboxctl command reference — MBox 1.0.0-rc.3
 
 [Русский](ru/MBOXCTL_REFERENCE.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [Implementation](../tools/mboxctl/mboxctl.py)
 
-The installed `mboxctl` is the administration CLI, not a tunnel client. Run on the intended Origin with appropriate privileges. The command inventory below is checked against the RC2 source snapshot. Use `mboxctl GROUP COMMAND --help` for the precise argument grammar; do not assume every optional flag is valid for every subcommand. `ID`, `PATH`, `KEY`, `VALUE` and capitalized names are placeholders. Run read-only checks before changes, keep verified backups, and keep secret output off shared terminals and logs. The `mboxctl version` command reports the CLI build identifier; compare the deployed binary with the release source revision and build manifest to establish provenance.
+The installed `mboxctl` is the administration CLI, not a tunnel client. Run on the intended Origin with appropriate privileges. Use `mboxctl GROUP COMMAND --help` for the precise argument grammar; do not assume every optional flag is valid for every subcommand. `ID`, `PATH`, `KEY`, `VALUE` and capitalized names are placeholders. Run read-only checks before changes, keep verified backups, and keep secret output off shared terminals and logs. The `mboxctl version` command reports the CLI build identifier; compare the deployed binary with the release source revision and build manifest to establish provenance.
 
 ## General and service operations
 
@@ -36,12 +36,14 @@ The installed `mboxctl` is the administration CLI, not a tunnel client. Run on t
 | `mboxctl origin caddy` | Display Caddy configuration guidance; review before applying |
 | `mboxctl site set [theme]` / `status` / `rollback` | Install, inspect or restore the VPS site |
 | `mboxctl site caddy [--apply]` | Preview or add the Origin domain route |
+| `mboxctl site caddy --shared [--apply / --undo]` | Check a shared host with imports, apply or remove the site block. Choose at most one flag. |
+| `mboxctl site verify origin` / `relay` | Check the published website over HTTPS |
 | `mboxctl site relay [theme] [--apply]` / `relay-rollback [--apply]` | Preview, publish or restore using the saved SSH profile |
 | `mboxctl cover status` / `test` | Inspect/test optional cover settings |
 | `mboxctl cover enable` / `disable` | Change optional cover setting and restart Origin |
 | `mboxctl cover simulate --hours 24 --seed 1` | Simulate cover schedule; not a deployment or security proof |
 
-`init` also supports `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Do not reinitialize to upgrade to RC2; use the supported Origin upgrade procedure. `migrate legacy` optionally accepts public and Origin URL overrides. Source configuration and runtime JSON are different; use supported operator configuration commands and avoid hand-editing generated JSON. After a change, validate and follow the specific operation's reload/restart requirements; do not automatically restart every service.
+`init` also supports `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Do not reinitialize to upgrade to RC3; use the supported Origin upgrade procedure. `migrate legacy` optionally accepts public and Origin URL overrides. Source configuration and runtime JSON are different; use supported operator configuration commands and avoid hand-editing generated JSON. After a change, validate and follow the specific operation's reload/restart requirements; do not automatically restart every service.
 
 ### Configuration keys and limits
 
@@ -125,7 +127,7 @@ These commands control the optional relay on an authorized hosting account. They
 | `stats` | Slot and worker statistics |
 | `bench --requests 12 --concurrency 1 --rps 1 --timeout 5 --confirm` | Small authorized benchmark; not a production stress test |
 
-Deploy flags include `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--skip-health-check`. Prefer authenticated SSH, preserve existing frontend and backup, and leave health checks enabled. `--site` changes site files; plain FTP risks credential exposure. `--skip-health-check` bypasses automatic health check/rollback and is not normal maintenance. A hash mismatch is not by itself a fault: the active remote binary may be an intentionally retained older build.
+Deploy flags include `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--skip-health-check`. Prefer authenticated SSH, preserve existing frontend and backup, and leave health checks enabled. Publish site files separately with `mboxctl site relay`. Plain FTP risks credential exposure. `--skip-health-check` bypasses automatic health check/rollback and is not normal maintenance. A hash mismatch is not by itself a fault: the active remote binary may be an intentionally retained older build.
 
 ## Backup and other utilities
 

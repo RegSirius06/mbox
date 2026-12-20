@@ -39,3 +39,9 @@ mboxctl backup list
 ```
 
 Relay maintenance is available in panel monitoring and via `mboxctl relay rotation status`. See [modes and limits](REG_RU_SHARED_HOSTING.md).
+
+## Clients and the VPS site
+
+Filter clients by ID. The subscription button displays a personal link. The “⋯” menu contains expiry, session, device, traffic and key controls. Sessions show online connections and the limit. Filtering clears the selection for bulk deletion.
+
+The VPS site tab offers five bundled sites. Random selection still needs installation confirmation. Verify HTTPS after changing files. To add the site to a shared virtual host, expand the shared Caddy section and run the check before applying. Removing the route and restoring files are separate actions. See [requirements and rollback](SERVER_QUICKSTART.md).

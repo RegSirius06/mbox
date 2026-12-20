@@ -18,7 +18,7 @@ This inventory distinguishes operator tools, development checks and historical e
 | `tools/installer-progress.sh` | Internal installer progress helpers, sourced by scripts; not a standalone installer |
 | `tools/mboxctl/mboxctl.py` | Installed as `mboxctl`; [complete command inventory](MBOXCTL_REFERENCE.md) |
 | `tools/mbox-subscription/mbox_subscription.py` | Subscription issuer and CLI; [subscriptions](MBOX_SUBSCRIPTIONS.md) and [operations](ORIGIN_OPERATIONS.md) |
-| `tools/mbox-subscription/caddy_route.py` | Subscription Caddy route tooling; review existing config and TLS before deployment |
+| `tools/mbox-subscription/caddy_route.py` | Subscription and static site routes. For shared hosts with imports see [setup](SERVER_QUICKSTART.md). |
 | `tools/mbox-admin/mbox_admin.py`, `config_ui.py`, `index.html` | Admin service, configuration helpers and UI; use installer `--with-admin` or `--with-subscriptions`; [admin](ADMIN.md) |
 | `tools/mbox-admin/deploy-monitor-admin.sh` | Update admin code/UI only, retain rollback; not a complete Origin upgrade |
 | `tools/mbox-admin/qr-preflight.sh` | Admin QR preflight; see source/admin guide |

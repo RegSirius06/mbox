@@ -142,7 +142,13 @@ def main():
     for name in ('caddy','nginx','xray','sing-box'):
         if not subprocess.run(['systemctl','is-active','--quiet',name+'.service']).returncode:
             print(name,'active')
-    mode=input('Existing HTTPS host: manual [Enter], keep existing site [k], replace public paths with MBox site [r, recommended for dedicated hosts]: ')
+    mode=input('Existing HTTPS host: manual [Enter], keep existing site [k], replace public paths [r, dedicated host], static site only [s, existing Caddy with imports]: ')
+    if mode == 's':
+        cmd = ['mboxctl','site','caddy','--shared']
+        subprocess.run(cmd, check=True)
+        if input('Backup, reload Caddy and check public HTTPS? WebSockets may reconnect. Type APPLY: ') == 'APPLY':
+            subprocess.run(cmd+['--apply'], check=True)
+        return
     kind=input('caddy [Enter] / nginx: ').strip() or 'caddy'
     if kind not in ('caddy','nginx'):
         raise ValueError('unknown frontend')
