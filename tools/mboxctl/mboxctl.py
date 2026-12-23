@@ -427,28 +427,127 @@ def notify_credential_change(cp, op, handle):
         service_hup()
 
 
+def _limits_rpc(path, handle, change):
+    request = dict(op='limits', auth_handle=bytes(handle).hex(), change=change)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(4)
+        conn.connect(path)
+        conn.sendall(json.dumps(request).encode()+b'\n')
+        with conn.makefile('rb') as f:
+            result = json.loads(f.readline(4096))
+    if not isinstance(result, dict) or not isinstance(result.get('reasons'), list):
+        raise ValueError('Invalid Origin reply')
+    return result
+
+
+def _schedule_args(q):
+    q.add_argument('--period-days', type=int, choices=None, help='1..3650 days, 0 removes the schedule for one user')
+    q.add_argument('--anchor', type=int, help='shared UTC Unix timestamp in the past, 0 for individual periods')
+
+
+def _check_schedule(args):
+    if args.anchor is not None and not 0 <= args.anchor <= int(time.time()):
+        die('Anchor must be 0 or a past UTC Unix timestamp')
+    if args.period_days is None or not 0 <= args.period_days <= 3650:
+        die('Specify --period-days (0..3650)')
+
+
 def user_limits(args):
     require_root()
     validate_client_id(args.id)
-    with db_connect() as con:
-        row = con.execute('SELECT auth_handle FROM users WHERE id=?',(args.id,)).fetchone()
-    if not row or not row['auth_handle']:
-        die('Unknown user or missing auth handle')
     change = {k:getattr(args,k) for k in ('devices','bytes','reset_devices','reset_traffic')
               if getattr(args,k) is not None}
     if not 0 <= change.get('devices',0) <= 64 or not 0 <= change.get('bytes',0) < 2**63:
         die('Devices must be 0..64 and bytes must be a nonnegative signed 64-bit integer')
-    request = dict(op='limits',auth_handle=bytes(row['auth_handle']).hex(),change=change)
+    if args.gb is not None:
+        if 'bytes' in change or not re.fullmatch(r'[0-9]{1,10}(?:\.[0-9]{1,9})?', args.gb):
+            die('Use either --bytes or --gb (decimal GB, up to 9 decimal places)')
+        whole, _, fraction = args.gb.partition('.')
+        change['bytes'] = int(whole)*10**9 + int(fraction.ljust(9, '0'))
+        if change['bytes'] >= 2**63:
+            die('Traffic exceeds 2^63-1 bytes')
+    if args.expect_period and args.period_days is None:
+        die('Missing --period-days')
+    if any(v is not None for v in (args.anchor,args.period_days,args.billing,args.renewal,args.periods)):
+        _check_schedule(args)
+        if args.period_days == 0:
+            if any(v is not None for v in (args.anchor,args.billing,args.renewal,args.periods)):
+                die('To clear a schedule specify --period-days 0 alone')
+            change['period'] = {'days':0}
+        else:
+            if None in (args.billing,args.renewal,args.anchor):
+                die('Set --billing paid|free, --renewal auto|stop and --anchor 0|TIMESTAMP explicitly')
+            p = dict(days=args.period_days, anchor=args.anchor, paid=args.billing=='paid', auto=args.renewal=='auto')
+            if args.periods is not None:
+                if not 0 <= args.periods <= (100000 if p['paid'] else 1):
+                    die('Invalid absolute balance including current period')
+                p['periods'] = args.periods
+            change['period'] = p
+    with db_connect() as con:
+        row = con.execute('SELECT auth_handle FROM users WHERE id=?',(args.id,)).fetchone()
+    if not row or not row['auth_handle']:
+        die('Unknown user or missing auth handle')
+    path = load_conf()['server']['credential_reload_socket']
     try:
-        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as conn:
-            conn.settimeout(4)
-            conn.connect(load_conf()['server']['credential_reload_socket'])
-            conn.sendall(json.dumps(request).encode()+b'\n')
-            with conn.makefile('rb') as f:
-                result = json.loads(f.readline(4096))
+        if 'period' in change:
+            current = _limits_rpc(path,row['auth_handle'],{})
+            if current.get('period_api') != 1:
+                die('Upgrade Origin before changing schedules')
+            expected = current.get('period')
+            digest = hashlib.sha256(json.dumps(expected,sort_keys=True).encode()).hexdigest()
+            if args.expect_period is not None and digest != args.expect_period:
+                die('Schedule changed. Reload limits first.')
+            change['expected_period'] = expected
+        result = _limits_rpc(path,row['auth_handle'],change)
+        if 'period' in change and result.get('period_api') != 1:
+            die('Schedule not confirmed, check Origin')
         print(json.dumps(result, indent=2))
     except (OSError,ValueError):
-        die('Limit operation not confirmed. Check Origin version, storage and occupied slots.')
+        die('Limit operation not confirmed. Check schedule, Origin version, storage and occupied slots.')
+
+
+def user_periods(args):
+    """All existing schedules. Each write is atomic per account and safe to resume."""
+    require_root()
+    _check_schedule(args)
+    if not args.period_days:
+        die('Bulk removal is not supported')
+    path = load_conf()['server']['credential_reload_socket']
+    change = {'period_days':args.period_days}
+    if args.anchor is not None:
+        change['period_anchor'] = args.anchor
+    with db_connect() as con:
+        rows = con.execute('SELECT id,auth_handle FROM users ORDER BY id').fetchall()
+    pending = []
+    try:
+        for row in rows:
+            reply = _limits_rpc(path,row['auth_handle'],{})
+            if reply.get('period_api') != 1:
+                die('Upgrade Origin before migrating periods')
+            period = reply.get('period')
+            if not period or not period['days']:
+                continue
+            if period['days'] != args.period_days or (args.anchor is not None and args.anchor != period['anchor']):
+                pending.append((row,period))
+    except (OSError,ValueError,TypeError,KeyError):
+        die('Incomplete preflight, no schedule changes requested')
+    plan = [(row['id'],bytes(row['auth_handle']).hex(),p) for row,p in pending]
+    token = hashlib.sha256(json.dumps([change,plan],sort_keys=True).encode()).hexdigest()
+    if args.apply is None:
+        print(json.dumps(dict(affected=len(plan),change=change,confirm=token,
+                              users=[dict(id=row['id'],before=p) for row,p in pending]),indent=2))
+        return
+    if token != args.apply:
+        die('Preview changed. Run again without --apply')
+    for index,(row,period) in enumerate(pending):
+        try:
+            result = _limits_rpc(path,row['auth_handle'],dict(change,expected_period=period))
+            p = result.get('period') or {}
+            if p.get('days') != args.period_days or (args.anchor is not None and p.get('anchor') != args.anchor):
+                raise ValueError('not confirmed')
+        except (OSError,ValueError):
+            die(f"Partial migration. Confirmed {index}/{len(pending)}. Check {row['id']} and run preview again.")
+    print(json.dumps(dict(affected=len(pending),change=change,confirmed=True)))
 
 
 def sync_user_credential(uid, notify=True):
@@ -2825,7 +2924,17 @@ def make_parser():
     q.add_argument("--bytes",type=int)
     q.add_argument("--reset-devices",action="store_true",default=None)
     q.add_argument("--reset-traffic",action="store_true",default=None)
+    q.add_argument("--gb",help="Decimal gigabytes (1 GB = 1000000000 bytes)")
+    _schedule_args(q)
+    q.add_argument("--expect-period",help=argparse.SUPPRESS)
+    q.add_argument("--billing",choices=("paid","free"))
+    q.add_argument("--renewal",choices=("auto","stop"))
+    q.add_argument("--periods",type=int,help="Absolute balance including current, omit to preserve")
     q.set_defaults(func=user_limits)
+    q=us.add_parser("periods",help="Preview a schedule change for all users with periods")
+    _schedule_args(q)
+    q.add_argument("--apply",metavar="PREVIEW_HASH")
+    q.set_defaults(func=user_periods)
     q=us.add_parser("devices"); q.add_argument("id"); q.add_argument("max_sessions",type=int,nargs="?"); q.add_argument("--unlimited",action="store_true"); q.set_defaults(func=user_limit)
     q=us.add_parser("expiry"); q.add_argument("id"); q.add_argument("--days",type=int); q.add_argument("--at"); q.add_argument("--clear",action="store_true"); q.set_defaults(func=user_expiry)
     q=us.add_parser("renew"); q.add_argument("id"); q.add_argument("days",type=int); q.set_defaults(func=user_renew)

@@ -52,11 +52,19 @@ final class TrafficPage {
         for (int i=0;i<choices.length;i++) {
             final int k=i;
             Button b=a.guideActionButton(choices[k][selected[k]],false);
-            b.setOnClickListener(v -> new AlertDialog.Builder(a,R.style.MBoxDialog)
-                    .setSingleChoiceItems(choices[k],selected[k],(d,index)->{
+            MainActivity.animatePress(b);
+            b.setOnClickListener(v -> {
+                String[] labels=choices[k].clone();
+                if (k==2) labels[3]=tr("Other · Ethernet or an unidentified network",
+                        "Другая · Ethernet или сеть, тип которой Android не определил");
+                new AlertDialog.Builder(a,R.style.MBoxDialog)
+                    .setSingleChoiceItems(labels,selected[k],(d,index)->{
                         d.dismiss(); selected[k]=index; b.setText(choices[k][index]); reload();
-                    }).show());
-            content.addView(b);
+                    }).show();
+            });
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+            if (i>0) params.topMargin=a.dp(12);
+            content.addView(b,params);
         }
         summary=text(17); content.addView(summary);
         chart=new Chart(); content.addView(chart,new LinearLayout.LayoutParams(-1,a.dp(100)));
@@ -139,6 +147,7 @@ final class TrafficPage {
                     row.setCompoundDrawablesRelative(icon,null,null,null);
                     row.setCompoundDrawablePadding(a.dp(12));
                 } catch (Exception ignored) { }
+                MainActivity.animatePress(row);
                 row.setOnClickListener(v->{
                     if (report==null || !report.apps.containsKey(key)) return;
                     new AlertDialog.Builder(a,R.style.MBoxDialog).setTitle(name(key))

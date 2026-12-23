@@ -14,6 +14,7 @@ final class VpnNotification {
                 .setCategory(Notification.CATEGORY_SERVICE)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true)
+                .setBadgeIconType(Notification.BADGE_ICON_NONE)
                 .setOngoing(true)
                 .addAction(android.R.drawable.ic_popup_sync,
                         UiLanguage.text(context, "Reconnect", "Переподключиться"), reconnect)

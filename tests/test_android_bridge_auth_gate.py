@@ -24,8 +24,15 @@ def test_profile_import_limits_untrusted_deep_link_size():
     source = PROFILE.read_text()
     assert "MAX_LINK_CHARS = 64 * 1024" in source
     assert "MAX_PROFILE_BYTES = 48 * 1024" in source
-    assert "input.length()>MAX_LINK_CHARS" in source
-    assert "decoded.length>MAX_PROFILE_BYTES" in source
+    # Whitespace is irrelevant. Both guards must reject before parsing.
+    compact = "".join(source.split())
+    extract = compact.split("StringextractProvisioningLink(Stringinput)", 1)[1]
+    assert extract.index("input.length()>MAX_LINK_CHARS)throw") < extract.index("Uri.parse(")
+    parse = compact.split("CandidateparseLink(Stringlink)", 1)[1]
+    assert (parse.index("extractProvisioningLink(link)") <
+            parse.index("byte[]decoded=Base64.getUrlDecoder().decode(payload)") <
+            parse.index("if(decoded.length>MAX_PROFILE_BYTES)throw") <
+            parse.index("newJSONObject("))
 
 
 def test_real_java_gate_parser(tmp_path):

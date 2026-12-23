@@ -102,6 +102,10 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 #operations pre,#quota pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42vh;overflow:auto}
 #opOut:empty{display:none}
 #quota{width:min(580px,88vw);padding:24px;color:var(--mbox-ink);background:var(--mbox-panel);border:1px solid var(--mbox-edge);border-radius:18px}
+#quota fieldset{min-width:0;border:1px solid var(--mbox-edge);border-radius:12px;margin:16px 0 0;padding:14px}
+#quota [hidden]{display:none}
+#quota select{min-width:0;width:100%}
+#quota summary{cursor:pointer;margin-top:12px}
 #quota::backdrop{background:#050a14bd}
 #quota button,#operations button{margin:4px 6px 4px 0}
 #quotaSave,#opRun{background:#89e4c5;color:#073b31;font-weight:650}
@@ -320,11 +324,39 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <p class="quiet">Ноль снимает ограничение. Лимит устройств действует на установки приложения. Одновременные подключения настраиваются отдельно.</p>
 <form id="quotaForm"><div class="opgrid">
 <label>Устройства · от 0 до 64<input id="quotaDevices" type="number" step="1" min="0" max="64" required></label>
-<label>Общий трафик · байты<input id="quotaBytes" inputmode="numeric" pattern="[0-9]{1,19}" required></label></div>
+<label>Лимит · ГБ (10⁹ байт)<input id="quotaBytes" inputmode="decimal" pattern="[0-9]{1,10}([.,][0-9]{1,9})?" required></label></div>
 <button id="quotaSave">Сохранить</button>
 <button type="button" id="quotaTraffic">Обнулить трафик</button>
 <button type="button" id="quotaReset">Освободить места</button>
 <button type="button" id="quotaClose">Закрыть</button></form>
+<fieldset id="periodEditor" hidden>
+<legend>Расчётные периоды</legend>
+<p class="quiet">Сохраните лимит выше отдельно. На границе периода расход обнуляется. Срок действия пользователя сохраняется.</p>
+<form id="periodForm">
+<div class="opgrid">
+<label>Период, суток · 0 снимает расписание<input id="periodDays" type="number" min="0" max="3650" step="1" required></label>
+<label>Отсчёт<select id="periodMode"><option value="personal">От начала доступа</option><option value="shared">По общей дате UTC</option></select></label>
+<label id="anchorLabel">Общая дата и время, UTC<input id="periodAnchor" type="datetime-local" step="1"></label>
+<label>Тип периода<select id="periodBilling"><option value="free">Бесплатный</option><option value="paid">Предоплата</option></select></label>
+<label>По окончании<select id="periodRenew"><option value="stop">Приостановить доступ</option><option value="auto">Продлевать при наличии права</option></select></label>
+<label>Задать остаток, включая текущий<input id="periodBalance" type="number" step="1" min="0" max="100000" placeholder="Сохранить остаток"></label>
+</div>
+<p class="quiet" id="periodHint"></p>
+<button id="periodSave">Сохранить период</button>
+</form>
+<details>
+<summary>Изменить расписание всех пользователей с периодами</summary>
+<p class="quiet">Платность, продление и квоты останутся прежними. Текущий период сохраняется, будущий остаток переводится в новые периоды с округлением вверх.</p>
+<form id="allPeriods">
+<div class="opgrid">
+<label>Новая длительность, суток<input id="allDays" type="number" min="1" max="3650" step="1" required></label>
+<label>Отсчёт<select id="allMode"><option value="keep">Оставить как есть</option><option value="personal">Индивидуальный</option><option value="shared">Общий</option></select></label>
+<label id="allAnchorLabel">Общая дата и время, UTC<input id="allAnchor" type="datetime-local" step="1"></label>
+</div>
+<button>Проверить изменения</button>
+</form>
+</details>
+</fieldset>
 </dialog>
 <section data-mbox-panel="diagnostics"><h2>Состояние системы</h2><div class="row"><select id="ctlcommand"><option value="doctor">Проверить состояние</option><option value="resources">Ресурсы и лимиты</option><option value="db-check">Проверить базу</option><option value="user-list">Список клиентов</option><option value="user-count">Количество клиентов</option><option value="version">Версия MBox</option></select><button id="runctl">Выполнить</button></div><pre id="ctloutput" style="white-space:pre-wrap"></pre><small>Проверки не изменяют настройки и не перезапускают VPN.</small></section>
 <section data-mbox-panel="monitoring"><h2>Мониторинг REG.RU</h2>
@@ -708,29 +740,32 @@ $('close').onclick=()=>{$('link').value='';$('secretqr').removeAttribute('src');
 let quotaId='',quotaEpoch=0;
 function openQuota(id){
  quotaId=id;
+ $('periodEditor').hidden=true;
+ $('allPeriods').reset();
+ $('periodEditor').querySelector('details').open=false;
  $('quotaTitle').textContent='Лимиты · '+id;
  $('quotaDevices').value=$('quotaBytes').value='';
  $('quota').showModal();
  quotaRequest('status');
 }
-async function quotaRequest(op){
- const id=quotaId,data={action:'limits',op,id};
+async function quotaRequest(op,options={}){
+ const id=quotaId,data={action:'limits',op,id,...options};
  if(op!=='status'){
-   const message=op==='reset-devices'?'Все установки потеряют регистрацию.':op==='reset-traffic'?'Счётчик трафика вернётся к нулю.':'Новые лимиты действуют сразу. Нулевые значения отключают лимиты.';
+   const message=op==='schedule'?(data.days===0?'Снять расписание? Ограничение по периодам исчезнет.':'Изменить период на '+data.days+' сут.'+(data.periods===undefined?'':' и установить остаток '+data.periods)+'?'):op==='reset-devices'?'Все установки потеряют регистрацию.':op==='reset-traffic'?'Счётчик трафика вернётся к нулю.':'Новые лимиты действуют сразу. Нулевые значения отключают лимиты.';
    if(!confirm(id+' · '+message+' Продолжить?'))return;
    data.confirm_id=id;
  }
- if(op==='set'){data.devices=Number($('quotaDevices').value);data.bytes=$('quotaBytes').value}
+ if(op==='set'){data.devices=Number($('quotaDevices').value);data.bytes=asBytes($('quotaBytes').value)}
  const epoch=++quotaEpoch;
- const lock=v=>['quotaSave','quotaReset','quotaTraffic','quotaDevices','quotaBytes'].forEach(k=>$(k).disabled=v);
+ const lock=v=>{$('periodEditor').disabled=v;['quotaSave','quotaReset','quotaTraffic','quotaDevices','quotaBytes'].forEach(k=>$(k).disabled=v)};
  lock(true);$('quotaUsed').textContent='Получаем данные Origin…';
  try{
    const r=await req('/api/action',data);
    if(epoch!==quotaEpoch||!loggedIn)return;
-   $('quotaDevices').value=r.device_limit;$('quotaBytes').value=r.traffic_limit_bytes;
-   const amount=n=>BigInt(n).toLocaleString('ru-RU')+' Б';
+   $('quotaDevices').value=r.device_limit;$('quotaBytes').value=asGB(r.traffic_limit_bytes);
+   const amount=n=>asGB(n)+' ГБ';
    $('quotaUsed').textContent='Устройства   '+(r.device_limit==='0'?'без ограничения':r.device_used+' из '+r.device_limit)+'\nТрафик   '+(r.traffic_limit_bytes==='0'?'без ограничения':amount(r.traffic_used_bytes)+' из '+amount(r.traffic_limit_bytes))+(r.exhausted?' · исчерпан':'');
-   lock(false);
+   loadPeriod(r);lock(false);
  }catch(e){if(epoch===quotaEpoch){$('quotaUsed').textContent=e.message;if(op!=='status')lock(false)}}
 }
 $('quota').onclose=()=>{quotaEpoch++;quotaId='';$('quotaUsed').textContent=''};
@@ -738,6 +773,87 @@ $('quotaClose').onclick=()=>$('quota').close();
 $('quotaForm').onsubmit=e=>{e.preventDefault();quotaRequest('set')};
 $('quotaReset').onclick=()=>quotaRequest('reset-devices');
 $('quotaTraffic').onclick=()=>quotaRequest('reset-traffic');
+let quotaRevision='', lastPeriod=null;
+function asGB(bytes){
+ const n=BigInt(bytes);
+ return (n/1000000000n).toString()+('.'+String(n%1000000000n).padStart(9,'0')).replace(/0+$/,'').replace(/\.$/,'');
+}
+function asBytes(text){
+ const [n,d='']=text.replace(',','.').split('.');
+ return String(BigInt(n)*1000000000n+BigInt(d.padEnd(9,'0')));
+}
+function setPeriodFields(){
+ const isPaid=$('periodBilling').value==='paid', shared=$('periodMode').value==='shared';
+ const enabled=Number($('periodDays').value)>0;
+ $('anchorLabel').hidden=!shared||!enabled;
+ $('periodAnchor').required=shared&&enabled;
+ $('periodAnchor').disabled=!shared||!enabled;
+ $('periodBalance').required=isPaid&&enabled&&!lastPeriod?.paid;
+ $('periodBalance').max=isPaid?100000:1;
+ $('periodBalance').disabled=!enabled;
+ $('periodHint').textContent=(isPaid?'Автопродление расходует только внесённые периоды. Платежи не списываются.':'Для ручного возобновления укажите 1. Бесплатное автопродление бессрочно.')+
+ (shared?' При первом подключении неполный период считается целым.':'')+' Изменение остатка заменяет его, а не прибавляет.';
+ $('allAnchorLabel').hidden=$('allMode').value!=='shared';
+ $('allAnchor').required=$('allMode').value==='shared';
+ $('allAnchor').disabled=!$('allAnchor').required;
+}
+function loadPeriod(r){
+ quotaRevision=r.revision||'';
+ $('periodEditor').hidden=!quotaRevision;
+ if(!quotaRevision)return;
+ lastPeriod=r.period;
+ const p=r.period||{};
+ $('periodDays').value=p.days||0;
+ $('periodBilling').value=p.paid?'paid':'free';
+ $('periodRenew').value=p.auto?'auto':'stop';
+ $('periodMode').value=p.anchor?'shared':'personal';
+ $('periodAnchor').value=p.anchor?new Date(p.anchor*1000).toISOString().slice(0,19):'';
+ $('periodBalance').value='';
+ if(p.days)$('quotaUsed').textContent+='\n'+(r.expired?'Доступ приостановлен':('До '+new Date(p.end*1000).toISOString().replace('T',' ').slice(0,19)+' UTC'))+
+    (p.paid?' · оплачено периодов: '+p.periods:' · бесплатно');
+ setPeriodFields();
+}
+function getAnchor(mode,field){
+ if($(mode).value!=='shared')return 0;
+ const t=Date.parse($(field).value+'Z')/1000;
+ if(!Number.isSafeInteger(t)||t<=0||t>Date.now()/1000)throw Error('Укажите прошедшую дату в UTC.');
+ return t;
+}
+for(const k of ['periodDays','periodMode','periodBilling','allMode'])$(k).oninput=setPeriodFields;
+$('periodForm').onsubmit=e=>{
+ e.preventDefault();
+ try{
+  const days=Number($('periodDays').value);
+  const data={days,revision:quotaRevision,anchor:days?getAnchor('periodMode','periodAnchor'):0,
+   billing:$('periodBilling').value,renewal:$('periodRenew').value};
+  if(days&&$('periodBalance').value!=='')data.periods=Number($('periodBalance').value);
+  quotaRequest('schedule',data);
+ }catch(err){$('quotaUsed').textContent=err.message}
+};
+$('allPeriods').onsubmit=async e=>{
+ e.preventDefault();
+ const epoch=++quotaEpoch;
+ $('periodEditor').disabled=true;
+ $('quotaForm').querySelectorAll('input,button:not(#quotaClose)').forEach(n=>n.disabled=true);
+ try{
+  const data={action:'limits',op:'period-preview',days:Number($('allDays').value)};
+  if($('allMode').value!=='keep')data.anchor=getAnchor('allMode','allAnchor');
+  const preview=await req('/api/action',data);
+  if(epoch!==quotaEpoch||!loggedIn)return;
+  if(!preview.affected){alert('Нет расписаний для изменения.');return}
+  if(prompt('Изменить расписание для '+preview.affected+' пользователей на '+data.days+' сут.? Для подтверждения введите APPLY.')!=='APPLY')return;
+  const result=await req('/api/action',{...data,op:'period-apply',token:preview.confirm,confirm_all:'APPLY'});
+  if(epoch!==quotaEpoch||!loggedIn)return;
+  alert('Обновлено расписаний: '+result.affected);
+  quotaRequest('status');
+ }catch(err){if(epoch===quotaEpoch)$('quotaUsed').textContent=err.message}
+ finally{
+  if(epoch===quotaEpoch){
+   $('periodEditor').disabled=false;
+   $('quotaForm').querySelectorAll('input,button').forEach(n=>n.disabled=false);
+  }
+ }
+};
 let opList=[],opBusy=false;
 const currentOp=()=>opList.find(x=>x.key===$('opChoice').value);
 function renderOperation(){

@@ -1,0 +1,39 @@
+# Preview and package the handbook
+
+## Local checks
+
+From the repository root, run `bash tools/check-local.sh --quick` for the same checks as CI's quick step. This needs Bash, Git, Python 3.10+ with SQLite and SSL, Node.js 16+ and Pandoc 3. The server installer does not build the handbook.
+
+On Arch Linux the following command installs only missing or incompatible host packages with pacman, then runs the checks. Omit `--install` for checks without package installation. If an incompatible executable shadows the installed package, check your PATH.
+
+```bash
+bash tools/check-local.sh --quick --install
+```
+
+For Ubuntu 24.04 use `sudo apt-get update && sudo apt-get install git python3 nodejs pandoc`, then run the quick checks.
+
+Use `bash tools/check-local.sh --full` for the additional server Go tests with race detection, pytest, Android subscription test and lint. On Arch, `--full --install` can also install Go, GCC, python-pytest and JDK 17. Use the Go toolchain from go.mod, CGO enabled, Python 3.11+ for pytest and a JDK 17 environment. Set ANDROID_HOME or configure android/local.properties. Prepare the Android SDK and private HEV library separately. The NDK is needed when rebuilding HEV.
+
+```bash
+sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.3.13750724"
+# Only if the private AAR is missing
+bash android/tools/build-hev-private.sh
+bash tools/check-local.sh --full
+```
+
+## Standalone handbook
+
+Run from the project root with Python 3.10+ and Pandoc 3. No remote credentials or network calls are needed. The builder does not enable Pages, change branches or upload anything.
+
+```bash
+python3 tools/build-handbook.py
+preview=$(mktemp -d)
+python3 tools/build-handbook.py --out "$preview/site" --ref "$(git rev-parse HEAD)"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$preview/site"
+```
+
+Visit `http://127.0.0.1:8000/` and `http://127.0.0.1:8000/ru-index.html`. Test both languages, search, narrow screens and the links to repository references. Press Ctrl+C to stop. The output path must be new. The preview renders working-tree pages while external repository links resolve against the specified commit. For publication use a clean checkout of a public tag and pass that tag or its full commit hash as `--ref`.
+
+Only the bilingual pages named in `PAGES` are rendered. If either `docs/security/lean.md` or its Russian counterpart exists, both are required. Other manuals open on GitHub, where they are maintained. Search covers the rendered pages. The build validates local file references in those pages and the two project README files. It does not fetch remote links, test fragments or replace the existing release checks.
+
+When setting up GitHub Pages, use the resulting **site directory only** as the static artifact. Publishing the repository root or the entire docs directory would expose unrelated files and drafts. Review the output and site settings separately before publication.

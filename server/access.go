@@ -19,12 +19,13 @@ import (
 )
 
 type accessState struct {
-	Version   int       `json:"version"`
-	Exhausted bool      `json:"exhausted,omitempty"`
-	Devices   int       `json:"device_limit"`
-	Traffic   int64     `json:"traffic_limit_bytes"`
-	Used      int64     `json:"traffic_used_bytes"`
-	Bound     []binding `json:"bound"`
+	Period    *accessPeriod `json:"period,omitempty"`
+	Version   int           `json:"version"`
+	Exhausted bool          `json:"exhausted,omitempty"`
+	Devices   int           `json:"device_limit"`
+	Traffic   int64         `json:"traffic_limit_bytes"`
+	Used      int64         `json:"traffic_used_bytes"`
+	Bound     []binding     `json:"bound"`
 }
 type binding struct {
 	Scope string `json:"scope"`
@@ -38,6 +39,7 @@ type accessEntry struct {
 type accessManager struct {
 	dir     string
 	records sync.Map
+	now     func() int64 // Optional clock for deterministic policy tests.
 }
 
 var subscriptions accessManager
@@ -49,17 +51,23 @@ type accessQuery struct {
 	Activate bool   `json:"activate"`
 }
 type accessChange struct {
-	Devices      *int   `json:"devices"`
-	Traffic      *int64 `json:"bytes"`
-	ResetDevices bool   `json:"reset_devices"`
-	ResetTraffic bool   `json:"reset_traffic"`
+	ExpectedPeriod json.RawMessage `json:"expected_period,omitempty"`
+	Period         *periodChange   `json:"period,omitempty"`
+	PeriodDays     *int64          `json:"period_days,omitempty"`
+	PeriodAnchor   *int64          `json:"period_anchor,omitempty"`
+	Devices        *int            `json:"devices"`
+	Traffic        *int64          `json:"bytes"`
+	ResetDevices   bool            `json:"reset_devices"`
+	ResetTraffic   bool            `json:"reset_traffic"`
 }
 type accessReport struct {
-	Devices int      `json:"device_limit"`
-	Count   int      `json:"device_used"`
-	Traffic int64    `json:"traffic_limit_bytes"`
-	Used    int64    `json:"traffic_used_bytes"`
-	Reasons []string `json:"reasons"`
+	PeriodAPI int           `json:"period_api"`
+	Period    *accessPeriod `json:"period,omitempty"`
+	Devices   int           `json:"device_limit"`
+	Count     int           `json:"device_used"`
+	Traffic   int64         `json:"traffic_limit_bytes"`
+	Used      int64         `json:"traffic_used_bytes"`
+	Reasons   []string      `json:"reasons"`
 }
 
 func validDigest(s string) bool {
@@ -67,6 +75,9 @@ func validDigest(s string) bool {
 	return len(s) == 64 && err == nil && strings.ToLower(s) == s
 }
 func (a *accessState) valid() bool {
+	if a.Period != nil && !a.Period.valid() {
+		return false
+	}
 	if a.Devices < 0 || a.Devices > 64 || a.Traffic < 0 || a.Used < 0 || len(a.Bound) > 64 {
 		return false
 	}
@@ -93,7 +104,7 @@ func (m *accessManager) load(dir string) error {
 		}
 		data, err := os.ReadFile(filepath.Join(dir, f.Name()))
 		var s accessState
-		if err != nil || json.Unmarshal(data, &s) != nil || s.Version != 1 || !s.valid() {
+		if err != nil || json.Unmarshal(data, &s) != nil || s.Version != s.diskVersion() || !s.valid() {
 			return errors.New("unreadable access policy")
 		}
 		m.records.Store(h, &accessEntry{state: s, reserved: s.Used})
@@ -107,7 +118,7 @@ func (m *accessManager) save(h string, s accessState) error {
 	if !validOpaqueAuthHandle(h) || !s.valid() || m.dir == "" {
 		return errors.New("invalid access state")
 	}
-	s.Version = 1
+	s.Version = s.diskVersion()
 	f, err := os.CreateTemp(m.dir, ".pending-")
 	if err != nil {
 		return err
@@ -146,6 +157,10 @@ func (m *accessManager) checkpoint() {
 }
 func (s accessState) report() accessReport {
 	out := accessReport{Devices: s.Devices, Count: len(s.Bound), Traffic: s.Traffic, Used: s.Used, Reasons: []string{}}
+	out.PeriodAPI, out.Period = 1, s.Period
+	if s.Period != nil && s.Period.End == 0 {
+		out.Reasons = append(out.Reasons, "period_expired")
+	}
 	if s.Traffic > 0 && (s.Exhausted || s.Used >= s.Traffic) {
 		out.Reasons = append(out.Reasons, "traffic_limit")
 	}
@@ -159,7 +174,25 @@ func (m *accessManager) configure(h string, c accessChange) (accessReport, error
 	e := raw.(*accessEntry)
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	now := m.unixTime()
+	if err := m.rollLocked(h, e, now); err != nil {
+		return accessReport{}, err
+	}
 	s := e.state
+	// Explicit JSON null means "expect no schedule". Settle first so an
+	// edit crossing a renewal cannot restore already consumed credits.
+	if c.ExpectedPeriod != nil {
+		var expected *accessPeriod
+		if json.Unmarshal(c.ExpectedPeriod, &expected) != nil ||
+			(expected == nil) != (s.Period == nil) ||
+			(expected != nil && *expected != *s.Period) {
+			return accessReport{}, errors.New("period changed; reload before editing")
+		}
+	}
+	periodChanged, err := s.editPeriod(c, now)
+	if err != nil {
+		return accessReport{}, err
+	}
 	if c.ResetDevices {
 		s.Bound = nil
 	}
@@ -185,7 +218,7 @@ func (m *accessManager) configure(h string, c accessChange) (accessReport, error
 	if s.Devices < len(s.Bound) {
 		return accessReport{}, errors.New("release device slots first")
 	}
-	if c.Devices != nil || c.Traffic != nil || c.ResetDevices || c.ResetTraffic {
+	if periodChanged || c.Devices != nil || c.Traffic != nil || c.ResetDevices || c.ResetTraffic {
 		if err := m.save(h, s); err != nil {
 			return accessReport{}, err
 		}
@@ -205,6 +238,9 @@ func (m *accessManager) query(q accessQuery) (accessReport, error) {
 	e := raw.(*accessEntry)
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if err := m.rollLocked(q.Handle, e, m.unixTime()); err != nil {
+		return accessReport{}, err
+	}
 	s := e.state
 	out := s.report()
 	if s.Devices == 0 {
@@ -246,6 +282,11 @@ func (m *accessManager) allow(h, device string, n int) bool {
 	e := raw.(*accessEntry)
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.state.Period != nil {
+		if err := m.rollLocked(h, e, m.unixTime()); err != nil || e.state.Period.End == 0 {
+			return false
+		}
+	}
 	s := &e.state
 	if s.Devices > 0 {
 		registered := false

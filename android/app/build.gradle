@@ -56,6 +56,9 @@ android {
 }
 
 dependencies {
+    // JVM-only contract tests. Production uses the Android JSON implementation.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
     implementation files('libs/hev-socks5-tunnel.aar')
     // Chromium-derived HTTPS stack used by the Android outer transport.
     // cronet-embedded is deprecated as of 500.x; bundled is the direct artifact.

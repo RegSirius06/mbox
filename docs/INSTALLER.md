@@ -1,0 +1,44 @@
+# Installer, upgrades and recovery
+
+[Handbook](README.md) · [Русский](ru/INSTALLER.md)
+
+From the verified checkout on the target host, run `sudo bash install.sh` in an interactive terminal. Each number selects one action. For scripts use the corresponding flag and review its prompts first. Running the installer without flags outside a terminal does not install anything.
+
+| Menu | Flag | When to choose it | Impact |
+| --- | --- | --- | --- |
+| 1 | `--fresh-install` | [First installation](FIRST_SERVER.md) | Creates keys and the first account. Starts Origin. Refuses an existing installation. |
+| 2 | `--with-admin` | Install or refresh the panel and CLI | Restarts the panel, keeps Origin running. |
+| 3 | `--with-subscriptions` | Update subscription and panel files | Restarts subscriptions and refreshes an active panel. Check the reverse proxy separately. |
+| 4 | `--check` | Check prerequisites | Read-only. Does not test a connection. |
+| 5 | `--upgrade-origin` | Upgrade the production service | Backs up software and restarts Origin. Active connections can drop. |
+| 6 | `--relay-only` | Prepare relay tools locally | No upload or service restart. |
+| 7 | `--experimental` | Isolated lab installation | Uses a separate staging directory. |
+| 8 | `--deploy-relay` | Deploy to the configured REG.RU host | Review the remote target and confirm the deployment. |
+| 9 | `--restore-backup` | Roll back Origin software | Keeps current users and configuration. Restarts the service. |
+| 10 | `--site-setup` | Add a website or integrate an existing host | File changes can take effect immediately. A web server reload may interrupt connections. |
+| 0 | — | Exit | No changes. |
+
+## Upgrade a working server
+
+1. Identify the current server revision and compatible Android version. Stage a verified checkout of the target release separately. Schedule downtime for **5** or **9**.
+2. Back up `/etc/mbox`, panel credentials, user and subscription databases, subscription link key, service overrides, frontend and relay settings. Use a consistent SQLite backup and protect its contents. Verify you can restore it.
+3. Run **4** from the target checkout. Resolve failed checks. Choose **5** when ready and confirm with `UPGRADE`. Save the backup path. Passing the flag directly skips this menu confirmation.
+4. Use **2** or **3** for those components as needed. Review TLS, QUIC, the remote relay and Caddy separately.
+5. Check the commands below. Refresh a test subscription and verify real phone traffic and the exit address.
+
+```bash
+sudo mboxctl config validate
+sudo mboxctl doctor
+sudo mboxctl admin status
+sudo mboxctl backup list
+```
+
+## If the upgrade fails
+
+Stop and retain the diagnostics privately. Match the backup with the installed revision before selecting **9**. Confirm the old software can read the current configuration and data. If the schema changed, plan a coordinated data restore before proceeding. Never reinitialize an existing server to fix an upgrade. Repeat the checks above.
+
+## Website on the Origin domain
+
+Choose **10**. Skip file replacement for routing changes only. Typing `SITE` enables replacement of managed files. Review the Caddy plan before applying it and preserve existing routes. Check `sudo mboxctl site status` and `sudo mboxctl site verify origin`. The command `sudo mboxctl site rollback` restores site files. Caddy routes are managed separately. [Shared host details](SERVER_QUICKSTART.md)
+
+With [billing periods](PERIODS.md), include MBOX_ACCESS_DIR in backups. Older Origin binaries cannot read version 2 records. Match data and software versions before rollback.

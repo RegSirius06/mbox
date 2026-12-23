@@ -45,9 +45,15 @@ final class NotificationSettings {
         return channel;
     }
 
+    static void ensureStatusChannel(NotificationManager manager) {
+        if (manager.getNotificationChannel(STATUS) != null) return;
+        NotificationChannel channel = new NotificationChannel(STATUS, "MBox VPN", NotificationManager.IMPORTANCE_LOW);
+        channel.setShowBadge(false);
+        manager.createNotificationChannel(channel);
+    }
+
     private static void ensureChannels(Context c, NotificationManager manager) {
-        if (manager.getNotificationChannel(STATUS) == null)
-            manager.createNotificationChannel(new NotificationChannel(STATUS, "MBox VPN", NotificationManager.IMPORTANCE_LOW));
+        ensureStatusChannel(manager);
         for (String id : new String[]{STABILITY, RECOVERY}) {
             if (manager.getNotificationChannel(id) == null) manager.createNotificationChannel(alertChannel(c, manager, id));
         }
@@ -123,7 +129,7 @@ final class NotificationSettings {
                             enabled ? "Разрешены · открыть настройки Android" : "Не разрешены · включить в настройках Android"), () -> openSettings(a, null));
             section(a, content, "Notification channels", "Категории уведомлений");
             channelCard(a, content, manager, STATUS, enabled, false,
-                    "VPN status", "Статус VPN", "Persistent connection status. Normally silent, without banners.", "Постоянный статус соединения. Обычно без звука и баннеров.");
+                    "VPN status", "Статус VPN", "Persistent connection status. If the launcher shows a count, tap here and disable the badge if available.", "Постоянный статус соединения. Если на значке есть цифра, нажмите здесь и отключите индикатор, если Android это позволяет.");
             channelCard(a, content, manager, STABILITY, enabled, true,
                     "Connection stability", "Стабильность соединения", "Suggestions to switch between Active and Passive.", "Рекомендации по переходу между активным и пассивным режимами.");
             channelCard(a, content, manager, RECOVERY, enabled, true,
@@ -157,8 +163,9 @@ final class NotificationSettings {
 
     static void addGuideAction(MainActivity a, LinearLayout card) {
         Button check = a.guideActionButton(UiLanguage.text(a, "Check notifications", "Проверить уведомления"), false);
+        MainActivity.animatePress(check);
         check.setOnClickListener(v -> show(a));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, a.dp(44));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = a.dp(12);
         card.addView(check, params);
     }

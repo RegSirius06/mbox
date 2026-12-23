@@ -160,13 +160,32 @@ for path in server client relay deploy/systemd/mbox-access-origin.conf deploy/sy
   [[ -e "$ROOT/$path" ]] || { echo "Missing repository component: $path" >&2; exit 1; }
 done
 
-required=(go python3 openssl curl tar systemctl getent groupadd useradd)
+# Check build inputs and files copied late in the Origin installation up front.
+if (( CHECK_ONLY || FRESH_INSTALL || UPGRADE_ORIGIN )); then
+  # sudo may omit a standalone Go installation from PATH.
+  if ! need go && [[ -x /usr/local/go/bin/go ]]; then
+    export PATH="/usr/local/go/bin:$PATH"
+  fi
+  for path in go.mod tools/build-relay.sh common/originauth/auth.go relay/origin_auth.go \
+              deploy/regru/site/{index,404}.html THIRD_PARTY_LICENSES/ptcp_go-Apache-2.0.txt; do
+    [[ -s "$ROOT/$path" ]] || { echo "Missing or empty repository component: $path" >&2; exit 1; }
+  done
+fi
+check_origin_python() {
+  python3 -B -c 'import sqlite3, ssl, zlib, zipfile' || {
+    echo 'Origin requires Python 3 with sqlite3, ssl, zlib and zipfile.' >&2
+    exit 1
+  }
+}
+required=(go python3 openssl curl tar gzip awk systemctl getent groupadd useradd
+          mktemp install sha256sum tee mv chmod mkdir rm date id sleep tail)
 missing=()
 for c in "${required[@]}"; do need "$c" || missing+=("$c"); done
 if (( CHECK_ONLY )); then
   echo "MBox source: $ROOT"
   echo "Version: $(cat "$ROOT/VERSION")"
   if ((${#missing[@]})); then printf 'Missing tools: %s\n' "${missing[*]}"; exit 1; fi
+  check_origin_python
   GOTOOLCHAIN=local go version
   echo "Native QUIC module requires Go $(awk '$1 == "go" { print $2; exit }' "$ROOT/native-quic/go.mod")"
   echo 'CHECK ONLY: no files modified; no processes restarted; no toolchain download.'
@@ -205,15 +224,11 @@ if (( FRESH_INSTALL )); then
   fi
   pick_site
   echo 'Server cover starts enabled on new production installations. Disable with mboxctl cover disable.'
-  # Reuse an existing standard upstream Go installation, if sudo hid it.
-  if ! need go && [[ -x /usr/local/go/bin/go ]]; then
-    export PATH="/usr/local/go/bin:$PATH"
-  fi
   if [[ -r /etc/os-release ]]; then
     os_id=$( . /etc/os-release; printf '%s' "$ID" )
     if [[ "$os_id" == ubuntu || "$os_id" == debian ]]; then
       say 'Checking Ubuntu/Debian build and runtime dependencies'
-      packages=(ca-certificates curl openssl python3 tar iproute2 passwd libc-bin coreutils git build-essential)
+      packages=(ca-certificates curl openssl python3 tar gzip iproute2 passwd libc-bin coreutils git build-essential)
       if ! need go; then packages+=(golang-go); fi
       apt_missing=()
       for pkg in "${packages[@]}"; do
@@ -243,7 +258,6 @@ if (( FRESH_INSTALL )); then
   say 'Preparing Go toolchains before installing MBox files'
   (cd "$ROOT" && go version)
   (cd "$ROOT/native-quic" && go version)
-  python3 -c 'import sqlite3, ssl; assert sqlite3.sqlite_version'
 fi
 
 if (( WITH_SUBSCRIPTIONS )); then
@@ -400,6 +414,7 @@ if ((${#missing[@]})); then
   echo 'Install required tools separately; installer will not run apt on production.' >&2
   exit 1
 fi
+check_origin_python
 # Go's native-quic module requires Go 1.26+. With GOTOOLCHAIN=auto the go tool
 # can obtain the required toolchain. If that fails, do not partially install.
 installer_begin production-origin "$((10 + FRESH_INSTALL))"

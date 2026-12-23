@@ -196,13 +196,16 @@ def test_version_and_access(sandbox,monkeypatch):
     def report(handle,scope,device,activate):
         calls.append((scope,device,activate))
         return dict(reasons=[] if activate else ['activate'], device_limit=1,device_used=1,
-                    traffic_limit_bytes=500,traffic_used_bytes=21)
+                    traffic_limit_bytes=500,traffic_used_bytes=21,
+                    period=dict(end=1800000000,paid=True,periods=3))
     monkeypatch.setattr(mod,'access_report',report)
     assert mod.subscription_document(token) is None
     opts=dict(versions='2',device='a'*64)
     assert mod.subscription_document(token,**opts)['reasons']==['activate']
     assert not any(c[2] for c in calls)
     doc=mod.subscription_document(token,**opts,activate=True)
+    assert doc['account']['period_end']==1800000000
+    assert 'periods' not in doc['account'] and 'paid' not in doc['account']
     assert doc['account']['traffic_used_bytes']==21 and doc['account']['device_used']==1
     assert calls[-1][2]
     with sqlite3.connect(sandbox) as con:

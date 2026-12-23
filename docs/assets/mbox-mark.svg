@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 112 112" role="img" aria-labelledby="title">
+  <title id="title">MBox</title>
+  <rect x="2" y="2" width="108" height="108" rx="26" fill="#102639"/>
+  <path fill="#52debc" d="M56 15 93 35 82 41 56 27 30 41 19 35Z"/>
+  <path fill="#effcf9" d="M19 42 56 62 93 42V77L81 84V61L56 75 31 61V84L19 77Z"/>
+  <path fill="#52debc" d="M38 80 56 90 74 80V91L56 101 38 91Z"/>
+</svg>

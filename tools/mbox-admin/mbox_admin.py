@@ -486,6 +486,22 @@ class AdminConfig:
         if action=='operation':
             return dict(output=run_operation(self.ctl,data))
         if action=='limits':
+            if data.get('op') in ('period-preview','period-apply'):
+                days,anchor=data.get('days'),data.get('anchor')
+                if type(days)!=int or not 1<=days<=3650:
+                    raise ValueError('Длительность от 1 до 3650 суток')
+                cmd=['user','periods','--period-days',str(days)]
+                if anchor is not None:
+                    if type(anchor)!=int or not 0<=anchor<=int(time.time()):
+                        raise ValueError('Проверьте дату начала общего периода')
+                    cmd+=['--anchor',str(anchor)]
+                if data['op']=='period-apply':
+                    token=data.get('token')
+                    if data.get('confirm_all')!='APPLY' or not isinstance(token,str) or not re.fullmatch('[0-9a-f]{64}',token):
+                        raise ValueError('Сначала проверьте список изменений')
+                    cmd+=['--apply',token]
+                out=json.loads(self.run(*cmd))
+                return {k:out[k] for k in ('affected','confirm','confirmed') if k in out}
             uid=validate_uid(data.get('id'))
             op=data.get('op')
             cmd=['user','limits',uid]
@@ -498,12 +514,36 @@ class AdminConfig:
                     if type(devices)!=int or not 0<=devices<=64 or not isinstance(amount,str) or not re.fullmatch('[0-9]{1,19}',amount) or int(amount)>=2**63:
                         raise ValueError('Устройства 0–64, трафик в байтах до 2⁶³−1')
                     cmd+=['--devices',str(devices),'--bytes',amount]
+                elif op=='schedule':
+                    days,anchor=data.get('days'),data.get('anchor')
+                    digest=data.get('revision')
+                    if not isinstance(digest,str) or not re.fullmatch('[0-9a-f]{64}',digest):
+                        raise ValueError('Обновите данные подписки')
+                    if type(days)!=int or not 0<=days<=3650:
+                        raise ValueError('Длительность от 1 до 3650 суток или 0 для снятия расписания')
+                    cmd+=['--period-days',str(days),'--expect-period',digest]
+                    if days:
+                        if type(anchor)!=int or not 0<=anchor<=int(time.time()):
+                            raise ValueError('Проверьте дату начала общего периода')
+                        if data.get('billing') not in ('paid','free') or data.get('renewal') not in ('auto','stop'):
+                            raise ValueError('Укажите тип оплаты и действие на границе периода')
+                        cmd+=['--anchor',str(anchor),'--billing',data['billing'],'--renewal',data['renewal']]
+                        balance=data.get('periods')
+                        if balance is not None:
+                            if type(balance)!=int or not 0<=balance<=(100000 if data['billing']=='paid' else 1):
+                                raise ValueError('Проверьте остаток периодов')
+                            cmd+=['--periods',str(balance)]
                 elif op in ('reset-traffic','reset-devices'):
                     cmd+=['--'+op]
                 else:
                     raise ValueError('Неизвестная операция')
             out=json.loads(self.run(*cmd))
-            return {k:str(out[k]) for k in ('device_limit','device_used','traffic_limit_bytes','traffic_used_bytes')} | {'exhausted':'traffic_limit' in out['reasons']}
+            schedule={}
+            if out.get('period_api')==1:
+                period=out.get('period')
+                schedule=dict(period=period,expired='period_expired' in out['reasons'],
+                              revision=hashlib.sha256(json.dumps(period,sort_keys=True).encode()).hexdigest())
+            return schedule | {k:str(out[k]) for k in ('device_limit','device_used','traffic_limit_bytes','traffic_used_bytes')} | {'exhausted':'traffic_limit' in out['reasons']}
         if action == 'config_apply':
             return config_ui.apply(data.get('revision'), data.get('changes'), data.get('confirm'))
         if action == 'qr_encode':
@@ -866,7 +906,7 @@ class Handler(BaseHTTPRequestHandler):
         except RuntimeError as exc:
             # config_ui errors are fixed safe labels (never subprocess output).
             if action=='limits':
-                return self.respond(503,{'error':'Проверьте службу Origin и занятые места. Для снижения лимита ниже занятого сначала освободите устройства.'})
+                return self.respond(503,{'error':'Изменение не подтверждено. Откройте лимиты заново, проверьте Origin, баланс и занятые места. Для массовой операции повторите предпросмотр.'})
             if action=='operation':
                 return self.respond(503,{'error':'Выполнение не подтверждено. Проверьте состояние службы и доступ SSH перед повтором.'})
             if action == 'config_apply':

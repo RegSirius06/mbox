@@ -1,6 +1,5 @@
 package io.mbox.android;
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
@@ -32,7 +31,7 @@ import hev.htproxy.TProxyService;
 public class MBoxVpnService extends VpnService {
     public static final String ACTION_START = "io.mbox.android.START";
     public static final String ACTION_STOP = "io.mbox.android.STOP";
-    private static final String ACTION_RECONNECT = "io.mbox.android.RECONNECT";
+    static final String ACTION_RECONNECT = "io.mbox.android.RECONNECT";
     public static final String ACTION_SWITCH_DIRECT = "io.mbox.android.SWITCH_DIRECT";
     public static final String ACTION_SWITCH_SUBSCRIPTION = "io.mbox.android.SWITCH_SUBSCRIPTION";
     public static final String EXTRA_PROFILE_ID = "mbox.profile_id";
@@ -43,7 +42,7 @@ public class MBoxVpnService extends VpnService {
     public static int getNotificationId() { return NOTIFICATION_ID; }
     public enum State { DISCONNECTED, CONNECTING, VERIFYING, CONNECTED, RECOVERING, SWITCHING, FAILED, STOPPING, STOPPED }
     private static final String TAG = "MBox";
-    private static final String CHANNEL_ID = "mbox-vpn";
+    private static final String CHANNEL_ID = NotificationSettings.STATUS_CHANNEL;
     private static final int NOTIFICATION_ID = 1;
     private static final String STATE_PREFS = "mbox-vpn-state";
     private static final String PREF_DESIRED_RUNNING = "desired_running";
@@ -172,8 +171,7 @@ public class MBoxVpnService extends VpnService {
         instance = this;
         MBoxEventLog.event(this, "APP_SERVICE_CREATED");
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        manager.createNotificationChannel(new NotificationChannel(
-                CHANNEL_ID, "MBox VPN", NotificationManager.IMPORTANCE_LOW));
+        NotificationSettings.ensureStatusChannel(manager);
         desiredRunning = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
                 .getBoolean(PREF_DESIRED_RUNNING, false);
         recoveryBudget.restore(getSharedPreferences(STATE_PREFS, MODE_PRIVATE)

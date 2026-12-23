@@ -439,6 +439,11 @@ def subscription_document(token, extended=False, versions='', platform='', devic
     if report is not None:
         if report['reasons']:
             return {'error':'access_denied','reasons':report['reasons']} if modern else None
+        if modern and report.get('period'):
+            # Optional v2 field. No billing data or administrative controls.
+            end = report['period'].get('end')
+            if type(end) is int and end > 0:
+                account['period_end'] = end
         for limit, used in [('device_limit','device_used'), ('traffic_limit_bytes','traffic_used_bytes')]:
             if report[limit]:
                 account[limit], account[used] = report[limit], report[used]
