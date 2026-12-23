@@ -35,7 +35,7 @@ The Lean result concerns the pinned symbolic source semantics. It is not:
 - a proof of the configured SOCKS5 exit, administrator host, operating system or provisioning channel;
 - a proof of a mesh network, which is not implemented in this RC2 source.
 
-The final physical Android audit recorded direct DNS/TCP observations in specific cold-start and manual stop/start scenarios, and direct connectivity checks in one full-outage scenario. It therefore does not support a blanket “no leaks” claim. Read [the complete physical audit](../docs/RC2_PHYSICAL_LEAK_AUDIT.md).
+The final physical Android audit recorded direct DNS/TCP observations in specific cold-start and manual stop/start scenarios, and direct connectivity checks in one full-outage scenario. It therefore does not support a blanket “no leaks” claim. Read [the complete physical audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md).
 
 ## Trust and deployment boundaries
 

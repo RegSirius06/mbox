@@ -1,6 +1,6 @@
 # MBox 1.0.0-rc.3 · проверка перед выпуском
 
-[English](RELEASE_CHECKLIST.md) · [Результаты](RC3_TEST_REPORT.md) · [Сценарии](RC3_HOME_ACCEPTANCE.md)
+[English](RELEASE_CHECKLIST.md) · [Результаты](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/RC3_TEST_REPORT.md) · [Сценарии](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/RC3_HOME_ACCEPTANCE.md)
 
 - [ ] На общем Caddy проверить `--shared`, доступность сайта и подписок на 443, независимость второго порта и откат. Проверить реальные сеансы других приложений.
 - [ ] Зафиксировать точный SHA сборки и проверить версию, чистый Git, секреты, ссылки и формат.

@@ -26,3 +26,5 @@
 - [Архитектура](ARCHITECTURE.md) · [Совместимость сетей](NETWORK_COMPATIBILITY.md) · [UDP](UDP.md)
 - [Результаты Lean и воспроизведение](LEAN.md) · [Границы безопасности](SECURITY.md)
 - [Сборка приложения](../../android/README.ru.md) · [Тесты](TESTING.md) · [Участие в разработке](../../CONTRIBUTING.ru.md)
+
+[Руководство разработчика](CODE_LAYOUT.md)

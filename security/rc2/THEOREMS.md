@@ -192,4 +192,4 @@ These are theorems about the **formalized symbolic source semantics** of the pin
 
 The Lean parser and semantic bridge cover the pinned input and the grammar fragment used by it; they are not a verified compiler for arbitrary Tamarin theories. The protocol model is pinned to `d560aff`; the final RC2 source snapshot is later. The source-to-code relationship remains a separate review obligation.
 
-The final physical Android audit also recorded direct DNS/TCP traffic in specific stop/start and full-outage scenarios. See [the physical audit](../../docs/RC2_PHYSICAL_LEAK_AUDIT.md). Formal symbolic results must not be presented as evidence that those physical observations cannot occur.
+The final physical Android audit also recorded direct DNS/TCP traffic in specific stop/start and full-outage scenarios. See [the physical audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md). Formal symbolic results must not be presented as evidence that those physical observations cannot occur.

@@ -1,6 +1,6 @@
 # MBox security boundaries — RC3 · 1.0.0-rc.3
 
-[Русский](ru/SECURITY.md) · [Architecture](ARCHITECTURE.md) · [Physical Android audit](RC2_PHYSICAL_LEAK_AUDIT.md) · [Formal theorems](../security/rc2/THEOREMS.md)
+[Русский](ru/SECURITY.md) · [Architecture](ARCHITECTURE.md) · [Physical Android audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md) · [Formal theorems](../security/rc2/THEOREMS.md)
 
 
 MBox is experimental networking software and has not received an independent external security audit. A passing unit suite, signed APK, authenticated Noise handshake or `CONNECTED` state does not prove physical no-leak behaviour or uninterrupted service.
@@ -32,4 +32,4 @@ The model does not prove the configured SOCKS5 exit, administrator host, OS, pro
 - Validate the configured egress and DNS policy independently.
 - Report exploitable vulnerabilities privately; do not publish secrets or unredacted logs.
 
-See [RC2 acceptance status](STATUS.md), [physical audit](RC2_PHYSICAL_LEAK_AUDIT.md) and [security research](../security/README.md).
+See [RC2 acceptance status](STATUS.md), [physical audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md) and [security research](../security/README.md).

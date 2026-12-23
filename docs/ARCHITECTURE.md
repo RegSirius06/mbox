@@ -49,7 +49,7 @@ Android is the integrated end-user VPN client in this source tree. Linux has ser
 
 ## Non-goals and security limits
 
-MBD3 is not seamless multipath. There is no zero-downtime guarantee. `CONNECTED` does not prove that every application destination or exit is reachable. The formal study is not a computational cryptographic proof or Go/Android refinement. The physical Android audit has mixed results; see [RC2 physical audit](RC2_PHYSICAL_LEAK_AUDIT.md).
+MBD3 is not seamless multipath. There is no zero-downtime guarantee. `CONNECTED` does not prove that every application destination or exit is reachable. The formal study is not a computational cryptographic proof or Go/Android refinement. The physical Android audit has mixed results; see [RC2 physical audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md).
 
 ## RC3 accounting
 

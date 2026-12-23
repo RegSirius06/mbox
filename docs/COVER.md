@@ -1,4 +1,4 @@
-> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](README.md) and [RC2 acceptance status](STATUS.md).
+> Reference notes. Verify commands against your deployed version. [Start here](README.md)
 
 <!-- MBOX-BETA52-DOCS -->
 

@@ -141,3 +141,5 @@ Deploy flags include `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remo
 | `mboxctl android assetlinks --sha256-cert SHA256 [--output PATH]` | Generate Android App Links association data for the publisher certificate |
 
 `backup create` archives the current `MBOX_ETC` directory (normally `/etc/mbox`) as `etc-mbox` plus an online SQLite `users.db` snapshot, mode 0600. It is not a full copy of `/var/lib/mbox`, binaries, units or external keys/data. Back up missing components separately. There is no general `mboxctl backup restore` subcommand in this parser. Follow the [rollback procedure](ORIGIN_OPERATIONS.md) and check the archive contents, subscription state, credentials and service configuration before restoring. Do not overwrite a live SQLite database. Keep an independent copy of the publisher certificate fingerprint; an APK file hash and certificate hash are different values.
+
+[Quotas and periods](PERIODS.md) · [API compatibility](COMPATIBILITY.md)

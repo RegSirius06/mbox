@@ -47,7 +47,7 @@ The updater may contact public release metadata and download an APK over the phy
 - The physical RC2 audit recorded direct DNS/TCP observations in specific cold-start and manual stop/start scenarios. Do not interpret the design intent as a guarantee of no leaks.
 - Do not publish profile links, credentials, PSKs, keys or raw logs.
 
-See [security](SECURITY.md), [physical audit](RC2_PHYSICAL_LEAK_AUDIT.md) and [release status](STATUS.md).
+See [security](SECURITY.md), [physical audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md) and [release status](STATUS.md).
 
 ## RC3 settings
 

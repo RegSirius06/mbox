@@ -1,7 +1,7 @@
-# sing-box routing handoff — beta.5.2
+> Reference notes. Verify commands against your deployed version. [Start here](README.md)
 
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+# sing-box routing handoff
+
 
 [Русский](ru/SINGBOX.md) · [Architecture](ARCHITECTURE.md)
 

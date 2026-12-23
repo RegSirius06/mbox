@@ -26,3 +26,5 @@ This guide follows source version 1.0.0-rc.3 (prerelease). For an installed serv
 - [Architecture](ARCHITECTURE.md) · [Network compatibility](NETWORK_COMPATIBILITY.md) · [UDP](UDP.md)
 - [Lean results and verification](LEAN.md) · [Security boundaries](SECURITY.md)
 - [Build the app](../android/README.md) · [Testing](TESTING.md) · [Contribute](../CONTRIBUTING.md)
+
+[Development guide](CODE_LAYOUT.md)

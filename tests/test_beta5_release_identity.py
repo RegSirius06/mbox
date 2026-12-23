@@ -18,9 +18,9 @@ def test_current_version_is_rc3_everywhere():
     assert "versionCode='11'" not in gate
 
 def test_release_docs_are_marked_as_unpublished_and_gated():
-    for p in ('docs/BETA5_STATUS.md','docs/ru/BETA5_STATUS.md'):
+    for p in ('CHANGELOG.md','CHANGELOG.ru.md'):
         assert (ROOT/p).is_file()
-        assert 'NOT published' in (ROOT/p).read_text() or 'НЕ опубликован' in (ROOT/p).read_text()
+        assert 'unreleased' in (ROOT/p).read_text() or 'в разработке' in (ROOT/p).read_text()
     spec=importlib.util.spec_from_file_location('release_docs',ROOT/'tools/check-release-docs.py')
     obj=importlib.util.module_from_spec(spec);spec.loader.exec_module(obj)
     assert obj.check()==0

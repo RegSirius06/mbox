@@ -1,50 +1,16 @@
-# Code layout
+# Development guide
 
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+[Handbook](README.md) · [Build Android](../android/README.md) · [Contribute](../CONTRIBUTING.md)
 
-beta.5.2 additions: `client/mbd3.go`, `mbd3_recovery.go`, `mbd3_paths.go`, `mbd3_udp.go`; `server/mbd3.go`, `mbd3_registry.go`; `common/mbd3`, `common/aptcpbridge`. Android: `Mbd3Carriers`, `ProtocolRecovery`, `Mbd3EventDiagnostics` and the existing `MBoxVpnService`. Temporary native and Android resource samplers have been removed. The older layout below is not an exhaustive map.
+| Directory | Contents |
+|---|---|
+| android/app | UI, profile import and VPN service |
+| client and common | Client core and shared components |
+| server | Origin, accounting and access policies |
+| tools | mboxctl, admin panel and subscription issuer |
+| relay and deploy | FastCGI and installation resources |
+| security | Models, verification scripts and results |
 
-[Русская версия](ru/CODE_LAYOUT.md)
+Start with a focused change and a test. Identify affected components, compatibility, commands and observed results in the pull request. Discuss format changes first. Use private reporting for security issues.
 
-MBox keeps large responsibilities in separate source files while retaining the existing Go packages and wire protocol.
-
-## Client
-
-- `main.go` — process bootstrap and SOCKS accept loop only.
-- `types.go` — protocol/session state types and frame constants.
-- `session.go` — tunnel creation and terminal failure handling.
-- `http_transport.go` — MBox HTTP envelope/request helpers.
-- `uplink.go` / `downlink.go` — directional transport scheduling and reliability.
-- `streams.go` — MUX stream lifecycle and frame delivery.
-- `camouflage.go` — timing, batching and padding configuration.
-- `network.go` — DNS/address selection, Happy-Eyeballs-style dialing, TLS/HTTP diagnostics.
-- `android_bridge.go` — authenticated localhost bridge client for Android Cronet.
-- `crypto.go` — Noise transport state only.
-- `flow.go` — bounded queues and flow control primitives.
-
-## Server
-
-- `main.go` — process bootstrap, route registration and server startup.
-- `types.go` — session/stream/runtime state types and limits.
-- `session.go` — session registration, policy enforcement and cleanup.
-- `streams.go` — MUX stream lifecycle.
-- `downlink.go` — DOWN queue batch accounting.
-- `http_transport.go` — HTTP envelopes, ACK/replay and DOWN response commit logic.
-- `camouflage.go` — external HTTP camouflage/padding configuration.
-- `status.go` — runtime status snapshot.
-- `handshake_logging.go` / `handshake_limit.go` — pre-auth protection and diagnostics.
-- `cover.go` — cover-traffic engine.
-- `crypto.go` — Noise handshake/record state.
-- `flow.go` — bounded queues and flow-control primitives.
-
-The split is intentionally package-preserving: declarations moved between files, but package boundaries and protocol semantics did not change.
-
-## Android
-
-- `MBoxVpnService.java` — VpnService lifecycle/supervisor and Go/HEV process ownership.
-- `CronetBridge.java` — authenticated loopback bridge and Chromium Cronet requests/metrics.
-- `UnderlyingNetworkMonitor.java` — `INTERNET + NOT_VPN` physical-network selection/debounce.
-- `ProfileStore.java` — profile generations, provisioning import and stable per-installation device ID.
-
-Android source files are also guarded by the source-layout CI limit so lifecycle/networking code does not collapse back into one unbounded service class.
+The root LICENSE contains GNU AGPLv3. Review component licenses, notices and source obligations for distribution or network use of modified software. Maintain your own keys, branding, updates and fork compatibility. Never distribute personal bearer tokens in a shared APK.

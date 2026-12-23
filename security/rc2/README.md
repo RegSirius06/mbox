@@ -30,6 +30,6 @@ The authoritative compact results are in [evidence/v3.3](evidence/v3.3/). The re
 
 The results concern the formalized symbolic semantics of the pinned model. They are not a computational cryptographic proof, independent certification, Tamarin verification of all twelve claims, or a machine-checked refinement of the Go/Android implementation. The model revision is recorded as `d560aff`; the final RC2 source snapshot is later. The source-to-code relationship remains a separate review obligation.
 
-The twelve claims do not prove physical leak-freedom, Android Lockdown behaviour on every device, availability, zero-downtime recovery, traffic indistinguishability, SOCKS5 exit security or mesh networking. The physical Android audit recorded specific DNS/TCP observations; see [the audit](../../docs/RC2_PHYSICAL_LEAK_AUDIT.md).
+The twelve claims do not prove physical leak-freedom, Android Lockdown behaviour on every device, availability, zero-downtime recovery, traffic indistinguishability, SOCKS5 exit security or mesh networking. The physical Android audit recorded specific DNS/TCP observations; see [the audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md).
 
 The v3.3 package is immutable evidence. Do not edit files under `lean-joint-v3.3/` or its evidence manifests as part of a documentation update; add explanatory material beside the package instead.

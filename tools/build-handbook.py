@@ -18,6 +18,14 @@ PAGES = {
     'INSTALLER': ('installer', 'Upgrade & recovery', 'Обновить и восстановить'),
     'PERIODS': ('periods', 'Traffic & periods', 'Квоты и периоды'),
     'COMPATIBILITY': ('compatibility', 'Subscription API', 'API подписок'),
+    'GETTING_STARTED': ('android', 'Android settings', 'Настройки Android'),
+    'ADMIN': ('admin', 'Control Center', 'Веб-панель'),
+    'MBOXCTL_REFERENCE': ('cli', 'CLI commands', 'Команды CLI'),
+    'NETWORK_DIAGNOSTICS': ('help', 'Troubleshooting', 'Диагностика'),
+    'NETWORK_COMPATIBILITY': ('networks', 'Networks', 'Сети'),
+    'ARCHITECTURE': ('architecture', 'Architecture', 'Архитектура'),
+    'SECURITY': ('security', 'Security boundaries', 'Границы безопасности'),
+    'CODE_LAYOUT': ('contribute', 'Development', 'Разработка'),
     'LEAN': ('lean', 'Lean verification', 'Проверка в Lean'),
 }
 PROOFS = [ROOT / 'docs' / lang / 'security/lean.md' for lang in ('', 'ru')]
@@ -48,7 +56,7 @@ def links(node):
 
 def compile_page(source, ref):
     raw = source.read_text(encoding='utf-8')
-    if source.name == 'LEAN.md' and 'security/lean' in PAGES:
+    if source.name == 'LEAN.md' and 'security/lean' in PAGES and '(security/lean.md)' not in raw:
         label = 'Доказательства' if source.parent.name == 'ru' else 'Proofs'
         raw += f'\n[{label}](security/lean.md)\n'
     ast = json.loads(pandoc(raw, 'gfm-raw_html', 'json'))

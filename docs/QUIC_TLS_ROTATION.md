@@ -1,5 +1,4 @@
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — prerelease candidate.** Android versionCode 14; publication requires final signed APK and acceptance. [Status and release gates](BETA52_STATUS.md).
+> Reference notes. Verify commands against your deployed version. [Start here](README.md)
 
 Rotation must preserve authenticated trust and profile distribution; check actual deployed certificate dates. The APK publisher certificate is unrelated to QUIC TLS.
 

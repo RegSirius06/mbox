@@ -1,6 +1,6 @@
 # What Lean checked
 
-[Handbook](README.md) · [Русский](ru/LEAN.md)
+[Handbook](README.md) · [Proof catalogue](security/lean.md) · [Русский](ru/LEAN.md)
 
 The [published record](../security/rc2/evidence/v3.3/claims.tsv) contains eleven claims about **all executions** of a fixed symbolic model and one claim about **a particular possible execution**. A trace is a finite sequence of allowed transitions. Each event carries its position in that sequence. We use ≺ for “occurs strictly earlier”.
 

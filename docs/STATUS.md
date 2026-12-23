@@ -1,7 +1,9 @@
-# MBox 1.0.0-rc.3 · acceptance status
+# MBox 1.0.0-rc.3 · release readiness
 
-Main baseline `36067869c7d3a4586122274f7d6f400efe8edb5e`. Device results for 0f4872a predate the change to QUIC probe timing.
+[Testing](TESTING.md) · [Release criteria](../RELEASE_CHECKLIST.md)
 
-Review the [implementation](../RC3_IMPLEMENTATION_REPORT.md), [test results](../RC3_TEST_REPORT.md), [home acceptance](../RC3_HOME_ACCEPTANCE.md) in Russian and the [release checklist](../RELEASE_CHECKLIST.md).
+This development branch contains changes on top of the published candidate. A stable build is pending.
 
-[RC2 acceptance](RC2_ACCEPTANCE.md), [physical audit](RC2_PHYSICAL_LEAK_AUDIT.md) and [migration](RC2_ORIGIN_INSTALL_ACCEPTANCE.md) concern previous revisions. Further work on #65–67 is not planned for RC3. Force-stop exposed DNS names on Wi-Fi. Physical network and migration testing was partial. The cause of the Samsung wake issue remains unknown. REG.RU SSH, the dry run and timer activation were confirmed. The 72-hour trial proceeds independently of RC3 publication. Model comparison covers one trace.
+- One Origin recorded scheduled REG.RU rotations on 21 and 22 December 2026. Each stopped one worker and returned HTTP 200. A continuous 72-hour observation and tunnel checks remain separate.
+- Android force-stop exposed direct DNS traffic. Physical network coverage and migration checks were partial. The Samsung wake issue remains unexplained.
+- Before publishing, verify clean installation, data-preserving upgrade, live quota enforcement, backup recovery and the APK signer. Model verification cannot substitute for device tests.

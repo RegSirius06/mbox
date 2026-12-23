@@ -1,6 +1,6 @@
 # Границы безопасности MBox — RC3 · 1.0.0-rc.3
 
-[English](../SECURITY.md) · [Архитектура](ARCHITECTURE.md) · [Физический аудит Android](RC2_PHYSICAL_LEAK_AUDIT.md) · [Формальные теоремы](../../security/rc2/THEOREMS.ru.md)
+[English](../SECURITY.md) · [Архитектура](ARCHITECTURE.md) · [Физический аудит Android](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/ru/RC2_PHYSICAL_LEAK_AUDIT.md) · [Формальные теоремы](../../security/rc2/THEOREMS.ru.md)
 
 
 MBox — экспериментальное сетевое ПО, не прошедшее независимый внешний аудит безопасности. Успешные unit-тесты, подписанный APK, аутентифицированное рукопожатие Noise или состояние `CONNECTED` не доказывают отсутствие физических утечек и непрерывность обслуживания.
@@ -32,4 +32,4 @@ Android VpnService/TUN, HEV и защищённые gateway-сокеты про�
 - Отдельно проверяйте настроенный egress и DNS policy.
 - Об эксплуатируемых уязвимостях сообщайте приватно; не публикуйте секреты и неочищенные журналы.
 
-См. [состояние приёмки RC2](STATUS.md), [физический аудит](RC2_PHYSICAL_LEAK_AUDIT.md) и [исследование безопасности](../../security/README.ru.md).
+См. [состояние приёмки RC2](STATUS.md), [физический аудит](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/ru/RC2_PHYSICAL_LEAK_AUDIT.md) и [исследование безопасности](../../security/README.ru.md).
