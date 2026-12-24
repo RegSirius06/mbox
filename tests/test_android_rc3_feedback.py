@@ -9,6 +9,12 @@ def test_reconnect_uses_the_service_action_and_keeps_lockdown_paused():
     ui = (JAVA / "MainActivity.java").read_text()
     service = (JAVA / "MBoxVpnService.java").read_text()
     click = ui.split("reconnectButton.setOnClickListener", 1)[1].split("animatePress(reconnectButton)", 1)[0]
+    row = (JAVA / "ProfileActions.java").read_text()
+    assert "profileActions.addView(reconnectButton, reconnectLayout)" in row
+    assert "reconnectButton.setImageResource(R.drawable.ic_mbox_reconnect)" in row
+    assert "root.addView(reconnectButton" not in ui
+    assert "reconnectButton.setContentDescription" in row
+    assert "guideVisible" in click
     assert "MBoxVpnService.paused()" in click
     assert "MBoxVpnService.ACTION_RECONNECT" in click
     assert "ACTION_STOP" not in click and "ACTION_START" not in click

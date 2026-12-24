@@ -28,6 +28,7 @@ import android.os.Looper;
 import android.text.InputType;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.view.Gravity;
 import android.view.View;
@@ -62,7 +63,8 @@ public class MainActivity extends Activity {
     private boolean connectPending;
     private long connectRequestedAt;
     private Button connectButton;
-    private Button disconnectButton, reconnectButton;
+    private Button disconnectButton;
+    private ImageButton reconnectButton;
     private Button updateProfileButton;
     private boolean compactUi;
     // MBOX_BETA43_NATIVE_SCREENS: screens are real Activity content, not dialog windows.
@@ -72,7 +74,7 @@ public class MainActivity extends Activity {
     private ProfileLatency.Job profilePickerJob;
     private android.widget.ExpandableListView profilePickerList;
 
-    private static final int LAST_HOME_FOCUS = 4;
+    private static final int LAST_HOME_FOCUS = 5;
     private View homeChooseProfileTarget, homeTrafficTarget, homeProfilesTarget, homeSettingsTarget;
     private View profileSubscriptionsTarget, profileLocationTarget, profileClipboardTarget, profileAddTarget;
     private View settingsTransportTarget, settingsNotificationsTarget;
@@ -222,11 +224,13 @@ public class MainActivity extends Activity {
                     "Пассивный режим проверяет соединение по запросу. Активный периодически выполняет аутентифицированные проверки и фоновое восстановление, но может расходовать больше батареи и мобильного трафика.");
         } else if (guideStep == 3) {
             buildUi();
-            View[] targets = {connectButton, homeChooseProfileTarget, homeTrafficTarget,
-                    homeProfilesTarget, homeSettingsTarget};
+            View[] targets = {connectButton, homeChooseProfileTarget, reconnectButton,
+                    homeTrafficTarget, homeProfilesTarget, homeSettingsTarget};
             String[] descriptions = {
-                    UiLanguage.text(this, "Connect starts the VPN. When connected or recovering, tap Reconnect to retry with the same profile.", "«Подключиться» запускает VPN. Во время работы или восстановления нажмите «Переподключиться», чтобы повторить подключение с тем же профилем."),
-                    UiLanguage.text(this, "Choose profile opens the saved connections. Select a location first; the VPN is not started by this guide.", "Выбрать профиль открывает сохранённые подключения. Сначала выберите локацию; этот экран сам VPN не запускает."),
+                    UiLanguage.text(this, "Use the main button to start or stop the VPN.", "Главная кнопка включает и отключает VPN."),
+                    UiLanguage.text(this, "Choose profile opens your saved connections.", "Нажмите «Выбрать профиль», чтобы открыть список сохранённых подключений."),
+                    UiLanguage.text(this, "Tap the two arrows to reconnect with the same profile. They appear while connected or recovering.",
+                            "Нажмите на две стрелки, чтобы переподключиться с тем же профилем. Кнопка появляется, когда VPN подключён или восстанавливает связь."),
                     UiLanguage.text(this,
                             "Traffic statistics shows app usage on this device. Filter by time, transport or network. Clearing these figures does not reset the server quota.",
                             "В «Статистике трафика» виден расход приложений на этом устройстве. Выберите период, транспорт или сеть. Очистка статистики не сбрасывает лимит на сервере."),
@@ -235,7 +239,7 @@ public class MainActivity extends Activity {
             };
             target = targets[Math.min(guideFocus, targets.length - 1)];
             if (target == connectButton && connectButton.getVisibility() == View.GONE)
-                target = reconnectButton.getVisibility() == View.VISIBLE ? reconnectButton : disconnectButton;
+                target = disconnectButton;
             title = UiLanguage.text(this, guideFocus == 0 ? "4/5 · Home screen" : "Home screen",
                     guideFocus == 0 ? "4/5 · Главный экран" : "Главный экран");
             body = descriptions[Math.min(guideFocus, descriptions.length - 1)];
@@ -607,17 +611,18 @@ public class MainActivity extends Activity {
             chooseLocation.setContentDescription(ui("Choose profile"));
             chooseLocation.setOnClickListener(v -> chooseLocationFromHome());
             homeChooseProfileTarget = chooseLocation;
-            GradientDrawable locationBackground = new GradientDrawable();
-            locationBackground.setColor(getColor(R.color.mbox_surface_alt));
-            locationBackground.setCornerRadius(dp(16));
-            locationBackground.setStroke(dp(1), getColor(R.color.mbox_border));
-            chooseLocation.setBackground(locationBackground);
-            chooseLocation.setBackgroundTintList(null);
-            chooseLocation.setTextColor(getColor(R.color.mbox_text));
-            chooseLocation.setTextSize(15);
-            LinearLayout.LayoutParams profileAction = new LinearLayout.LayoutParams(-1, dp(48));
-            profileAction.topMargin = dp(12);
-            panel.addView(chooseLocation, profileAction);
+            reconnectButton = new ImageButton(this);
+            reconnectButton.setOnClickListener(v -> {
+                MBoxVpnService.State state = MBoxVpnService.getState();
+                if (guideVisible || MBoxVpnService.paused() || (state != MBoxVpnService.State.CONNECTED &&
+                        state != MBoxVpnService.State.RECOVERING)) return;
+                v.setEnabled(false);
+                v.postDelayed(() -> v.setEnabled(true), 1000);
+                try { startService(new Intent(this, MBoxVpnService.class).setAction(MBoxVpnService.ACTION_RECONNECT)); }
+                catch (RuntimeException unavailable) { uiMessage = "Could not start VPN service"; refreshUi(); }
+            });
+            animatePress(reconnectButton);
+            ProfileActions.add(this, panel, chooseLocation, reconnectButton);
             panel.addView(status);
             LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(-1, -2);
             panelParams.topMargin = dp(42);
@@ -647,21 +652,6 @@ public class MainActivity extends Activity {
             animatePress(connectButton);
             animatePress(disconnectButton);
             animatePress(chooseLocation);
-
-            reconnectButton = guideActionButton(UiLanguage.text(this, "Reconnect", "Переподключиться"), false);
-            reconnectButton.setOnClickListener(v -> {
-                MBoxVpnService.State state = MBoxVpnService.getState();
-                if (guideVisible || MBoxVpnService.paused() || (state != MBoxVpnService.State.CONNECTED &&
-                        state != MBoxVpnService.State.RECOVERING)) return;
-                v.setEnabled(false);
-                v.postDelayed(() -> v.setEnabled(true), 1000);
-                try { startService(new Intent(this, MBoxVpnService.class).setAction(MBoxVpnService.ACTION_RECONNECT)); }
-                catch (RuntimeException unavailable) { uiMessage = "Could not start VPN service"; refreshUi(); }
-            });
-            animatePress(reconnectButton);
-            LinearLayout.LayoutParams reconnectLayout = new LinearLayout.LayoutParams(-1, dp(52));
-            reconnectLayout.topMargin = dp(12);
-            root.addView(reconnectButton, reconnectLayout);
 
             Button traffic = guideActionButton(UiLanguage.text(this, "Traffic statistics", "Статистика трафика"), false);
             traffic.setOnClickListener(v -> TrafficPage.show(this));
@@ -1948,8 +1938,11 @@ public class MainActivity extends Activity {
                     vpnState == MBoxVpnService.State.RECOVERING ||
                     vpnState == MBoxVpnService.State.CONNECTED ||
                     vpnState == MBoxVpnService.State.FAILED;
-            reconnectButton.setVisibility(!MBoxVpnService.paused() && (vpnState == MBoxVpnService.State.CONNECTED ||
-                    vpnState == MBoxVpnService.State.RECOVERING) ? View.VISIBLE : View.GONE);
+            // Keep the spotlight target measurable even on a fresh install with no VPN.
+            boolean previewReconnect = guideVisible && guideStep == 3;
+            boolean canReconnect = !MBoxVpnService.paused() && (vpnState == MBoxVpnService.State.CONNECTED ||
+                    vpnState == MBoxVpnService.State.RECOVERING);
+            reconnectButton.setVisibility(previewReconnect || canReconnect ? View.VISIBLE : View.GONE);
             connectButton.setVisibility(running ? View.GONE : View.VISIBLE);
             disconnectButton.setVisibility(running || vpnState == MBoxVpnService.State.FAILED
                     ? View.VISIBLE : View.GONE);

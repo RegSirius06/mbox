@@ -74,7 +74,9 @@ def test_android_and_panel_have_complete_country_flow():
     admin=(ROOT/'tools/mbox-admin/mbox_admin.py').read_text()
     gui=(ROOT/'tools/mbox-admin/index.html').read_text()
     assert 'Choose location / profile' in activity
-    assert 'panel.addView(chooseLocation' in activity
+    assert 'ProfileActions.add(this, panel, chooseLocation, reconnectButton)' in activity
+    row=(ROOT/'android/app/src/main/java/io/mbox/android/ProfileActions.java').read_text()
+    assert 'profileActions.addView(chooseLocation,' in row and 'panel.addView(profileActions,' in row
     assert 'chooseLocationFromHome()' in activity
     assert 'SubscriptionStore.subscriptionLabels(this)' in activity
     assert 'dt.put("egress_id",x.egressId)' in profile
