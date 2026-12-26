@@ -182,7 +182,8 @@ class AdminTest(unittest.TestCase):
     def test_pages_have_no_external_dependencies(self):
         code, page, headers = self.req('GET','/')
         self.assertEqual(code,200)
-        self.assertIn(b'<h1>MBox ',page)
+        self.assertIn(b'<h1><img class="mbox-mark" alt=""> MBox ',page)
+        self.assertIn(b'id="mbox-icon" rel="icon" type="image/png" href="data:image/png;base64,',page)
         self.assertIn('Content-Security-Policy',headers)
         self.assertNotIn(b'https://cdn.',page)
 

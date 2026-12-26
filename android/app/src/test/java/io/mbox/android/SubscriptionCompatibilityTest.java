@@ -126,4 +126,24 @@ public final class SubscriptionCompatibilityTest {
         duplicate.getJSONArray("profiles").put(duplicate.getJSONArray("profiles").getJSONObject(0));
         assertThrows(Exception.class, () -> incoming(duplicate));
     }
+
+    @Test public void v2CacheCanBeReadAgainAfterProjection() throws Exception {
+        JSONObject p = profile().put("diagnostics", new JSONObject()
+                .put("future_flag", true).put("network_debug", JSONObject.NULL));
+        JSONObject response = bundle(p).put("name", JSONObject.NULL)
+                .put("extensions", new JSONObject().put("next", 7))
+                .put("account", new JSONObject().put("period_end", 1900000000));
+        JSONObject clean = incoming(response);
+        assertFalse(clean.has("extensions"));
+        JSONObject cached = SubscriptionStore.validate(null, new JSONObject(clean.toString()), false);
+        assertEquals(1900000000L, cached.getJSONObject("account").getLong("period_end"));
+        String saved = cached.getJSONArray("profiles").getJSONObject(0).getString("link");
+        assertEquals(link(p), saved);
+        assertEquals("exit1", ProfileStore.parseLink(saved).egressId);
+        assertFalse(ProfileStore.parseLink(saved).requiresDangerousConsent());
+        p.getJSONObject("diagnostics").put("network_debug", "false");
+        assertThrows(Exception.class, () -> incoming(bundle(p)));
+        p.getJSONObject("diagnostics").put("network_debug", true);
+        assertThrows(Exception.class, () -> incoming(bundle(p)));
+    }
 }

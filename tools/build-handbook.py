@@ -23,6 +23,12 @@ PAGES = {
     'MBOXCTL_REFERENCE': ('cli', 'CLI commands', 'Команды CLI'),
     'NETWORK_DIAGNOSTICS': ('help', 'Troubleshooting', 'Диагностика'),
     'NETWORK_COMPATIBILITY': ('networks', 'Networks', 'Сети'),
+    'MBOX_SUBSCRIPTIONS': ('subscriptions', 'Subscriptions', 'Подписки'),
+    'REG_RU_SHARED_HOSTING': ('relay', 'REG.RU relay', 'Релей REG.RU'),
+    'QUIC_TLS_ROTATION': ('certificates', 'QUIC certificates', 'Сертификаты QUIC'),
+    'UDP': ('udp', 'UDP', 'UDP'),
+    'TESTING': ('testing', 'Tests', 'Испытания'),
+    'STATUS': ('status', 'Release readiness', 'Готовность к выпуску'),
     'ARCHITECTURE': ('architecture', 'Architecture', 'Архитектура'),
     'SECURITY': ('security', 'Security boundaries', 'Границы безопасности'),
     'CODE_LAYOUT': ('contribute', 'Development', 'Разработка'),
@@ -83,6 +89,7 @@ STYLE = """
 :root { color-scheme:light dark; --bg:#fbfcfe; --fg:#172f41; --accent:#006955; --line:#cddce3; --soft:#ecf4f5 }
 @media(prefers-color-scheme:dark){:root{--bg:#102334;--fg:#ecf5fb;--accent:#66debf;--line:#406072;--soft:#1c3446}}
 *{box-sizing:border-box} body{margin:auto; max-width:74rem; padding:2rem; font:1.06rem/1.62 system-ui,sans-serif; background:var(--bg);color:var(--fg)}
+figure{margin:1rem 0}figure img{display:block;max-width:100%;max-height:34rem;height:auto;border:1px solid var(--line);border-radius:.6rem}figcaption{font-size:.92rem;margin-top:.4rem}
 header,nav,main{min-width:0}header{display:flex;align-items:center;gap:.9rem;border-bottom:1px solid var(--line);padding-bottom:1rem}
 header b{font-size:1.4rem;margin-right:auto} .layout{display:grid;grid-template-columns:14rem minmax(0,1fr);gap:3rem}
 nav{padding:2rem 0}nav a, #results a{display:block;padding:.65rem;text-decoration:none} [aria-current=page]{background:var(--soft);border-left:3px solid var(--accent);font-weight:650}
@@ -91,7 +98,7 @@ main{overflow-wrap:anywhere} code,pre{background:var(--soft);border-radius:.3rem
 blockquote{margin-left:0;padding-left:1rem;border-left:4px solid var(--accent)}li+li{margin-top:.55rem}
 table{display:block;overflow:auto;border-collapse:collapse}td,th{padding:.5rem .65rem;text-align:left;vertical-align:top;border:1px solid var(--line)}th{background:var(--soft)}
 input{margin-bottom:.7rem;padding:.6rem;width:100%;border:1px solid var(--line);border-radius:.3rem;color:inherit;background:var(--bg);font:inherit}
-@media(max-width:760px){body{padding:1rem}.layout{display:block}nav{padding:1rem 0 0}nav>a{display:inline-block;padding:.25rem .5rem}h1{font-size:1.7rem}}
+@media(max-width:760px){body{padding:1rem}.layout{display:block}nav{padding:1rem 0 0}header{flex-wrap:wrap;gap:.65rem}summary{cursor:pointer;padding:.5rem 0}h1{font-size:1.7rem}}
 """
 
 
@@ -101,9 +108,25 @@ def build(out, ref):
         compile_page(ROOT / home, ref)
     shutil.copyfile(LOGO, out / LOGO.name)
     (out / 'style.css').write_text(STYLE, encoding='utf-8')
+    # Only these reviewed illustrations can enter the public site.
+    illustrations = {
+        'GETTING_STARTED': ('android.png', 'Android home screen', 'Главный экран Android'),
+        'ADMIN': ('admin.png', 'Server control panel', 'Панель управления сервером'),
+    }
     for source, name in ROUTES.items():
         title, body = data[source]
         ru = name.startswith('ru-')
+        if source.stem in illustrations:
+            image, en_caption, ru_caption = illustrations[source.stem]
+            path = ROOT / 'docs/assets' / image
+            if path.is_file():
+                if path.is_symlink() or not path.read_bytes().startswith(b'\x89PNG\r\n\x1a\n'):
+                    raise ValueError(f'Expected a regular PNG file: {path}')
+                shutil.copyfile(path, out / image)
+                caption = ru_caption if ru else en_caption
+                figure = (f'<figure><a href="{image}"><img src="{image}" alt="{caption}"></a>'
+                          f'<figcaption>{caption}</figcaption></figure>')
+                body = body.replace('</h1>', '</h1>' + figure, 1)
         other = name[3:] if ru else 'ru-' + name
         nav, index = [], {}
         for p, file in ROUTES.items():
@@ -118,15 +141,17 @@ def build(out, ref):
             ('ru', 'English', 'Поиск в руководстве', 'Совпадений нет') if ru else
             ('en', 'Русский', 'Search handbook', 'No matches')
         )
+        contents = 'Оглавление' if ru else 'Contents'
         page = f"""<!doctype html>
 <html lang="{language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)} · MBox</title><link rel="stylesheet" href="style.css">
 <link rel="icon" type="image/png" href="{LOGO.name}">
 <header><img src="{LOGO.name}" width="46" height="46" alt=""><b>MBox</b><a href="{other}">{switch}</a>
-<a href="https://github.com/RegSirius06/mbox">GitHub</a></header>
+<a href="https://github.com/RegSirius06/mbox/tree/{ref}">GitHub</a></header>
 <div class="layout"><nav><input type="search" id="q" aria-label="{search}" placeholder="{search}">
-<div id="results" role="status"></div>{''.join(nav)}</nav><main>{body}</main></div>
+<div id="results" role="status"></div><details open><summary>{contents}</summary>{''.join(nav)}</details></nav><main>{body}</main></div>
 <script>
+if (matchMedia('(max-width:760px)').matches) document.querySelector('nav details').open = false;
 const pages = {json.dumps(index, ensure_ascii=False).replace('<', '&lt;')};
 const input = document.getElementById('q'), results = document.getElementById('results');
 input.addEventListener('input', () => {{

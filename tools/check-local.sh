@@ -74,6 +74,7 @@ unformatted=$(gofmt -l client/mbd3_paths{,_test}.go native-quic/protected_dial{,
 if [[ -n $unformatted ]]; then echo "gofmt required: $unformatted" >&2; exit 1; fi
 (cd common/originauth && go test -race -count=1 .)
 go vet ./server
+python3 security/rc3/check_trace.py
 go test -race -count=1 ./server
 go test -race -count=1 ./client
 (cd native-quic && go test -race -count=1 .)

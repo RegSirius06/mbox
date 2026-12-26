@@ -15,7 +15,7 @@ Android 10+ ARM64, io.mbox.android, versionCode 17. The source candidate is not 
 
 ## Before distribution
 
-The cause of unstable recovery after Wi-Fi sleep on Samsung remains unknown. The 72-hour REG.RU trial proceeds independently of RC3 publication. Key-based login, a dry run and timer activation were confirmed. Scheduled restarts remain unverified. CPU, throughput, battery, signed upgrade and production-like TLS/SOCKS5 checks remain pending. Review [status](STATUS.md) and the [checklist](../RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.
+Retest Samsung Wi-Fi wake after the QUIC recovery changes. The operator confirmed completion of the 72-hour REG.RU trial. CPU, throughput, battery, signed upgrade and production-like TLS/SOCKS5 checks remain pending. Review [status](STATUS.md) and the [checklist](../RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.
 
 - APK · PENDING_SIGNED_APK · PENDING_SIGNED_APK_SHA256
 - Git SHA · PENDING_RELEASE_COMMIT

@@ -37,3 +37,17 @@ Visit `http://127.0.0.1:8000/` and `http://127.0.0.1:8000/ru-index.html`. Test b
 Only the bilingual pages named in `PAGES` are rendered. If either `docs/security/lean.md` or its Russian counterpart exists, both are required. Other manuals open on GitHub, where they are maintained. Search covers the rendered pages. The build validates local file references in those pages and the two project README files. It does not fetch remote links, test fragments or replace the existing release checks.
 
 When setting up GitHub Pages, use the resulting **site directory only** as the static artifact. Publishing the repository root or the entire docs directory would expose unrelated files and drafts. Review the output and site settings separately before publication.
+
+## Reviewed screenshots and publication
+
+Before committing images, inspect them at full resolution. Use a demo account. Remove personal identifiers, browser tabs, IP addresses, subscription links, QR codes, notifications and metadata. The only optional illustrations are `docs/assets/android.png` and `docs/assets/admin.png`. Both languages use the same files. Missing images produce no placeholders.
+
+After the workflow is on the default branch, select GitHub Actions as the Pages source in the repository settings. When ready, run **Publish MBox handbook** manually on that branch. Only the generated site is uploaded. Pushing a commit, creating a tag or building an APK does not trigger this workflow.
+
+## Предпросмотр без публикации
+
+Из корня проекта выполните команды раздела Standalone handbook. Откройте `http://127.0.0.1:8000/ru-index.html`. Для проверки достаточно Git, Python и Pandoc 3. Остановите просмотр сочетанием Ctrl+C.
+
+Для иллюстраций используйте демонстрационную учётную запись. До коммита исключите из PNG персональные данные, уведомления, адреса, QR-коды, ссылки подписок и метаданные. Сохраните главный экран в `docs/assets/android.png`, панель в `docs/assets/admin.png`. Иллюстрации появятся в обоих языках при следующей сборке. Без них страницы работают как обычно.
+
+Для публикации после переноса изменений в основную ветку выберите GitHub Actions в настройках Pages и вручную запустите **Publish MBox handbook** на основной ветке. Публикуется только собранный сайт. Автоматической публикации при коммите или выпуске APK нет.

@@ -38,3 +38,16 @@ bash verify.sh
 Require exit status zero and `MBOX_RC2_LEAN_SOURCE_12_OK`. Compare the model hash, 34 replayed modules, 77 axiom reports and twelve claims with the [recorded summary](../security/rc2/evidence/v3.3/summary.txt). Review the [verification script](../security/rc2/lean-joint-v3.3/verify.sh) first.
 
 These are results about the pinned model. They do not establish correct code generation, implementation equivalence, leak freedom, server availability or safety of a particular deployment. [Scope and limitations](SECURITY.md)
+
+## Verification after RC3
+
+The portable Lean 4.19.0 replay succeeded for [revision b916b10](https://github.com/RegSirius06/mbox/commit/b916b109a5bafaaf6e20e87ae1b7979c77e53b53). All 24 tests passed. Regeneration reproduced 17 rules and 12 claims. Replay checked 34 modules and 77 axiom reports. The Go witness matched all 14 OPEN, BIND and RESUME events in order.
+
+Recovery latency, path scheduling and access periods are outside this model and require separate tests. Portable replay does not issue the dedicated lab acceptance marker. To reproduce it from the project root, select the pinned Lean build in the [instructions](../security/rc3/README.md).
+
+```bash
+git rev-parse HEAD
+(cd security/rc2 && sha256sum --quiet -c SHA256SUMS)
+python3 security/rc3/replay.py "$(elan which lean)"
+python3 security/rc3/check_trace.py
+```

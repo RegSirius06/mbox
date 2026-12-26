@@ -32,3 +32,13 @@ Use controlled, authorized staging for carrier loss, QUIC/HTTPS failures, prolon
 The RC2 physical audit is mixed: some failover scenarios showed no direct user Internet traffic, while other scenarios showed direct DNS/TCP. The Origin installation test did not verify end-to-end egress because its test SOCKS5 upstream was unavailable. See [status](STATUS.md).
 
 Never mark a skipped job or untested device scenario PASS. Do not claim a universal no-leak property from a unit test, CI result or symbolic proof.
+
+## Panel acceptance on a test VPS
+
+Verify backup recovery first. Compare the [command table](ADMIN.md) with the CLI on the same configuration. Use a disposable user and equivalent starting state for changes. Compare persisted effects or service status because the panel redacts output.
+
+1. Repeat the 24-hour simulation with seed 1. Compare counters with `sudo mboxctl cover simulate --hours 24 --seed 1`.
+2. Request 80 recent lines. Compare visible events with `sudo mboxctl logs --lines 80`. Check that addresses and secrets remain hidden.
+3. Set a test user's expiry to two days from now. Verify via `sudo mboxctl user show ID`. Cancel another change at confirmation and verify the date again.
+4. On your relay only, use 12 requests, concurrency 1, 1 request per second and a 5-second timeout. Compare counts and status codes with the [CLI example](MBOXCTL_REFERENCE.md). Zero rate must be rejected before dispatch.
+5. Record the SHA, outcome, expected and actual state. Remove the test account. Keep raw output, secrets and links private.

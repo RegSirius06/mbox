@@ -214,3 +214,43 @@ assert sys.flags.isolated
     script.write_text("import signal\ndef refused(*args): raise PermissionError()\nsignal.pidfd_send_signal=refused\n"+source)
     proc=subprocess.run([sys.executable,'-I',str(script)],env=env,capture_output=True,text=True,timeout=10)
     assert proc.returncode!=0 and 'ROTATION_REFUSED=pidfd_unavailable' in proc.stderr
+
+
+def test_panel_parameters_and_old_open_tabs():
+    parser = ctl.make_parser()
+    def parse(key, **params):
+        return parser.parse_args(web.operation_args(dict(key=key, confirm=key, params=params)))
+    assert parse('logs').lines == 80
+    assert parse('logs', lines='350').lines == 350
+    assert parse('bench').requests == 40
+    bench = parse('bench', requests='12', rps='3', concurrency='1', timeout='7')
+    assert (bench.requests, bench.rps, bench.concurrency, bench.timeout, bench.confirm) == (12,3,1,7,True)
+    assert parse('cover-seed', hours='12', seed='0').seed == 0
+    assert parse('cover-simulate', hours='12').seed is None
+    expiry = parse('expiry-days', id='alice', days='15')
+    assert expiry.func is ctl.user_expiry and expiry.days == 15
+    with pytest.raises(ValueError):
+        web.operation_args(dict(key='bench',params={}))
+    with pytest.raises(ValueError):
+        parse('bench', requests='500', rps='1', concurrency='2', timeout='5')
+    for key, maximum in web.OP_LIMITS.items():
+        for invalid in [True, 1, '01', '-1', '1.0', '1 --help', str(maximum+1)]:
+            with pytest.raises(ValueError):
+                web.op_field(key, invalid)
+        assert web.op_field(key, str(maximum)) == str(maximum)
+
+
+def test_cli_commands_have_a_panel_location_or_exception():
+    import argparse
+    def commands(parser, path=()):
+        for option in parser._actions:
+            if isinstance(option, argparse._SubParsersAction):
+                for name, child in option.choices.items():
+                    yield from commands(child, path + (name,))
+                return
+        yield ' '.join(path)
+    for lang in ('docs', 'docs/ru'):
+        table = [line.split('|')[1] for line in (ROOT/lang/'ADMIN.md').read_text().splitlines()
+                 if line.startswith('| `')]
+        for name in commands(ctl.make_parser()):
+            assert any(f'`{name}`' in cell for cell in table), (lang, name)

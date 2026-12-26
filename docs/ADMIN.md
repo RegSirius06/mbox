@@ -36,23 +36,30 @@ This table covers the 1.0.0 development branch. It uses the Russian tab labels d
 | `user show`, `user rename`, `user import`, `user export` | Управление → Пользователи | Selected fields only. Import from /etc/mbox-admin/users.csv. Export enabled users to /root. |
 | `user limit`, `user devices` | Клиенты → ⋯ → Сессии | Both spellings set the same concurrent session limit. |
 | `user limits`, `user periods` | Клиенты → ⋯ → Устройства и трафик / Общие периоды | Installation and traffic limits, resets and periods. Preview bulk changes first. |
-| `user expiry`, `user renew` | Клиенты → ⋯ / Управление → Пользователи | Renew or clear in the client dialog. Set an absolute date in Operations. Setting a relative expiry with --days differs from renewal. |
+| `user expiry`, `user renew` | Клиенты → ⋯ / Управление → Пользователи | Renew or clear in the client dialog. Operations accepts a date or 1–3650 days from now. Replacing the date may shorten access. |
 | `user link`, `user app-link`, `user qr` | Клиенты → ⋯ | Select an exit. The panel generates a QR code separately from the resulting link. Debug flags stay in the CLI. |
 | `config show`, `config get`, `config set` | Конфигурация | Field editor with a revision check. The panel omits raw config and masked values. |
 | `config validate`, `config upgrade`, `sync` | Управление → Сервер | Sync omits --restart. Restart is a separate action. |
-| `server start`, `server stop`, `server restart`, `server status`, `admin status`, `status`, `logs` | Управление → Сервер | Status and log output is filtered. Logs use the last 80 lines without follow mode. |
+| `server start`, `server stop`, `server restart`, `server status`, `admin status`, `status`, `logs` | Управление → Сервер | Logs are filtered. Select 1–1000 recent lines, default 80. Follow live logs on the host. |
 | `doctor`, `resources`, `version` | Диагностика | Select a check and press Выполнить. |
 | `db check`, `db vacuum`, `origin paths`, `origin caddy` | Управление → Сервер | The database check is also in Diagnostics. |
 | `android assetlinks` | Управление → Сервер | Supply the certificate fingerprint. No custom output path. |
-| `cover status`, `cover test`, `cover enable`, `cover disable`, `cover simulate` | Управление → Фоновый трафик | Simulation accepts hours without a custom --seed. |
+| `cover status`, `cover test`, `cover enable`, `cover disable`, `cover simulate` | Управление → Фоновый трафик | Use the same hours and seed for a repeatable simulation. The original simulation still picks a random seed. |
 | `relay setup` | Управление → REG.RU → Настроить | Copy the command to the VPS terminal for host verification and SSH authentication. |
-| `relay paths`, `relay status`, `relay test`, `relay stats`, `relay bench` | Управление → Релей | The benchmark uses 40 requests at 4 requests per second. |
+| `relay paths`, `relay status`, `relay test`, `relay stats`, `relay bench` | Управление → Релей | Choose requests, rate, concurrency and timeout for your own /health. Review the values and type bench to confirm. |
 | `relay bundle`, `relay deploy`, `relay configure`, `relay rollback` | Управление → Релей | Connection settings come from profiles prepared on the host. Deployment supports a dry run. |
 | `relay rotation` | Мониторинг / Управление → Релей | Monitoring includes status, dry run, enable, disable and restart. Uninstall the service via Operations. |
 | `backup create`, `backup verify`, `backup list`, `backup prune` | Управление → Архивы | Fixed directory /root. Preview and pruning are separate actions. |
 | `link inspect` | Управление → Пользователи | Reads /etc/mbox-admin/profile.mbox and shows version and exit ID. |
 | `site set`, `site status`, `site verify`, `site rollback`, `site caddy` | Сайт VPS / Управление → Сайты | Import from /srv/mbox-import via Operations. Shared Caddy has check, apply and route removal controls. |
 | `site relay`, `site relay-rollback` | Управление → Сайты | Check and publish a theme. Rollback uses --apply after confirmation. |
+
+### Why some options require the host
+
+- Run setup, reinitialization and migration in the VPS console. They can replace keys or disconnect the panel itself. Check backup recovery first.
+- Verify SSH fingerprints and enter passwords on the VPS. Saved target profiles keep credentials and arbitrary remote destinations out of the web form.
+- Site and user import, profile inspection, backups and exports use fixed locations to prevent arbitrary file access as root. Use the CLI for custom paths and writing Asset Links to a file.
+- The panel bounds batch changes, masks secrets and filters logs. Use the console for advanced user creation and deletion, diagnostic links and continuous log output so the operator controls the scope and visibility.
 
 ## Operational safety
 

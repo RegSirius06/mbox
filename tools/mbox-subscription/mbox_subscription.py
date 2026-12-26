@@ -405,8 +405,8 @@ def subscription_document(token, extended=False, versions='', platform='', devic
         return None
     # Headerless clients get the existing v2 document and opaque failures.
     modern = bool(versions)
-    supported = {v.strip() for v in versions[:64].split(',')} if modern else {'2'}
-    if '2' not in supported:
+    # Never split a version token at a byte limit (e.g. 20 becoming 2).
+    if modern and not any(v.strip() == '2' for v in versions.split(',')):
         return {'error':'unsupported_version', 'supported':[2]}
     if not row['enabled'] or is_expired(row['expires_at']):
         reason = 'expired' if row['enabled'] else 'disabled'

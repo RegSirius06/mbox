@@ -211,7 +211,7 @@ def operation(group, key, title, argv, confirm=False):
 for key,title,cmd in (
     ('server-status','Состояние службы','server status'),('admin-status','Состояние панели','admin status'),
     ('status','Общий статус','status'),('validate','Проверить конфигурацию','config validate'),
-    ('logs','События службы','logs --lines 80'),('paths','Файлы Origin','origin paths'),
+    ('logs','События службы','logs --lines :lines'),('paths','Файлы Origin','origin paths'),
     ('caddy','Фрагмент Caddy для Origin','origin caddy'),('db','Проверить базу','db check'),
     ('assetlinks','Android Asset Links','android assetlinks --sha256-cert :fingerprint')):
     operation('Сервер',key,title,cmd)
@@ -223,6 +223,7 @@ for key,title,cmd in (
 for name,title in [('status','Состояние'),('test','Проверить маршрут'),('enable','Включить и перезапустить Origin'),
                    ('disable','Отключить и перезапустить Origin'),('simulate','Симуляция без сетевых запросов')]:
     operation('Фоновый трафик','cover-'+name,title,'cover '+name+(' --hours :hours' if name=='simulate' else ''),name in ('enable','disable'))
+operation('Фоновый трафик','cover-seed','Повторяемая симуляция','cover simulate --hours :hours --seed :seed')
 for key,title,cmd,change in (
     ('site','Текущий сайт','site status',False),('verify','Проверить публикацию','site verify :target',False),
     ('choose','Сменить сайт Origin','site set :theme',True),('custom','Импорт из /srv/mbox-import','site set --from-dir /srv/mbox-import',True),
@@ -242,7 +243,7 @@ for key,title,cmd,change in (
     ('bundle','Собрать пакет на VPS','relay bundle',True),('deploy','Развернуть на сохранённом хосте','relay deploy',True),
     ('rollback','Восстановить резервную копию релея','relay rollback --backup-id :backupid',True),
     ('profile','Выбрать заранее проверенный профиль SSH','relay configure',True),
-    ('bench','Тест нагрузки на собственный /health · 40 запросов','relay bench --confirm --requests 40 --rps 4',True),
+    ('bench','Тест собственного /health','relay bench --confirm --requests :requests --rps :rps --concurrency :concurrency --timeout :timeout',True),
     ('uninstall','Удалить таймер и службу ротации','relay rotation uninstall',True)):
     operation('Релей',key,title,cmd,change)
 for key,title,cmd,change in (
@@ -253,6 +254,7 @@ for key,title,cmd,change in (
     operation('Архивы',key,title,cmd,change)
 for key,title,cmd,change in (
     ('user','Карточка пользователя','user show :id',False),('rename','Переименовать и отозвать старые ссылки подписки','user rename :id :newid',True),
+    ('expiry-days','Заменить срок доступа, считая от текущего момента','user expiry :id --days :days',True),
     ('expiry','Установить точную дату окончания','user expiry :id --at :date',True),
     ('import-users','Импорт /etc/mbox-admin/users.csv','user import /etc/mbox-admin/users.csv',True),
     ('export-users','Экспорт активных профилей в /root','user export --all-enabled --egress-id :egress',True),
@@ -262,10 +264,20 @@ for key,title,cmd,change in (
 THEMES = ['nebosvod','pulse','duet','pigment','takt']
 FIELDS = {
     'theme':('Сайт',['random']+THEMES),'relaytheme':('Сайт',THEMES),'target':('Где проверить',['origin','relay']),
+    'lines':('Последние строки журнала, 1–1000','80'),
+    'days':('Суток от текущего момента, 1–3650','30'),
+    'seed':('Начальное число, 0–18446744073709551615','1'),
+    'requests':('Количество запросов, 1–500','40'),'rps':('Запросов в секунду, 1–20','4'),
+    'concurrency':('Параллельных запросов, 1–16 с учётом лимита релея','2'),
+    'timeout':('Ожидание ответа в секундах, 1–15','5'),
     'hours':('Часы, 1–168','24'),'keep':('Сколько последних оставить','3'),
     'id':('ID пользователя',''),'newid':('Новый ID',''),'date':('Дата с часовым поясом','2027-01-01T00:00:00Z'),
     'egress':('ID выхода',''),'fingerprint':('SHA-256 сертификата Android',''),
     'backupid':('ID копии релея','latest'),'archive':('Имя архива в /root','')}
+
+
+OP_LIMITS = dict(hours=168, keep=168, lines=1000, days=3650, requests=500,
+                 rps=20, concurrency=16, timeout=15, seed=2**64-1)
 
 
 def op_field(name,value):
@@ -273,9 +285,10 @@ def op_field(name,value):
         raise ValueError('Проверьте поле '+name)
     if name in ('id','newid'):
         return validate_uid(value)
-    if name in ('hours','keep'):
-        if not re.fullmatch('[1-9][0-9]{0,2}',value) or int(value)>168:
-            raise ValueError('Допустимо от 1 до 168')
+    if name in OP_LIMITS:
+        minimum = 0 if name == 'seed' else 1
+        if not re.fullmatch('0|[1-9][0-9]{0,19}',value) or not minimum <= int(value) <= OP_LIMITS[name]:
+            raise ValueError(f'Допустимо от {minimum} до {OP_LIMITS[name]}')
         return value
     if name=='archive':
         if not re.fullmatch(r'mbox-(?:backup|preinstall|pre-reinit)-[a-zA-Z0-9_-]+\.tar\.gz',value):
@@ -299,9 +312,14 @@ def operation_args(data):
     if change and data.get('confirm')!=key:
         raise ValueError('Подтвердите действие')
     params=data.get('params',{})
+    # A page opened before a server upgrade sends no fields for these two actions.
+    if key in ('logs','bench') and params == {}:
+        params = {a[1:]:FIELDS[a[1:]][1] for a in template if a.startswith(':')}
     if not isinstance(params,dict) or set(params)!={arg[1:] for arg in template if arg.startswith(':')}:
         raise ValueError('Проверьте параметры')
     args=[op_field(arg[1:],params[arg[1:]]) if arg.startswith(':') else arg for arg in template]
+    if key=='bench' and int(params['requests']) > 210 * int(params['rps']):
+        raise ValueError('Сократите тест до 210 секунд с запасом на завершение запросов')
     if key=='export-users':
         args+=['--output','/root/mbox-profiles-'+secrets.token_hex(8)+'.tar.gz']
     if key in ('profile','rollback'):

@@ -190,7 +190,17 @@ public final class ProfileStore {
         String name = optionalText(root, "name", "");
         if (name.isEmpty() && !fragment.isEmpty()) name = URLDecoder.decode(fragment, StandardCharsets.UTF_8.name());
         if (name.isEmpty()) name = id;
-        JSONObject diag = root.isNull("diagnostics") ? new JSONObject() : root.getJSONObject("diagnostics");
+        JSONObject diag = new JSONObject();
+        if (!root.isNull("diagnostics")) {
+            JSONObject supplied = root.getJSONObject("diagnostics");
+            // Only project flags supported by this client into its runtime config.
+            for (String key : new String[]{"network_debug", "deterministic_transport"}) {
+                if (supplied.isNull(key)) continue;
+                if (!(supplied.get(key) instanceof Boolean))
+                    throw new Exception("Invalid diagnostics flag: " + key);
+                diag.put(key, supplied.getBoolean(key));
+            }
+        }
         List<String> warnings = new ArrayList<>();
         if ("go".equals(httpStack)) warnings.add("android_http_stack=go: диагностический Go HTTPS fingerprint");
         if (diag.optBoolean("network_debug", false)) warnings.add("network_debug=true: расширенное сетевое логирование");

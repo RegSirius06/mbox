@@ -18,3 +18,9 @@ A private HTTPS subscription URL carries a bearer token. The issuer looks up the
 The mirror example tests optional extensions only. Actual failover needs trusted endpoints and binding to the same account. Do not forward bearer tokens to arbitrary hosts.
 
 Test both directions for each release pair. Universal compatibility is not promised. Optional additions cannot change the semantics of an understood field or silently remove mandatory fields. [Server periods](PERIODS.md)
+
+## Upgrade checks
+
+The server selects v2 only for a complete entry in `X-MBox-Versions`. For example, `3, 2` works and `20` does not. Headerless requests retain the legacy v2 response. The client checks the version, every profile and the user and server identity before replacing the local copy. A format error cannot grant access after denial or expiry.
+
+Only known Boolean diagnostic flags reach runtime settings. Extensions inside the original link can remain in the encrypted cache. Test the previous server with the new client and the new server with the previous client using test data. Compare exit selection, refresh and denial handling.

@@ -6,6 +6,11 @@ The installed `mboxctl` is the administration CLI, not a tunnel client. Run on t
 
 [Find commands in the panel](ADMIN.md)
 
+The panel supports `cover simulate --hours 24 --seed 1`, `logs --lines 80` and `user expiry ID --days 30`. The latter replaces the expiry with 30 days from now. To extend existing time use `user renew`.
+
+For `relay bench`, select 1–500 requests, 1–20 requests per second, 1–16 concurrent workers and a 1–15 second timeout. The CLI also limits concurrency to twice the configured slot count. The panel requires a rate allowing dispatch within 210 seconds. The service stops the job after 240 seconds. Start with a short measurement on your own installation.
+
+
 ## General and service operations
 
 | Command | Purpose / effect |

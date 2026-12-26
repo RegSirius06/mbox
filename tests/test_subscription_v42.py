@@ -184,10 +184,10 @@ def test_version_and_access(sandbox,monkeypatch):
     legacy=mod.subscription_document(token)
     assert 'extensions' not in legacy
     assert legacy['version']==2
-    for offer in ('2','3,2','2,1'):
+    for offer in ('2','3,2','2,1','10,'*22+' 2'):
         answer=mod.subscription_document(token,versions=offer,platform='android')
         assert answer['version']==2 and answer['profiles']==legacy['profiles']
-    for offer in ('1','12','2.1'):
+    for offer in ('1','12','2.1','10,'*21+'20'):
         assert mod.subscription_document(token,versions=offer)['error']=='unsupported_version'
     modern=mod.subscription_document(token,versions='3,2,1',platform='android')
     assert modern['extensions']=={'platform':'android'} and modern['profiles']==legacy['profiles']
