@@ -1,4 +1,4 @@
-![MBox](docs/assets/mbox-mark.svg)
+![MBox](android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png)
 
 # MBox
 

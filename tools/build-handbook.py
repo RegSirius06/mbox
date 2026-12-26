@@ -35,7 +35,7 @@ ROUTES = {
     (ROOT / 'docs' / lang / (key + '.md')): ('ru-' if lang else '') + item[0] + '.html'
     for key, item in PAGES.items() for lang in ('', 'ru')
 }
-LOGO = ROOT / 'docs/assets/mbox-mark.svg'
+LOGO = ROOT / 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png'
 
 
 def pandoc(src, fmt, dst):
@@ -71,7 +71,7 @@ def compile_page(source, ref):
         file = (source.parent / target.path).resolve(strict=True)
         rel = file.relative_to(ROOT).as_posix()
         web = f'https://github.com/RegSirius06/mbox/blob/{ref}/{quote(rel)}'
-        pair[0] = ROUTES.get(file, 'mbox-mark.svg' if file == LOGO else web)
+        pair[0] = ROUTES.get(file, LOGO.name if file == LOGO else web)
         if target.fragment:
             pair[0] += '#' + target.fragment
     body = pandoc(json.dumps(ast), 'json', 'html5')
@@ -99,7 +99,7 @@ def build(out, ref):
     data = {p: compile_page(p, ref) for p in ROUTES}
     for home in ('README.md', 'README.ru.md'):
         compile_page(ROOT / home, ref)
-    shutil.copyfile(LOGO, out / 'mbox-mark.svg')
+    shutil.copyfile(LOGO, out / LOGO.name)
     (out / 'style.css').write_text(STYLE, encoding='utf-8')
     for source, name in ROUTES.items():
         title, body = data[source]
@@ -121,7 +121,8 @@ def build(out, ref):
         page = f"""<!doctype html>
 <html lang="{language}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)} · MBox</title><link rel="stylesheet" href="style.css">
-<header><img src="mbox-mark.svg" width="46" height="46" alt=""><b>MBox</b><a href="{other}">{switch}</a>
+<link rel="icon" type="image/png" href="{LOGO.name}">
+<header><img src="{LOGO.name}" width="46" height="46" alt=""><b>MBox</b><a href="{other}">{switch}</a>
 <a href="https://github.com/RegSirius06/mbox">GitHub</a></header>
 <div class="layout"><nav><input type="search" id="q" aria-label="{search}" placeholder="{search}">
 <div id="results" role="status"></div>{''.join(nav)}</nav><main>{body}</main></div>
