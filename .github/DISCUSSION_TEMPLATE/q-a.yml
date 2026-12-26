@@ -1,0 +1,24 @@
+title: "[Q&A] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Пишите на русском или английском. Не публикуйте подписки, QR-коды, IP-адреса, ключи и полные журналы.
+        Russian and English are welcome. Leave out subscriptions, QR codes, IP addresses, keys and raw logs.
+  - type: textarea
+    id: question
+    attributes:
+      label: В чём вопрос? / What would you like to do?
+      placeholder: "Как перенести профиль на новый телефон? / How do I move my profile to a new phone?"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Версии MBox и системы / MBox and OS versions
+      placeholder: "MBox 1.0.0 · Android 15 · Wi-Fi · AUTO"
+  - type: textarea
+    id: tried
+    attributes:
+      label: Что вы уже проверили? / What have you tried?
+      description: Опишите результат своими словами. / Describe what happened in your own words.

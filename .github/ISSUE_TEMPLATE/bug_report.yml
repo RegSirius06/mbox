@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: MBox version / Версия
-      placeholder: "1.0.0-beta.4 (debug/release?)"
+      placeholder: "1.0.0 (stable)"
     validations:
       required: true
   - type: dropdown

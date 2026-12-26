@@ -48,6 +48,6 @@ Keep subscription URLs, profiles, keys and raw logs private. Use the repository�
 
 Android 10+ on ARM64 and Linux servers are supported targets. Linux and Windows desktop clients are planned. iOS and macOS are outside the current roadmap due to development and testing costs.
 
-[Report a bug](https://github.com/RegSirius06/mbox/issues) · [Contribute](CONTRIBUTING.md) · [Build Android](android/README.md) · [License](LICENSE)
+[Questions and support](docs/COMMUNITY.md) · [Report a bug](https://github.com/RegSirius06/mbox/issues) · [Contribute](CONTRIBUTING.md) · [Build Android](android/README.md) · [License](LICENSE)
 
 Fork maintainers are responsible for their own builds, keys, updates and compatibility. Review applicable licenses before distribution. Never embed a reusable personal subscription in a shared APK.

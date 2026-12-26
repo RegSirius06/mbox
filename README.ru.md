@@ -48,6 +48,6 @@ flowchart TD
 
 Целевые платформы — Android 10+ на ARM64 и серверы Linux. Клиенты для Linux и Windows запланированы. Из-за затрат на разработку и тестирование поддержка iOS и macOS пока не планируется.
 
-[Сообщить об ошибке](https://github.com/RegSirius06/mbox/issues) · [Участвовать в разработке](CONTRIBUTING.ru.md) · [Собрать APK](android/README.ru.md) · [Лицензия](LICENSE)
+[Вопросы и помощь](docs/ru/COMMUNITY.md) · [Сообщить об ошибке](https://github.com/RegSirius06/mbox/issues) · [Участвовать в разработке](CONTRIBUTING.ru.md) · [Собрать APK](android/README.ru.md) · [Лицензия](LICENSE)
 
 Авторы форков сами сопровождают свои сборки, ключи, обновления и совместимость. Перед распространением проверьте условия лицензий. Не встраивайте личную ссылку на подписку в APK для общего доступа.

@@ -4,11 +4,16 @@
 
 This guide follows source version 1.0.0. For an installed server use the documentation at the matching Git tag.
 
-## Choose your starting point
+## Start here
 
-- **I have a link.** [Connect my phone](FIRST_CONNECTION.md) and check that traffic flows.
-- **I run the server.** [Start from an empty VPS](FIRST_SERVER.md) and issue a personal link.
-- **I already run MBox.** [Pick an installer action](INSTALLER.md) and plan an upgrade.
+- [Connect my phone](FIRST_CONNECTION.md)\
+  Import a personal link and test your connection.
+- [Set up a server](FIRST_SERVER.md)\
+  Install MBox on Linux and issue a first subscription.
+- [Update a server](INSTALLER.md)\
+  Choose an installer action and prepare for rollback.
+
+[Android screens](ANDROID_SCREENS.md) · [Panel tour](ADMIN_SCREENS.md) · [Questions and support](COMMUNITY.md)
 
 ## Daily use
 

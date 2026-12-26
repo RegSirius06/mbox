@@ -51,3 +51,15 @@ After the workflow is on the default branch, select GitHub Actions as the Pages 
 Перед коммитом проверьте изображения в полном размере. Уберите личные данные, ссылки, адреса, QR-коды, посторонние уведомления и метаданные. Галерея использует 14 файлов `docs/assets/android-{en,ru}-*.png`. Для панели используйте демонстрационные снимки `docs/assets/admin-*.png`. Помимо иконки сборщик копирует только файлы из `SCREENS`.
 
 Для публикации после переноса изменений в основную ветку выберите GitHub Actions в настройках Pages и вручную запустите **Publish MBox handbook** на основной ветке. Публикуется только собранный сайт. Автоматической публикации при коммите или выпуске APK нет.
+
+## Community pages and offline preview
+
+The English and Russian home pages use the sections starting at the first level-two heading in each handbook README. The cover replaces the repository introduction on the site. Keep those first three task links together. The static site works offline from either index file. Keep both search scripts, the stylesheet and the images next to the HTML files. External downloads, community channels and GitHub references still require a connection.
+
+The help pages link to the existing Telegram group, Issues and the repository. Before enabling Discussion forms, check that the category slugs match the names in `.github/DISCUSSION_TEMPLATE/` on the default branch. Use Q&A for setup questions, Ideas for proposals, and Issues for bugs. Keep private reports out of public forums.
+
+## Сообщество и автономная копия
+
+Для локального просмотра откройте `ru-index.html` или `index.html` из распакованной папки сайта. Не перемещайте HTML отдельно от стилей, изображений и файлов поиска. Внешние ссылки, в том числе загрузка APK, требуют подключения к интернету.
+
+В README руководства на каждом языке оставьте три основных действия в первом разделе второго уровня. Текст над ним на сайте заменяется обложкой. Перед подключением форм Discussions сверьте последние части адресов категорий с именами файлов в `.github/DISCUSSION_TEMPLATE/` основной ветки. Вопросы о настройке относятся к Q&A, предложения к Ideas, ошибки к Issues. Подробности уязвимостей обсуждайте только в закрытом канале.
