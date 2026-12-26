@@ -41,14 +41,21 @@ class Replay {
         p.accept("2026/12/26 01:34:28 STREAM 3 server error: account limit",104100);
         assert retry.limited() && retry.reason(null).contains("restricted");
         retry.networkChanged();
-        retry.connected();
+        assert !retry.connected(); // late success cannot publish CONNECTED
         assert retry.limited();
+        for (int i=0;i<100;i++) {
+            retry.networkChanged();
+            p.accept("NET stage=MBD3 code=OPEN_OK_HTTPS",104101+i);
+            assert !retry.connected() && retry.reason(null).contains("restricted");
+        }
         retry.reset();
         assert retry.reason(null).contains("restricted");
         retry=new QuotaRetry();
         assert retry.reason(null).contains("restricted"); // Stop, new service, Connect
         assert QuotaRetry.details(null,retry.reason(null),true).contains("Check access");
         SubscriptionStore.active="b";
+        parser(retry).accept("STREAM 4 server error: account limit",105000);
+        assert !retry.limited(); // the previous profile's process finished late
         assert retry.reason(null)==null;
         SubscriptionStore.active="a";
         SubscriptionStore.traffic=true;
@@ -104,3 +111,10 @@ def test_quota_wiring():
     assert "if (quotaBlocked(c)) return new Denied" in store
     assert 'case "traffic_limit": trafficLimit=true;' in store
     assert "remove(quotaKey(id))" in store
+    assert "process == mbox && !quotaRetry.limited()" in service
+    assert "if (!quotaRetry.connected()) return;" in service
+    assert "process != mbox || process == retiringCore || !desiredRunning || switching.get()" in service
+    assert "!quotaRetry.limited() && (holdTun || ProfileActions.canReconnect(state))" in service
+    assert "if (!canReconnect()) return null;" in service
+    assert "if (!canReconnect()) return START_STICKY;" in service
+    assert "if (reconnect != null)" in (JAVA / "VpnNotification.java").read_text()

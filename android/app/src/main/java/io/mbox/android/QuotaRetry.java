@@ -20,13 +20,16 @@ final class QuotaRetry {
         saw404 = false;
         failedStarts = 0;
     }
-    synchronized void connected() {
+    synchronized boolean connected() {
+        if (limited) return false;
         verified = true;
         networkChanged();
+        return true;
     }
 
     synchronized void observe(Context context, String id, String event) {
         if ("MBD3_ACCOUNT_LIMIT".equals(event)) {
+            if (!id.equals(SubscriptionStore.activeId(context))) return;
             limited = true;
             SubscriptionStore.rememberLimit(context, id);
         } else if (event.equals("MBD3_PREFLIGHT_HTTP_404_QUIC") || event.equals("MBD3_PREFLIGHT_HTTP_404_HTTPS")) {

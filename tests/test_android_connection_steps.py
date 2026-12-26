@@ -54,6 +54,11 @@ public class Steps {
         assert ConnectionSteps.history()[1].time(true).equals("1 мин 2 с");
         assert ConnectionSteps.history()[1].result == ConnectionSteps.Result.ERROR;
         assert ConnectionSteps.latest(true, "").equals("Доступ ограничен");
+        for (String code : new String[]{"404_QUIC", "502_HTTPS"}) {
+            ConnectionSteps.transport("MBD3_PREFLIGHT_HTTP_" + code, MBoxVpnService.State.RECOVERING, 68000);
+            assert ConnectionSteps.latest(true, "").contains("HTTP " + code.substring(0, 3));
+            assert ConnectionSteps.latest(false, "").contains(code.substring(4));
+        }
     }
 }''')
     subprocess.run(["javac", "--release", "17", "-d", str(tmp_path),

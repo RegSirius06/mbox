@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,6 +39,7 @@ type mbd3PathManager struct {
 	psk, pub          []byte
 	preferred         bool
 	previous          string
+	freshQUIC         uint64
 	retryOtherThan    string
 	nextProbe         time.Time
 	burstGeneration   uint64
@@ -79,6 +81,7 @@ func (m *mbd3PathManager) descriptor() (mbd3Descriptor, error) {
 type mbd3QUICTransport struct {
 	tr     *http.Transport
 	origin *url.URL
+	fresh  atomic.Bool
 }
 
 func (t *mbd3QUICTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -91,6 +94,10 @@ func (t *mbd3QUICTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	u.Host = "127.0.0.1:18451"
 	copyReq.URL = &u
 	copyReq.Host = u.Host
+	copyReq.Header.Del("X-Mbox-Fresh-Quic")
+	if t.fresh.Swap(false) {
+		copyReq.Header.Set("X-Mbox-Fresh-Quic", "1")
+	}
 	return t.tr.RoundTrip(copyReq)
 }
 func (t *mbd3QUICTransport) CloseIdleConnections() { t.tr.CloseIdleConnections() }
@@ -111,7 +118,7 @@ func (d mbd3Descriptor) candidates() ([]mbd3Candidate, error) {
 		tr := &http.Transport{Proxy: nil, DisableCompression: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "unix", path)
 		}, MaxIdleConnsPerHost: 8, IdleConnTimeout: 15 * time.Second}
-		out = append(out, mbd3Candidate{"QUIC", path, d.QUICGeneration, makeClient(&mbd3QUICTransport{tr, origin})})
+		out = append(out, mbd3Candidate{"QUIC", path, d.QUICGeneration, makeClient(&mbd3QUICTransport{tr: tr, origin: origin})})
 	}
 	if d.HTTPS == "direct" {
 		// Linux desktop opts into the existing direct Go HTTPS transport.
@@ -205,6 +212,9 @@ func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) (result er
 		if ctx.Err() == nil {
 			if status >= 100 && status < 600 && status != http.StatusOK {
 				log.Printf("NET stage=MBD3 code=PREFLIGHT_HTTP_%d_%s", status, c.path)
+				if err == nil {
+					return openHTTPStatusError(status)
+				}
 			} else {
 				log.Printf("NET stage=MBD3 code=PREFLIGHT_EXCHANGE_%s", c.path)
 			}
@@ -229,27 +239,41 @@ func raceMBD3Preferred(ctx context.Context, candidates []mbd3Candidate, probe fu
 }
 
 func raceMBD3Recovery(ctx context.Context, candidates []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, previous, avoid string) (mbd3Candidate, error) {
-	return selectCarrier(ctx, candidates, probe, avoid, 5*time.Second)
+	// Cold starts collect both RTTs. In recovery a verified first choice
+	// cannot be displaced, so a stalled alternative must not delay RESUME.
+	firstChoice := ""
+	if previous != "" {
+		firstChoice = "QUIC"
+		if avoid == "QUIC" {
+			firstChoice = "HTTPS"
+		}
+	}
+	return selectCarrier(ctx, candidates, probe, firstChoice, 5*time.Second)
 }
+
+var errMBD3Preflight404 = errors.New("all MBD3 preflights returned HTTP 404")
 
 // Both authenticated measurements share a deadline. An HTTP response alone
 // cannot win. QUIC has priority unless its last real OPEN/RESUME failed.
-func selectCarrier(parent context.Context, cs []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, avoid string, budget time.Duration) (winner mbd3Candidate, err error) {
+func selectCarrier(parent context.Context, cs []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, firstChoice string, budget time.Duration) (winner mbd3Candidate, err error) {
 	ctx, cancel := context.WithTimeout(parent, budget)
 	deadline, _ := ctx.Deadline()
 	type sample struct {
 		candidate mbd3Candidate
 		ms        int64
+		notFound  bool
 	}
 	results := make(chan sample, len(cs))
 	for _, c := range cs {
 		go func(c mbd3Candidate) {
 			start := time.Now()
 			ms := int64(-1)
-			if probe(ctx, c) == nil && ctx.Err() == nil && time.Now().Before(deadline) {
+			probeErr := probe(ctx, c)
+			timely := ctx.Err() == nil && time.Now().Before(deadline)
+			if probeErr == nil && timely {
 				ms = time.Since(start).Milliseconds()
 			}
-			results <- sample{c, ms}
+			results <- sample{c, ms, timely && probeErr == openHTTPStatusError(http.StatusNotFound)}
 		}(c)
 	}
 	defer func() {
@@ -261,6 +285,7 @@ func selectCarrier(parent context.Context, cs []mbd3Candidate, probe func(contex
 		}
 	}()
 	readings := map[string]int64{"QUIC": -1, "HTTPS": -1}
+	notFound := 0
 collect:
 	for range cs {
 		var r sample
@@ -276,8 +301,18 @@ collect:
 			}
 		}
 		c := r.candidate
+		if r.notFound {
+			notFound++
+		}
 		readings[c.path] = r.ms
-		if r.ms >= 0 && (winner.http == nil || (c.path != avoid && (winner.path == avoid || c.path == "QUIC"))) {
+		if r.ms < 0 {
+			continue
+		}
+		if c.path == firstChoice {
+			winner = c
+			break collect
+		}
+		if winner.http == nil || c.path == "QUIC" {
 			winner = c
 		}
 	}
@@ -288,6 +323,9 @@ collect:
 		log.Printf("NET stage=MBD3 code=PATH_RTT path=%s ms=%d", name, readings[name])
 	}
 	if winner.http == nil {
+		if notFound > 0 && notFound == len(cs) {
+			return mbd3Candidate{}, errMBD3Preflight404
+		}
 		// Workers can still be unwinding when the caller exits on a failed cold start.
 		if ctx.Err() == context.DeadlineExceeded {
 			log.Print("NET stage=MBD3 code=PREFLIGHT_DEADLINE")
@@ -330,6 +368,14 @@ func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 		return mbd3Candidate{}, errors.New("MBD3 QUIC promotion no longer available")
 	}
 	// Cold start and recovery share the same preference. No cooldown blocks recovery.
+	if m.freshQUIC != 0 {
+		for _, c := range cs {
+			if c.path == "QUIC" && c.generation == m.freshQUIC {
+				c.http.Transport.(*mbd3QUICTransport).fresh.Store(true)
+			}
+		}
+		m.freshQUIC = 0
+	}
 	return raceMBD3Recovery(ctx, cs, m.probe, m.previous, m.retryOtherThan)
 }
 

@@ -69,6 +69,8 @@ final class ConnectionSteps {
                 String path = code.endsWith("QUIC") ? "QUIC" : code.endsWith("HTTPS") ? "HTTPS" : "";
                 if (path.isEmpty()) return;
                 switch (code.substring(0, code.length() - path.length())) {
+                    case "MBD3_PREFLIGHT_HTTP_404_": add(now, path + " · server check: HTTP 404", path + " · проверка сервера: HTTP 404", Result.ERROR); break;
+                    case "MBD3_PREFLIGHT_HTTP_502_": add(now, path + " · gateway error: HTTP 502", path + " · ошибка шлюза: HTTP 502", Result.ERROR); break;
                     case "MBD3_PREFLIGHT_OK_": add(now, path + " · probe OK", path + " · проверка пройдена", Result.OK); break;
                     case "MBD3_PREFLIGHT_FAILED_": add(now, path + " · probe failed", path + " · сбой проверки", Result.ERROR); break;
                     case "MBD3_OPEN_OK_": add(now, path + " · session opened", path + " · сессия открыта", Result.OK); break;

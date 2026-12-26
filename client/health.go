@@ -14,6 +14,7 @@ import (
 const (
 	healthIdleInterval = 90 * time.Second
 	healthTimeout      = 10 * time.Second
+	wakeQUICBudget     = 1500 * time.Millisecond
 )
 
 func (t *tunnel) pokeHealth() {
@@ -63,6 +64,25 @@ func (t *tunnel) acceptHealthPong(id uint32, payload []byte) {
 
 func (t *tunnel) healthProbe(timeout time.Duration) error { return t.healthProbeCarrier(timeout, nil) }
 func (t *tunnel) healthProbeCarrier(timeout time.Duration, carrierDone <-chan struct{}) error {
+	return t.probeHealth(timeout, carrierDone, false)
+}
+
+// Only a long Android suspend can shorten an ordinary QUIC health check.
+// The same timer bounds queue backpressure and waiting for the matching PONG.
+func (t *tunnel) wakeAfterSuspend() {
+	t.healthMu.Lock()
+	if t.quicProbeTimer != nil {
+		if time.Until(t.quicProbeDue) > wakeQUICBudget {
+			t.quicProbeTimer.Reset(wakeQUICBudget)
+			t.quicProbeDue = time.Now().Add(wakeQUICBudget)
+		}
+	} else if t.healthReply == nil {
+		t.fastWake = true
+	}
+	t.healthMu.Unlock()
+}
+
+func (t *tunnel) probeHealth(timeout time.Duration, carrierDone <-chan struct{}, quic bool) error {
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return fmt.Errorf("health nonce: %w", err)
@@ -71,16 +91,25 @@ func (t *tunnel) healthProbeCarrier(timeout time.Duration, carrierDone <-chan st
 	t.healthMu.Lock()
 	t.healthNonce = nonce
 	t.healthReply = ack
+	if quic && t.fastWake {
+		timeout = min(timeout, wakeQUICBudget)
+	}
+	t.fastWake = false
+	timer := time.NewTimer(timeout)
+	if quic {
+		t.quicProbeDue = time.Now().Add(timeout)
+		t.quicProbeTimer = timer
+	}
 	t.healthMu.Unlock()
 	defer func() {
 		t.healthMu.Lock()
+		timer.Stop()
 		if t.healthReply == ack {
 			t.healthReply = nil
+			t.quicProbeTimer = nil
 		}
 		t.healthMu.Unlock()
 	}()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
 	if err := t.queueUntil(0, framePing, nonce[:], timer.C); err != nil {
 		return err
 	}

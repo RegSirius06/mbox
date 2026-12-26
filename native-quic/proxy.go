@@ -32,7 +32,7 @@ func copySafeHeaders(dst, src http.Header) {
 		switch strings.ToLower(k) {
 		case "host", "connection", "proxy-connection", "transfer-encoding", "upgrade", "content-length",
 			"keep-alive", "te", "trailer", "forwarded", "x-forwarded-for", "x-forwarded-proto", "x-real-ip",
-			"x-mbox-origin-timestamp", "x-mbox-origin-nonce", "x-mbox-origin-signature":
+			"x-mbox-origin-timestamp", "x-mbox-origin-nonce", "x-mbox-origin-signature", "x-mbox-fresh-quic":
 			continue
 		}
 		for _, v := range vv {
@@ -119,6 +119,13 @@ func makeProxyHandler(target *url.URL, paths originPaths, secret []byte, client 
 			out.Header.Set(originauth.NonceHeader, nonce)
 			out.Header.Set(originauth.SignatureHeader, sig)
 		}
+		// Only the private client socket can retire a failed QUIC path.
+		if secret == nil && open && r.Header.Get("X-Mbox-Fresh-Quic") == "1" {
+			_, local := r.Context().Value(http.LocalAddrContextKey).(*net.UnixAddr)
+			if pool, ok := client.Transport.(*recoverableHTTP3); ok && local {
+				pool.reset()
+			}
+		}
 		resp, err := client.Do(out)
 		if err != nil {
 			// Debugging a 502 must not require guessing whether socket
@@ -149,6 +156,37 @@ func makeServerHandler(origin *url.URL, paths originPaths, secret []byte, client
 }
 func makeClientHandler(remote *url.URL, paths originPaths, client *http.Client) http.Handler {
 	return makeProxyHandler(remote, paths, nil, client)
+}
+
+// Canceling a stream doesn't evict a silent peer, and CloseIdleConnections
+// skips it if a retired DOWN is still pending. Swap the entire HTTP pool;
+// the independent DATAGRAM lane never uses this pool.
+type recoverableHTTP3 struct {
+	current atomic.Pointer[http3.Transport]
+}
+
+func (p *recoverableHTTP3) RoundTrip(r *http.Request) (*http.Response, error) {
+	tr := p.current.Load()
+	if tr == nil {
+		return nil, http3.ErrTransportClosed
+	}
+	return tr.RoundTrip(r)
+}
+
+func (p *recoverableHTTP3) reset() {
+	if old := p.current.Load(); old != nil {
+		// Preserve both the TLS identity and Android's protected socket dialer.
+		next := &http3.Transport{TLSClientConfig: old.TLSClientConfig, Dial: old.Dial}
+		if p.current.CompareAndSwap(old, next) {
+			_ = old.Close()
+		}
+	}
+}
+
+func (p *recoverableHTTP3) close() {
+	if tr := p.current.Swap(nil); tr != nil {
+		_ = tr.Close()
+	}
 }
 
 func readSecret(path string) ([]byte, error) {

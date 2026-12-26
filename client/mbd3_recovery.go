@@ -86,13 +86,27 @@ func waitMBD3Retry(ctx context.Context, inner *tunnel, d time.Duration) bool {
 	return false
 }
 
+// An unauthenticated 404 cannot revoke an account or a logical session.
+// Back off only after complete rounds, never on a single losing candidate.
+func recoveryDelay(err error, consecutive404 *int) time.Duration {
+	if !errors.Is(err, errMBD3Preflight404) {
+		*consecutive404 = 0
+	} else {
+		*consecutive404++
+		if *consecutive404 >= 3 {
+			return 30 * time.Second
+		}
+	}
+	return time.Second
+}
+
 func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client, factory mbd3CarrierFactory, root string, key [32]byte, prepared *tunnel, end time.Time) *tunnel {
 	defer func() {
 		if prepared != nil {
 			retireMBD3Carrier(prepared)
 		}
 	}()
-	rejected := 0
+	rejected, consecutive404 := 0, 0
 	for window := 0; window < 5 && mbd3WallNow().Before(end); window++ {
 		log.Printf("NET stage=MBD3 code=RECOVERY_WINDOW index=%d", window+1)
 		until := mbd3Earlier(mbd3WallNow().Add(5*time.Minute), end)
@@ -157,7 +171,11 @@ func recoverMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c *a
 			if !mbd3WallNow().Before(until) {
 				break
 			}
-			if !waitMBD3Retry(ctx, inner, min(time.Second, time.Until(until))) {
+			delay := recoveryDelay(err, &consecutive404)
+			if delay > time.Second {
+				log.Printf("NET stage=MBD3 code=RECOVERY_PAUSE seconds=%d", int(delay/time.Second))
+			}
+			if !waitMBD3Retry(ctx, inner, min(delay, time.Until(until))) {
 				return nil
 			}
 		}
@@ -181,6 +199,7 @@ func reconnectMBD3(ctx context.Context, inner *tunnel, b *aptcpbridge.Bridge, c 
 	if paths != nil {
 		paths.previous = current.mbd3Path
 		if prepared == nil && current.mbd3Path == "QUIC" {
+			paths.freshQUIC = current.mbd3Generation
 			paths.syncBurst(mbd3Descriptor{}, "QUIC", mbd3WallNow())
 			paths.quicFailed(mbd3WallNow())
 		}
@@ -234,10 +253,11 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 	// Keep the existing authenticated health probe, but a failed carrier no
 	// longer terminates the application-facing listener immediately.
 	for ctx.Err() == nil {
-		failed := inner.healthProbeCarrier(healthTimeout, current.done) != nil
+		failed := inner.probeHealth(healthTimeout, current.done, current.mbd3Path == "QUIC") != nil
 		if !failed {
 			inner.recoveryWake.Store(false)
 			if paths != nil {
+				paths.freshQUIC = 0
 				paths.retryOtherThan = ""
 			}
 			if current.mbd3Path != "" {

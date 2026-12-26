@@ -29,6 +29,10 @@ RC3 routes manual reconnect, automatic recovery and planned carrier promotion th
 
 Passive mode avoids periodic logical liveness maintenance while idle; traffic, wake, startup and recovery still trigger required operations. Active mode performs bounded maintenance and may prepare the alternate carrier. Neither mode guarantees background execution on every Android build. Doze, vendor battery management, Always-on VPN and Lockdown affect behaviour.
 
+On Android, after at least 30 seconds of CPU suspend since the last verified QUIC heartbeat, wake limits the current or next QUIC health check to 1.5 seconds. After QUIC carrier loss the first recovery preflight on the same gateway starts a fresh protected connection, even if an old request is still pending. RESUME still requires a fresh authenticated logical PING. The event journal records the path age and estimated suspend time at wake, then the time to the next verified heartbeat.
+
+In AUTO recovery, once the preferred transport passes its authenticated check, the client can cancel the other check and proceed to RESUME. Three consecutive rounds of HTTP 404 on all candidates increase the retry interval to 30 seconds. A wake or manual reconnect can interrupt the wait. HTTP 404 alone does not confirm an account restriction or exhausted traffic allowance.
+
 A carrier replacement may preserve established TCP streams. If the logical session has expired or been destroyed, a fresh session is required and old TCP streams cannot be preserved. Recovery is bounded and may fail if the network, Origin or configured egress is unavailable.
 
 ## Profiles, subscriptions and notifications

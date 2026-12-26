@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 )
 
@@ -16,6 +17,9 @@ func main() {
 	// Register before the first handshake so an early wake signal cannot terminate startup.
 	probeSigCh := make(chan os.Signal, 1)
 	signal.Notify(probeSigCh, syscall.SIGUSR1)
+	if runtime.GOOS == "android" {
+		signal.Notify(probeSigCh, syscall.SIGWINCH)
+	}
 	defer signal.Stop(probeSigCh)
 	reconnectSigCh := make(chan os.Signal, 1)
 	signal.Notify(reconnectSigCh, syscall.SIGUSR2)
@@ -72,7 +76,10 @@ func main() {
 	go func() {
 		for {
 			select {
-			case <-probeSigCh:
+			case sig := <-probeSigCh:
+				if sig == syscall.SIGWINCH {
+					t.wakeAfterSuspend()
+				}
 				t.recoveryWake.Store(true)
 				t.pokeHealth()
 			case <-reconnectSigCh:

@@ -16,11 +16,10 @@ final class VpnNotification {
                 .setOnlyAlertOnce(true)
                 .setBadgeIconType(Notification.BADGE_ICON_NONE)
                 .setOngoing(true)
-                .addAction(android.R.drawable.ic_popup_sync,
-                        UiLanguage.text(context, "Reconnect", "Переподключиться"), reconnect)
-                .addAction(android.R.drawable.ic_media_pause,
-                        UiLanguage.text(context, "Disconnect"), stop)
                 .setSmallIcon(R.drawable.ic_mbox_tile);
+        if (reconnect != null) builder.addAction(android.R.drawable.ic_popup_sync,
+                UiLanguage.text(context, "Reconnect", "Переподключиться"), reconnect);
+        builder.addAction(android.R.drawable.ic_media_pause, UiLanguage.text(context, "Disconnect"), stop);
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }

@@ -119,7 +119,14 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		defer transport.Close()
+		if *unixListen != "" && !*probe {
+			pool := &recoverableHTTP3{}
+			pool.current.Store(transport)
+			c.Transport = pool
+			defer pool.close()
+		} else {
+			defer transport.Close()
+		}
 		if *probe {
 			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 			defer cancel()

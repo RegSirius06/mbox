@@ -75,7 +75,7 @@ public class CarrierHarness {
 }'''}
     for name,src in stubs.items():
         (tmp_path/(name+'.java')).write_text(src)
-    execute(tmp_path,'CarrierHarness','TransportPolicy Mbd3Carriers',tmp_path.glob('*.java'))
+    execute(tmp_path,'CarrierHarness','TransportPolicy Mbd3Carriers Mbd3Recovery',tmp_path.glob('*.java'))
 
 
 def test_usage_storage_sql_compaction_preserves_scopes():
