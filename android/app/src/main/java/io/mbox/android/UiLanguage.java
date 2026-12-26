@@ -223,6 +223,7 @@ final class UiLanguage {
             {"Local transport exceeded 30-second attempt", "Локальный транспорт не запустился за 30 секунд"},
             {"MBox core startup exceeded 30-second attempt", "Ядро MBox не запустилось за 30 секунд"},
             {"MBox core not ready within 30-second attempt", "Ядро MBox не готово за 30 секунд"},
+            {"MBox core exited before session startup", "Не удалось открыть сессию MBox"},
             {"MBox core exited before remote verification", "Ядро MBox завершилось до проверки сервера"},
             {"Remote MBox session not verified within 30-second attempt", "Удалённая сессия MBox не проверена за 30 секунд"},
             {"Cannot create profile catalog", "Не удалось создать каталог профилей"},

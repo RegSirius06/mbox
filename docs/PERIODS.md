@@ -29,7 +29,7 @@ After a refresh, Android shows the period end in the device time zone. It reflec
 
 ## Migrate schedules
 
-Use the bulk section of the panel to preview the affected count or the CLI for a detailed list.
+Use **Общие периоды** in the sidebar to preview the affected count or the CLI for a detailed list.
 
 ```bash
 sudo mboxctl user periods --period-days 20

@@ -8,9 +8,15 @@ You need an ARM64 phone running Android 10 or later. Ask your administrator for 
 
 1. Open [Releases](https://github.com/RegSirius06/mbox/releases) and select the version your administrator supports. Expand **Assets** and download the signed APK. Source archives are for developers.
 2. Check the release checksum and signing identity. Open the APK. If Android asks, allow installation from that source temporarily. Revoke the permission afterwards.
-3. In MBox open **Subscriptions** for an HTTPS link. Add the link and refresh it to load the profiles. For a direct `mbox://` link import it under **Profiles** instead.
-4. Select a profile and its exit. Leave the transport on **AUTO** unless your administrator recommends a specific option.
-5. Tap **Connect** and accept the Android VPN prompt. Open a website in your browser and check an app you normally use. Confirm the expected exit with your administrator.
+3. Open **Profiles → Add connection**, paste the HTTPS subscription URL or `mbox://` link and tap **Review**. If the link is already on your clipboard, you can use **Profiles → Import from clipboard**.
+4. MBox loads profiles when you import a subscription. Choose a location. For an individual profile, check the server details before confirming. Leave transport on **AUTO** unless your administrator recommends another mode.
+5. Tap **Connect** and accept the Android VPN prompt. Open a website and check an app you normally use. Confirm the expected exit with your administrator.
+
+## After an update
+
+In this branch the tour opens on the first regular launch after you install or update the APK. Tap **Skip** or finish the tour. You can reopen it from **Settings → Getting started**.
+
+The arrows next to **Choose profile** stay in place while MBox connects. They dim during startup and verification. Tap them while connected or between retries to reconnect with the same profile. Tap the connection status for details during an attempt. **Update profile** fetches subscription settings.
 
 ## If something goes wrong
 

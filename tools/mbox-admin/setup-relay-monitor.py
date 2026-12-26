@@ -12,11 +12,12 @@ D=Path('/etc/mbox-admin/relay-monitor')
 PROFILE=Path('/etc/mbox/relay-deploy.json')
 
 
-def main():
+def main(control=None, expected=None):
     if os.geteuid()!=0: raise SystemExit('Run as root')
     os.umask(0o077)
     cfg=json.loads(PROFILE.read_text())
     host,web,private=(cfg[k] for k in ('ssh','remote_dir','remote_private_dir'))
+    if expected and (host,web,private)!=expected: raise SystemExit('Relay profile changed')
     if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*',host): raise SystemExit('Use explicit user@host in relay profile')
     if not all(re.fullmatch(r'/[A-Za-z0-9_./-]+',x) and os.path.normpath(x)==x for x in (web,private)):raise SystemExit('Invalid paths')
     server=host.split('@',1)[1]
@@ -27,6 +28,10 @@ def main():
     D.mkdir(mode=0o700,parents=True,exist_ok=True)
     if D.is_symlink() or D.stat().st_uid!=0:raise SystemExit('Unsafe key directory')
     D.chmod(0o700)
+    for target in ('id_ed25519','id_ed25519.pub','known_hosts','config.json'):
+        path=D/target
+        if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink!=1 or path.stat().st_uid!=0)):
+            raise SystemExit('Unsafe monitor settings')
     key=D/'id_ed25519'
     if not key.exists():subprocess.run(['ssh-keygen','-q','-t','ed25519','-N','','-C','mbox-relay-monitor','-f',str(key)],check=True)
     key.chmod(0o600)
@@ -51,13 +56,15 @@ def main():
     ])
     (D/'known_hosts').write_text(known); (D/'known_hosts').chmod(0o600)
     # Password entered via SSH terminal, never saved or passed to subprocess argv.
-    subprocess.run(['ssh','-F','/dev/null','-T','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(D/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null',host,'python3 -'],input=payload.encode(),check=True)
+    channel=['-S',control,'-o','BatchMode=yes'] if control else []
+    subprocess.run(['ssh',*channel,'-F','/dev/null','-T','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(D/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null',host,'python3 -'],input=payload.encode(),check=True)
     argv=['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(D/'known_hosts'),'-o','GlobalKnownHostsFile=/dev/null','-i',str(key),host]
     res=subprocess.run(argv+['mbox-monitor'],input=b'{"duration":0,"interval":10}\n',capture_output=True,timeout=25,check=True)
-    row=json.loads(res.stdout); assert 'workers' in row and 'max_slots' in row
+    row=json.loads(res.stdout)
+    if 'workers' not in row or 'max_slots' not in row:raise SystemExit('Invalid monitor reply')
     bad=subprocess.run(argv+['true'],input=b'',capture_output=True,timeout=20)
     if bad.returncode==0:raise SystemExit('Forced command NOT enforced. Remove monitoring key from remote authorized_keys before proceeding.')
     (D/'config.json').write_text(json.dumps({'host':host})+'\n'); (D/'config.json').chmod(0o600)
-    print('MONITOR_READY',res.stdout.decode().strip())
+    print('MONITOR_READY')
 
 if __name__=='__main__': main()

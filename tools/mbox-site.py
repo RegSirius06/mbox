@@ -76,6 +76,14 @@ def render(archive, theme, domain):
     return files
 
 
+def remove_if_present(path):
+    # REG.RU may provide Python 3.6 without Path.unlink(missing_ok=True).
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+
+
 def write(path, data, mode):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
         staged = Path(tmp.name)
@@ -86,7 +94,7 @@ def write(path, data, mode):
             os.fsync(tmp.fileno())
             os.replace(staged, path)
         finally:
-            staged.unlink(missing_ok=True)
+            remove_if_present(staged)
 
 
 def state(private):
@@ -112,7 +120,7 @@ def apply_tree(web, private, names, files, info, modes):
     for name in sorted(files, key=lambda n: n == 'index.html'):
         write(web / name, files[name], modes.get(name, 0o644))
     for name in names - files.keys():
-        (web / name).unlink(missing_ok=True)
+        remove_if_present(web / name)
     write(private / STATE, json.dumps(info).encode(), 0o600)
 
 
@@ -178,7 +186,7 @@ def publish(web, private, theme, files, apply, rollback=False):
         except Exception:
             apply_tree(web, private, names, previous, old, old_modes)
             if earlier is None:
-                backup.unlink(missing_ok=True)
+                remove_if_present(backup)
             else:
                 write(backup, earlier, 0o600)
             raise

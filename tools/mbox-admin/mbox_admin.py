@@ -318,16 +318,115 @@ def operation_args(data):
     return args
 
 
+class OperationFailure(RuntimeError):
+    """Only fixed labels and numeric HTTP codes may reach the browser."""
+
+
+def operation_error(key, stderr):
+    err = (stderr or '').lower()
+    if key == 'cover-test':
+        match = re.search(r'\[curl=([0-9]{1,3}) http=([0-9]{3})\]', err)
+        if not match:
+            return 'Не удалось проверить публичный маршрут. Проверьте конфигурацию фонового трафика и curl.'
+        code, status = match.groups()
+        reason = {'6':'не удалось определить адрес сервера (DNS)', '7':'нет соединения',
+                  '28':'время ожидания истекло', '35':'сбой TLS', '60':'ошибка сертификата TLS',
+                  '63':'слишком большой ответ'}.get(code)
+        if reason is None:
+            reason = ('HTTP '+status if status not in ('000','200') else
+                      'HTTP 200, неверный формат ответа' if code=='0' else 'ошибка запроса curl '+code)
+        return 'Публичный маршрут probe.json · '+reason+'. Проверьте адрес и маршрут на веб-сервере.'
+    if key in ('publish','undo') and 'permission denied (publickey' in err:
+        return 'REG.RU · Вход по ключу публикации не удался. Откройте «Настроить» и запустите sudo mboxctl relay setup на VPS.'
+    if key in ('preview','publish','undo','state','stats','deploy','rollback'):
+        match = re.search(r'(refusing custom file|missing managed file) ([a-z0-9_.-]{1,96}(?:/[a-z0-9_.-]{1,96})?)\s*$',err,re.M)
+        if match:
+            hint = 'Файл изменён или не зарегистрирован' if match[1].startswith('refusing') else 'Отсутствует файл сайта'
+            return 'REG.RU · '+hint+' · '+match[2]+'. Проверьте файлы до публикации.'
+        for marker, hint in (
+            ('site publication key missing','Ключ публикации отсутствует. Выполните sudo mboxctl relay setup на VPS.'),
+            ('site_packet_refused','Тема или адрес изменились. Сверьте профиль и запустите sudo mboxctl relay setup --refresh sites.'),
+            ('site_target_mismatch','Адрес Origin или маршрут не совпадает с настройкой ключа сайта.'),
+            ('site_dir_denied','Проверьте владельца и права на каталоги сайта и резервных копий.'),
+            ('unsafe relay site identity','Проверьте владельца и права ключа сайта на VPS.'),
+            ('site operation completed but public health failed','Сайт изменён, но HTTPS не отвечает. Не повторяйте публикацию до проверки.'),
+            ('public health not ready','HTTPS релея недоступен. Проверьте состояние сайта перед повтором.'),
+            ('remote host identification has changed','Изменился ключ хоста. Сверьте отпечаток с REG.RU.'),
+            ('host key verification failed','Ключ хоста не подтверждён. Сверьте отпечаток с REG.RU.'),
+            ('permission denied (publickey','Вход по ключу не удался. Проверьте логин и авторизацию ключа.'),
+            ('unsafe relay check identity','Проверьте владельца и права ключа проверок на VPS.'),
+            ('could not resolve hostname','Не удалось определить адрес SSH-сервера.'),
+            ('connection refused','Хост отклонил соединение SSH.'),
+            ('timed out','Время ожидания истекло. Проверьте доступность хоста.'),
+            ('relay deployment profile','Проверьте профиль релея и его права на VPS.'),
+            ('missing installed relay template','На VPS отсутствует локальный шаблон релея.'),
+            ('relay origin or route mismatch','Маршрут или адрес Origin расходится с настройками релея.'),
+            ('invalid directories','Проверьте пути к каталогам релея.'),
+            ('missing or unsafe relay files','Проверьте relay.fcgi и relay.json на хостинге.'),
+            ('relay ssh failed (exit 255)','Не удалось установить SSH-соединение.'),
+            ('relay ssh failed','Удалённая проверка не прошла. Проверьте файлы и права на хостинге.')):
+            if marker in err:
+                return 'REG.RU · '+hint
+        return 'REG.RU · Операция не подтверждена. Проверьте профиль и журнал команды на VPS.'
+    return 'Выполнение не подтверждено. Проверьте журнал команды на VPS.'
+
+
+# UnixServer handles requests sequentially. Keep SSH out of its request loop.
+_check_lock = threading.Lock()
+_check = {'state':'idle', 'message':'', 'at':0}
+
+
+def site_key_result(output):
+    first=output.partition('\n')[0].strip()
+    if re.fullmatch('SITE_KEY_STATUS=(OK|UNSET|FAILED|TARGET|UNREACHABLE|UNSAFE|PERMISSIONS)',first):
+        return first.split('=')[1]
+    return 'UNKNOWN'
+
+
+def _probe_relay(ctl):
+    site='UNKNOWN'
+    try:
+        output = run_operation(ctl, {'key':'state'})
+        site=site_key_result(output)
+        if not re.search(r'(?m)^REMOTE_SHA256=[a-f0-9]{64}$', output):
+            raise OperationFailure('Не получен результат проверки релея.')
+        state, message = 'ok', 'Статус релея получен по SSH.'
+        if 'CANDIDATE_MATCH=False' in output.splitlines():
+            message += ' Версия файла на хостинге отличается от локальной.'
+    except OperationFailure as exc:
+        state, message = 'error', str(exc)
+        site=getattr(exc,'site',site)
+    except Exception:
+        state, message = 'error', 'Проверка недоступна. Проверьте mboxctl и systemd на VPS.'
+    with _check_lock:
+        _check.update(state=state, message=message, site=site, at=int(time.time()))
+
+
+def relay_access(ctl, start):
+    with _check_lock:
+        if start and _check['state'] != 'running' and time.time()-_check['at'] >= 3:
+            _check.update(state='running',message='',at=0)
+            try:
+                threading.Thread(target=_probe_relay, args=(ctl,), daemon=True).start()
+            except RuntimeError:
+                _check.update(state='error',message='Не удалось запустить проверку.',at=int(time.time()))
+        return dict(_check)
+
+
 def run_operation(ctl,data):
     if not os.path.isabs(ctl):
         raise ValueError('Invalid CLI')
     args=operation_args(data)
     # The panel has ProtectHome and a read-only system. Invoke only this validated argv.
+    limit=45 if data['key']=='state' else 240
     proc=subprocess.run(['/usr/bin/systemd-run','--quiet','--wait','--pipe','--collect',
-          '--property=RuntimeMaxSec=240','--property=UMask=0077','--setenv=MBOX_ADMIN_BATCH=1',
-          ctl,*args],capture_output=True,text=True,timeout=250,stdin=subprocess.DEVNULL)
+          f'--property=RuntimeMaxSec={limit}','--property=UMask=0077','--setenv=MBOX_ADMIN_BATCH=1',
+          ctl,*args],capture_output=True,text=True,errors='replace',timeout=limit+10,stdin=subprocess.DEVNULL)
     if proc.returncode:
-        raise RuntimeError('Operation failed')
+        error=OperationFailure(operation_error(data['key'],proc.stderr))
+        if data['key']=='state':
+            error.site=site_key_result(proc.stdout)
+        raise error
     output=proc.stdout.strip()
     if data['key']=='user':
         person=json.loads(output)
@@ -437,8 +536,10 @@ class AdminConfig:
         connection = sqlite3.connect(dbpath.as_uri() + '?mode=ro', uri=True, timeout=3)
         connection.row_factory = sqlite3.Row
         try:
-            rows = connection.execute('SELECT id, label, enabled, max_sessions, expires_at, created_at '
-                                      'FROM users ORDER BY id LIMIT 5001').fetchall()
+            columns = {col[1] for col in connection.execute('PRAGMA table_info(users)')}
+            revoked = 'revoked_at IS NOT NULL' if 'revoked_at' in columns else '0'
+            rows = connection.execute('SELECT id, label, enabled, max_sessions, expires_at, created_at, '
+                                      f'{revoked} AS revoked FROM users ORDER BY id LIMIT 5001').fetchall()
             # Safe aggregate only: never expose token digests or plaintext URLs.
             try:
                 counts = {uid: n for uid, n in connection.execute(
@@ -467,6 +568,7 @@ class AdminConfig:
             r['traffic_bytes'] = None
             r['subscription_count'] = int(counts.get(r['id'], 0))
             r['enabled'] = bool(r['enabled'])
+            r['revoked'] = bool(r['revoked'])
             expiry = r['expires_at']
             if expiry:
                 try:
@@ -619,8 +721,10 @@ class AdminConfig:
             cmd = data.get('command')
             safe = {'version': ('version',), 'doctor': ('doctor',),
                     'user-list': ('user', 'list'), 'user-count': ('user', 'count'),
+                    'user-enabled': ('user', 'list', '--enabled'),
+                    'user-revoked': ('user', 'list', '--revoked'),
                     'resources': ('resources',), 'db-check': ('db', 'check')}
-            if cmd not in safe:
+            if not isinstance(cmd, str) or cmd not in safe:
                 raise ValueError('Read-only command is not allowed')
             result = self.run(*safe[cmd])
             return result[:12000]
@@ -672,6 +776,8 @@ class AdminConfig:
                 cmd += ['--days', str(days)]
             return self.run(*cmd)
         uid = validate_uid(data.get('id'))
+        if action == 'revoke' and data.get('confirm_id') != uid:
+            raise ValueError('Для отзыва доступа введите точный ID клиента')
         if action in ('enable', 'disable', 'revoke'):
             return self.run('user', action, uid)
         if action == 'rotate':
@@ -866,6 +972,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/logout':
             SESSIONS.pop(token, None)
             return self.respond(200, {'ok': True}, 'mbox_admin=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/')
+        if path == '/api/relay-access':
+            if data not in ({'action':'check'}, {'action':'status'}):
+                return self.respond(400, {'error':'Invalid relay check'})
+            return self.respond(200, relay_access(ADMIN.ctl, data['action']=='check'))
         if path == '/api/monitor':
             try:
                 action = data.get('action')
@@ -908,7 +1018,8 @@ class Handler(BaseHTTPRequestHandler):
             if action=='limits':
                 return self.respond(503,{'error':'Изменение не подтверждено. Откройте лимиты заново, проверьте Origin, баланс и занятые места. Для массовой операции повторите предпросмотр.'})
             if action=='operation':
-                return self.respond(503,{'error':'Выполнение не подтверждено. Проверьте состояние службы и доступ SSH перед повтором.'})
+                msg = str(exc) if isinstance(exc,OperationFailure) else 'Выполнение не подтверждено. Проверьте журнал на VPS.'
+                return self.respond(503,{'error':msg})
             if action == 'config_apply':
                 return self.respond(503, {'error': str(exc)})
             return self.respond(503, {'error': 'Command failed; inspect server locally'})

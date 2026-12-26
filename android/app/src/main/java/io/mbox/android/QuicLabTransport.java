@@ -138,6 +138,13 @@ final class QuicLabTransport implements Closeable {
                         new java.io.InputStreamReader(loggedProcess.getInputStream()))) {
                     String line;
                     while ((line = lines.readLine()) != null) {
+                        if (!probe) {
+                            String event = Mbd3EventDiagnostics.quicStart(line);
+                            if (event != null) {
+                                MBoxEventLog.event(context, event);
+                                ConnectionSteps.transport(event, MBoxVpnService.getState(), android.os.SystemClock.elapsedRealtime());
+                            }
+                        }
                         Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
                     }
                 } catch (Exception ignored) { }

@@ -16,7 +16,7 @@ This guide describes MBox v1.0.0-rc.3. Install only the official RC3 client arti
 ## Connect
 
 1. Obtain a direct `mbox://` profile or a secret HTTPS subscription from the administrator.
-2. Import it in Profiles/Subscriptions.
+2. Open **Profiles → Add connection**, paste the link and tap **Review**.
 3. Select the intended profile/egress and tap Connect.
 4. Approve Android's VPN permission.
 5. Verify actual application traffic and, where required, the expected egress. A `CONNECTED` indicator alone is not proof that every destination is reachable.
@@ -37,7 +37,7 @@ Use the subscription workflow to refresh or remove a subscription and select one
 
 ## Diagnostics and updater
 
-Export the local Event Log from Settings → Bug reporting. The log is bounded and stored locally; export it promptly after a failure. Review it before sharing and remove profile URLs, tokens, identifiers and other private data.
+Export the local Event Log from **Settings → Bug reporting → Export event logs**. The log is bounded and stored locally; export it promptly after a failure. Review it before sharing and remove profile URLs, tokens, identifiers and other private data.
 
 The updater may contact public release metadata and download an APK over the physical network. This can reveal the device's physical IP to the update host. Android Lockdown may block direct update traffic. Verify the signer and SHA-256; do not install an APK from an untrusted mirror.
 

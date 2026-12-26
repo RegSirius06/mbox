@@ -106,6 +106,68 @@ func protectPacketSocket(packet *net.UDPConn, path, token string) error {
 	return nil
 }
 
+// Race only the QUIC handshake. Both sockets use the same physical-network
+// broker and TLS verification. Only the winner ever sees an HTTP request.
+func raceProtectedHandshake(parent context.Context, delay time.Duration, dial func(context.Context, bool) (*quic.Conn, error)) (*quic.Conn, error) {
+	if err := parent.Err(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	type result struct {
+		conn  *quic.Conn
+		err   error
+		small bool
+	}
+	results := make(chan result)
+	run := func(small bool) {
+		conn, err := dial(ctx, small)
+		select {
+		case results <- result{conn, err, small}:
+		case <-ctx.Done():
+			if conn != nil {
+				_ = conn.CloseWithError(0, "")
+			}
+		}
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	go run(false)
+	pending := 1
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-timer.C:
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			log.Print("QUIC_DIAG stage=START code=SECOND_SOCKET")
+			pending++
+			go run(true)
+		case r := <-results:
+			pending--
+			if r.err != nil {
+				if pending == 0 {
+					log.Print("QUIC_DIAG stage=START code=FAILED")
+					return nil, r.err
+				}
+				continue
+			}
+			if parent.Err() != nil {
+				_ = r.conn.CloseWithError(0, "")
+				return nil, parent.Err()
+			}
+			if r.small {
+				log.Print("QUIC_DIAG stage=START code=SMALL_OK")
+			} else {
+				log.Print("QUIC_DIAG stage=START code=PRIMARY_OK")
+			}
+			return r.conn, nil
+		}
+	}
+}
+
 // Keep this signature separate from quicHTTPClient for existing Arch CLI.
 func quicProtectedClient(caFile, protectPath, token string, dnsName ...string) (*http3.Transport, error) {
 	if runtime.GOOS == "android" && protectPath == "" {
@@ -124,7 +186,19 @@ func quicProtectedClient(caFile, protectPath, token string, dnsName ...string) (
 	}
 	tr := &http3.Transport{TLSClientConfig: tlsConfig}
 	if protectPath != "" {
-		tr.Dial = protectedQUICDial(protectPath, token)
+		dial := protectedQUICDial(protectPath, token)
+		tr.Dial = func(ctx context.Context, addr string, tlsCfg *tls.Config, cfg *quic.Config) (*quic.Conn, error) {
+			if cfg == nil || cfg.EnableDatagrams {
+				return dial(ctx, addr, tlsCfg, cfg)
+			}
+			return raceProtectedHandshake(ctx, 1500*time.Millisecond, func(attempt context.Context, small bool) (*quic.Conn, error) {
+				options := cfg.Clone()
+				if small {
+					options.InitialPacketSize = 1200
+				}
+				return dial(attempt, addr, tlsCfg.Clone(), options)
+			})
+		}
 	}
 	return tr, nil
 }

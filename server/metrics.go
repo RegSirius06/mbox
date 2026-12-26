@@ -17,6 +17,13 @@ type serverMetricsCounters struct {
 	handshakeRateLimit     atomic.Uint64
 	originAuthFailures     atomic.Uint64
 	originAdmissionRejects atomic.Uint64
+	openBusy               atomic.Uint64
+	openCanceled           atomic.Uint64
+	probeAccepted          atomic.Uint64
+	openPolicyDenied       atomic.Uint64
+	openRouteDenied        atomic.Uint64
+	resumeDenied           atomic.Uint64
+	openAccepted           atomic.Uint64
 	sessionRejects         atomic.Uint64
 }
 
@@ -75,6 +82,13 @@ type safeMetricsSnapshot struct {
 	HandshakeRateLimited   uint64    `json:"handshake_rate_limited"`
 	OriginAuthFailures     uint64    `json:"origin_auth_failures"`
 	OriginAdmissionRejects uint64    `json:"origin_admission_rejects"`
+	OpenBusy               uint64    `json:"open_busy"`
+	OpenCanceled           uint64    `json:"open_canceled"`
+	ProbeAccepted          uint64    `json:"probe_accepted"`
+	OpenPolicyDenied       uint64    `json:"open_policy_denied"`
+	OpenRouteDenied        uint64    `json:"open_route_denied"`
+	ResumeDenied           uint64    `json:"resume_denied"`
+	OpenAccepted           uint64    `json:"open_accepted"`
 	SessionAdmissionReject uint64    `json:"session_admission_rejects"`
 }
 
@@ -95,6 +109,13 @@ func collectSafeMetrics() safeMetricsSnapshot {
 		HandshakeRateLimited:   metricsCounters.handshakeRateLimit.Load(),
 		OriginAuthFailures:     metricsCounters.originAuthFailures.Load(),
 		OriginAdmissionRejects: metricsCounters.originAdmissionRejects.Load(),
+		OpenBusy:               metricsCounters.openBusy.Load(),
+		OpenCanceled:           metricsCounters.openCanceled.Load(),
+		ProbeAccepted:          metricsCounters.probeAccepted.Load(),
+		OpenPolicyDenied:       metricsCounters.openPolicyDenied.Load(),
+		OpenRouteDenied:        metricsCounters.openRouteDenied.Load(),
+		ResumeDenied:           metricsCounters.resumeDenied.Load(),
+		OpenAccepted:           metricsCounters.openAccepted.Load(),
 		SessionAdmissionReject: metricsCounters.sessionRejects.Load(),
 	}
 	sessionsMu.Lock()

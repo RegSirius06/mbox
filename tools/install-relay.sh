@@ -23,6 +23,8 @@ bash "$ROOT/tools/install-sites.sh"
 install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" /usr/local/bin/.mboxctl.new.$$
 mv -f -- /usr/local/lib/mbox/.relay.fcgi.new.$$ /usr/local/lib/mbox/relay.fcgi
 install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+install -m 0755 "$ROOT/tools/setup-rotation-key.py" /usr/local/lib/mbox/setup-rotation-key.py
+install -m 0644 "$ROOT/tools/mbox-relay-setup.py" "$ROOT/tools/mbox-admin/setup-relay-monitor.py" "$ROOT/tools/mbox-admin/relay_monitor_remote.py" /usr/local/lib/mbox/
 install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
 mv -f -- /usr/local/bin/.mboxctl.new.$$ /usr/local/bin/mboxctl
 systemctl daemon-reload

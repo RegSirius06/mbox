@@ -96,20 +96,20 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 @media(max-width:800px){body{padding:0!important}.mbox-rail{position:sticky;top:0;left:auto;bottom:auto;width:100%;height:auto;padding:10px 12px;flex-direction:row;align-items:center;gap:10px;border-right:0;border-bottom:1px solid var(--mbox-edge)}.mbox-brand{padding:0}.mbox-mark{height:32px;flex-basis:32px;font-size:18px;border-radius:9px}.mbox-brand strong{font-size:15px}.mbox-brand small,.mbox-rail-foot{display:none!important}.mbox-rail #mbox-nav{display:flex;flex:1;overflow:auto;gap:4px;white-space:nowrap}.mbox-rail #mbox-nav button{width:auto;min-width:max-content;font-size:12px;padding:8px 10px}body>header{padding-top:16px}#mbox-overview .mbox-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#app .configrow{grid-template-columns:1fr}#app section{padding:16px}}
 @media(max-width:460px){.mbox-rail{flex-wrap:wrap}.mbox-rail #mbox-nav{flex-basis:100%;width:100%}#mbox-overview .mbox-cards{grid-template-columns:1fr}#mbox-overview .mbox-pane{padding:15px}}
 
-#operations .opgrid,#quota .opgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-block:16px}
-#operations label,#quota label{display:grid;gap:7px;min-width:0;font-size:13px;color:var(--mbox-muted)}
-#operations select,#operations input,#quota input{box-sizing:border-box;width:100%;min-width:0}
+#operations .opgrid,#bulk .opgrid,#quota .opgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-block:16px}
+#operations label,#bulk label,#quota label{display:grid;gap:7px;min-width:0;font-size:13px;color:var(--mbox-muted)}
+#operations select,#operations input,#bulk input,#bulk select,#quota input{box-sizing:border-box;width:100%;min-width:0}
 #operations pre,#quota pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42vh;overflow:auto}
 #opOut:empty{display:none}
 #quota{width:min(580px,88vw);padding:24px;color:var(--mbox-ink);background:var(--mbox-panel);border:1px solid var(--mbox-edge);border-radius:18px}
 #quota fieldset{min-width:0;border:1px solid var(--mbox-edge);border-radius:12px;margin:16px 0 0;padding:14px}
 #quota [hidden]{display:none}
 #quota select{min-width:0;width:100%}
-#quota summary{cursor:pointer;margin-top:12px}
+#bulk [hidden]{display:none}
 #quota::backdrop{background:#050a14bd}
 #quota button,#operations button{margin:4px 6px 4px 0}
 #quotaSave,#opRun{background:#89e4c5;color:#073b31;font-weight:650}
-#quotaUsed{padding:14px;background:var(--mbox-panel2);border-radius:10px;line-height:1.75}
+
 #opHelp{line-height:1.65}
 /* Clients: compact rows, one shared dialog for less frequent actions. */
 #clientsCard{container-type:inline-size}
@@ -186,12 +186,45 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
  html{scroll-padding-top:104px}
 }
 #originSite button:disabled{opacity:.55;cursor:default}
+html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
+body:has(dialog[open]){overflow:hidden}
+#clientDialog,#quota{box-sizing:border-box;width:min(560px,calc(100vw - 24px));max-width:none;max-height:90dvh;overscroll-behavior:contain;padding:0 20px 20px;background:var(--mbox-panel)}
+#clientDialog{width:min(490px,calc(100vw - 24px))}
+.dialogHead,.statusLine{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dialogHead{position:sticky;top:0;z-index:1;background:var(--mbox-panel);padding:12px 0}
+#quotaTitle{margin:0;font-size:19px;overflow-wrap:anywhere}
+#clientDialog #clientClose,#quota #quotaClose{flex:none;padding:0;margin:0;width:38px;height:38px;text-align:center;font:24px/1 system-ui;border-radius:12px;background:var(--mbox-panel2);color:var(--mbox-ink)}
+#clientDialog #clientClose:hover,#quota #quotaClose:hover{border-color:var(--mbox-accent)}
+.quotaCard{background:var(--mbox-panel2);padding:16px;border-radius:13px;font-variant-numeric:tabular-nums}
+#quotaUsed{margin:8px 0;padding:0;background:transparent;font:600 19px/1.35 system-ui;color:var(--mbox-accent)}
+#quotaUsed.spent,#quotaNotice,.stale{color:#ffbdaf}
+#quotaNotice:empty{display:none}
+#quotaInfo{white-space:pre-line;font-size:13px;line-height:1.6;color:var(--mbox-muted);overflow-wrap:anywhere}
+#quotaMeter{width:100%;height:8px;border:0;border-radius:8px;overflow:hidden;margin:2px 0 12px;accent-color:var(--mbox-accent)}
+#quotaMeter::-webkit-progress-bar{background:#324558}
+#quotaMeter::-webkit-progress-value{background:var(--mbox-accent)}
+#quotaMeter.spent::-webkit-progress-value{background:#ffbdaf}
+#quotaStamp,#usersStamp,#overviewStamp{font-size:12px;font-variant-numeric:tabular-nums}
+#bulkPreview{background:var(--mbox-accent);color:#073b31;font-weight:650}
+@media(max-width:500px){#quota,#clientDialog{padding:0 14px 14px}.statusLine{flex-wrap:wrap;gap:2px}#quota fieldset{padding:10px}.quotaCard{padding:12px}}
+#relayAccess{border-left:4px solid #8294ab;padding:12px 16px}
+#relayAccess[data-state=ok]{border-left-color:#44b595}
+#relayAccess[data-state=error]{border-left-color:#ecaa4f}
+#relayAccess .relayRow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#relayAccess .relayText{flex:1 1 260px}
+#relayAccess small{display:block;margin-top:4px}
+#relayAccess code{overflow-wrap:anywhere;user-select:all}
+#relayAccess p{margin:10px 0 0}
+#relayWrite{font-weight:600}
+#relayWrite[data-result=ok]{color:#75d8be}
+#relayWrite[data-result=error]{color:#efb76a}
 </style>
 <aside class="mbox-rail" aria-label="MBox Admin">
   <div class="mbox-brand"><div class="mbox-mark" aria-hidden="true">M</div><div><strong>MBox</strong><small>CONTROL CENTER · rc.3</small></div></div>
   <nav id="mbox-nav" aria-label="Sections">
     <button type="button" data-mbox-tab="overview" aria-current="page">Обзор</button>
     <button type="button" data-mbox-tab="clients">Клиенты</button>
+    <button type="button" data-mbox-tab="periods">Общие периоды</button>
     <button type="button" data-mbox-tab="subscriptions">Подписки</button>
     <button type="button" data-mbox-tab="configuration">Конфигурация</button>
     <button type="button" data-mbox-tab="monitoring">Мониторинг</button>
@@ -205,8 +238,24 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <p id="message" role="status"></p>
 <section id="login"><h2>Вход</h2><form id="loginform" class="row"><input id="password" type="password" autocomplete="current-password" required placeholder="Пароль администратора"><button>Войти</button></form></section>
 <main id="app" class="hidden">
+<section id="relayAccess" aria-label="Проверки REG.RU">
+  <div class="relayRow">
+    <div class="relayText" role="status"><strong id="relayTitle">REG.RU · Проверка SSH</strong>
+      <small id="relayHint"></small>
+      <small id="relayWrite"></small></div>
+    <button type="button" class="secondary" id="relayCheck">Проверить</button>
+    <button type="button" class="secondary" id="relaySetup" aria-expanded="false" aria-controls="relayGuide">Настроить</button>
+  </div>
+  <div id="relayGuide" hidden>
+    <p><b>Выполните на VPS</b></p>
+    <p><code id="setupCmd">sudo mboxctl relay setup</code> <button type="button" class="secondary" id="copySetup">Скопировать</button></p>
+    <p>Мастер проверит HTTPS, профиль, чтение, публикацию сайта, мониторинг и ротацию. Исправные ключи сохранятся. Пароль вводится только в терминале.</p>
+    <p>После настройки нажмите «Проверить». Для проверки без изменений добавьте <code>--check</code>. После смены домена или обновления тем используйте <code>--refresh sites</code>.</p>
+    <p>Ключ сайта разрешает встроенные темы и откат. Переустановка FastCGI требует отдельного подтверждения на VPS.</p>
+  </div>
+</section>
   <section id="mbox-overview" data-mbox-panel="overview">
-  <div class="mbox-home-h"><h2>Обзор системы</h2><p>Только данные из существующего MBox API. Никаких демонстрационных цифр.</p></div>
+  <div class="mbox-home-h"><h2>Обзор системы</h2><p><span id="overviewStamp">Получаем данные…</span></p></div>
   <div class="mbox-cards">
     <div class="mbox-metric"><span class="caption">Клиенты</span><strong id="mbox-stat-clients">—</strong><div class="desc">В текущей выдаче API</div></div>
     <div class="mbox-metric"><span class="caption">Активные сессии</span><strong id="mbox-stat-sessions">—</strong><div class="desc">Сессии, не уникальные IP</div></div>
@@ -226,7 +275,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <section id="clientsCard" data-mbox-panel="clients">
 <div class="row listHead"><h2>Клиенты</h2><span id="clientCount"></span>
 <input type="search" id="clientFilter" placeholder="Поиск по ID" aria-label="Поиск по ID" autocomplete="off">
-<button id="refresh">Обновить</button></div>
+<span class="quiet" id="usersStamp"></span><button id="refresh">Обновить</button></div>
 <div id="users"><table><thead><tr>
 <th><input id="selectall" type="checkbox" aria-label="Выбрать всех на экране"></th>
 <th>Клиент</th><th>Статус</th><th>Сессии</th><th>До</th><th>Ссылок</th><th>Действия</th>
@@ -235,7 +284,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <button id="deletebatch" type="button" hidden>Удалить выбранных пользователей</button>
 <p id="clientMeta">Сессии — онлайн / лимит. Наведите на дату для точного времени. Квоты доступны в меню «⋯».</p>
 <dialog id="clientDialog" aria-labelledby="clientTitle">
-<div class="row"><h2 id="clientTitle"></h2><button id="clientClose" type="button" aria-label="Закрыть действия">Закрыть</button></div>
+<div class="dialogHead"><h2 id="clientTitle"></h2><button id="clientClose" type="button" aria-label="Закрыть действия" title="Закрыть">×</button></div>
 <div id="clientOptions"></div></dialog>
 </section>
 <section data-mbox-panel="subscriptions"><h2>Подписки и точки входа</h2>
@@ -319,8 +368,14 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <pre id="opOut" aria-live="polite"></pre>
 </section>
 <dialog id="quota" aria-labelledby="quotaTitle">
-<h2 id="quotaTitle">Устройства и трафик</h2>
-<pre id="quotaUsed" aria-live="polite"></pre>
+<div class="dialogHead"><h2 id="quotaTitle">Устройства и трафик</h2><button type="button" id="quotaClose" aria-label="Закрыть лимиты" title="Закрыть">×</button></div>
+<div class="quotaCard">
+<div class="statusLine"><strong>Расход трафика</strong><small id="quotaStamp"></small></div>
+<pre id="quotaUsed"></pre>
+<progress id="quotaMeter" aria-label="Использовано трафика" max="100" value="0" hidden></progress>
+<div id="quotaInfo"></div>
+</div>
+<p id="quotaNotice" role="status"></p>
 <p class="quiet">Ноль снимает ограничение. Лимит устройств действует на установки приложения. Одновременные подключения настраиваются отдельно.</p>
 <form id="quotaForm"><div class="opgrid">
 <label>Устройства · от 0 до 64<input id="quotaDevices" type="number" step="1" min="0" max="64" required></label>
@@ -328,7 +383,7 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <button id="quotaSave">Сохранить</button>
 <button type="button" id="quotaTraffic">Обнулить трафик</button>
 <button type="button" id="quotaReset">Освободить места</button>
-<button type="button" id="quotaClose">Закрыть</button></form>
+</form>
 <fieldset id="periodEditor" hidden>
 <legend>Расчётные периоды</legend>
 <p class="quiet">Сохраните лимит выше отдельно. На границе периода расход обнуляется. Срок действия пользователя сохраняется.</p>
@@ -344,8 +399,11 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <p class="quiet" id="periodHint"></p>
 <button id="periodSave">Сохранить период</button>
 </form>
-<details>
-<summary>Изменить расписание всех пользователей с периодами</summary>
+</fieldset>
+</dialog>
+<section id="bulk" data-mbox-panel="periods">
+<h2>Общие периоды</h2>
+<p>Изменение затронет всех пользователей с настроенным расписанием, в том числе с приостановленным доступом. Пользователи без расписания сохранят свои настройки.</p>
 <p class="quiet">Платность, продление и квоты останутся прежними. Текущий период сохраняется, будущий остаток переводится в новые периоды с округлением вверх.</p>
 <form id="allPeriods">
 <div class="opgrid">
@@ -353,14 +411,12 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 <label>Отсчёт<select id="allMode"><option value="keep">Оставить как есть</option><option value="personal">Индивидуальный</option><option value="shared">Общий</option></select></label>
 <label id="allAnchorLabel">Общая дата и время, UTC<input id="allAnchor" type="datetime-local" step="1"></label>
 </div>
-<button>Проверить изменения</button>
+<button id="bulkPreview">Проверить изменения</button>
 </form>
-</details>
-</fieldset>
-</dialog>
-<section data-mbox-panel="diagnostics"><h2>Состояние системы</h2><div class="row"><select id="ctlcommand"><option value="doctor">Проверить состояние</option><option value="resources">Ресурсы и лимиты</option><option value="db-check">Проверить базу</option><option value="user-list">Список клиентов</option><option value="user-count">Количество клиентов</option><option value="version">Версия MBox</option></select><button id="runctl">Выполнить</button></div><pre id="ctloutput" style="white-space:pre-wrap"></pre><small>Проверки не изменяют настройки и не перезапускают VPN.</small></section>
-<section data-mbox-panel="monitoring"><h2>Мониторинг REG.RU</h2>
-<p>CPU FastCGI (% одного ядра), суммарный RSS и слоты. Не тарифная статистика REG.RU. Автоматического опроса нет. CPU — нижняя оценка: короткоживущие workers могут не попасть в измерения.</p>
+<p id="bulkResult" role="status"></p></section>
+<section data-mbox-panel="diagnostics"><h2>Состояние системы</h2><div class="row"><select id="ctlcommand"><option value="doctor">Проверить состояние</option><option value="resources">Ресурсы и лимиты</option><option value="db-check">Проверить базу</option><option value="user-list">Список клиентов</option><option value="user-enabled">Включённые учётные записи</option><option value="user-revoked">С отозванным доступом</option><option value="user-count">Количество клиентов</option><option value="version">Версия MBox</option></select><button id="runctl">Выполнить</button></div><pre id="ctloutput" style="white-space:pre-wrap"></pre><small>Проверки не изменяют настройки и не перезапускают VPN.</small></section>
+<section data-mbox-panel="monitoring"><h2>Мониторинг REG.RU</h2><p class="quiet">CPU отражает загрузку процессов релея за интервал. Суточную нагрузку всех сайтов и лимит тарифа смотрите в статистике услуги REG.RU.</p>
+<p>CPU FastCGI (% одного ядра), суммарный RSS и слоты. Не тарифная статистика REG.RU. REG.RU опрашивается только по вашей команде. Автоматического опроса нет. Панель обновляет показания с VPS автоматически. CPU — нижняя оценка: короткоживущие workers могут не попасть в измерения.</p>
 <div class="row"><label>Время <select id="mon-duration"><option value="300">5 мин</option><option value="900" selected>15 мин</option><option value="1800">30 мин</option><option value="3600">60 мин</option></select></label><label>Интервал <select id="mon-interval"><option value="5">5 с</option><option value="10" selected>10 с</option><option value="30">30 с</option></select></label><button type="button" id="mon-start">Начать</button><button type="button" id="mon-stop">Остановить</button><button type="button" id="mon-snapshot">Снимок</button><button type="button" id="mon-read">Обновить результат</button><button type="button" id="mon-export">CSV</button></div>
 <p id="mon-state" role="status">Нет измерений</p><div class="mbox-cards"><div class="mbox-metric"><span class="caption">CPU FastCGI</span><strong id="mon-cpu">—</strong></div><div class="mbox-metric"><span class="caption">RSS</span><strong id="mon-rss">—</strong></div><div class="mbox-metric"><span class="caption">Workers</span><strong id="mon-workers">—</strong></div><div class="mbox-metric"><span class="caption">Активные слоты</span><strong id="mon-slots">—</strong></div></div>
 <h3>Обслуживание HTTPS relay</h3>
@@ -380,7 +436,44 @@ body:has(#app.hidden)>#login{max-width:570px;margin-top:5vh!important}
 let csrf='',loggedIn=false;
 const $=id=>document.getElementById(id);
 const setmsg=(s,bad=false)=>{$('message').textContent=s;$('message').className=bad?'error':'good'};
-const showLogin=()=>{$('sharedResult').textContent='';clientDialog.close();clientList=[];$('userrows').replaceChildren();$('clientFilter').value='';$('quota').close();$('opOut').textContent='';$('secretqr').removeAttribute('src');monCancelPoll();monRows=[];loggedIn=false;csrf='';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden');$('link').value='';$('secretbox').classList.add('hidden')};
+let relaySeq=0,relayTimer=0;
+function relayGuide(show){
+ $('relayGuide').hidden=!show;
+ $('relaySetup').setAttribute('aria-expanded',String(show));
+ $('relaySetup').textContent=show?'Скрыть':'Настроить';
+}
+$('copySetup').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('setupCmd').textContent);$('copySetup').textContent='Скопировано'}
+ catch(e){$('copySetup').textContent='Выделите команду вручную'}
+};
+$('relaySetup').onclick=()=>relayGuide($('relayGuide').hidden);
+$('relayCheck').onclick=()=>checkRelay();
+async function checkRelay(){
+ const seq=++relaySeq;
+ clearTimeout(relayTimer);
+ $('relayCheck').disabled=true;
+ $('relayAccess').dataset.state='running';
+ $('relayTitle').textContent='REG.RU · Проверяем SSH с VPS…';
+ $('relayWrite').textContent='';
+ $('relayWrite').dataset.result='';
+ $('relayHint').textContent='Проверяем доступ к статусу релея. Остальные разделы доступны.';
+ async function read(action){
+   let result;
+   try{result=await req('/api/relay-access',{action})}catch(e){result={message:e.message}}
+   if(seq!==relaySeq||!loggedIn)return;
+   if(result.state==='running'){relayTimer=setTimeout(()=>read('status'),1100);return}
+   const ok=result.state==='ok';
+   const roles={OK:'ключ подтверждён',UNSET:'ключ не настроен',FAILED:'ключ отклонён или недоступен',UNREACHABLE:'нет ответа SSH',PERMISSIONS:'проверьте права каталогов',UNSAFE:'проверьте права ключа на VPS',TARGET:'проверьте домен и маршрут Origin'};
+   $('relayWrite').textContent='Публикация и откат · '+(roles[result.site]||'доступ не проверен');
+   $('relayWrite').dataset.result=result.site==='OK'?'ok':'error';
+   $('relayAccess').dataset.state=ok?'ok':'error';
+   $('relayTitle').textContent=ok?'REG.RU · Чтение по SSH доступно':'REG.RU · Доступ для проверок не подтверждён';
+   $('relayHint').textContent=(result.message||'Нет ответа от панели.')+(result.at?' · '+new Date(result.at*1000).toLocaleTimeString('ru-RU'):'');
+   $('relayCheck').disabled=false;
+ }
+ await read('check');
+}
+const showLogin=()=>{relaySeq++;clearTimeout(relayTimer);relayGuide(false);stopLive();userSeq++;exitSeq++;endpointSeq++;bulkEpoch++;$('bulkResult').textContent='';$('sharedResult').textContent='';clientDialog.close();clientList=[];$('userrows').replaceChildren();$('clientFilter').value='';$('quota').close();$('opOut').textContent='';$('secretqr').removeAttribute('src');monCancelPoll();monRows=[];loggedIn=false;csrf='';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logout').classList.add('hidden');$('link').value='';$('secretbox').classList.add('hidden')};
 const positiveDays=s=>{const v=String(s).trim();if(!/^[0-9]+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<1||Number(v)>3650)throw Error('Укажите целое число дней от 1 до 3650');return Number(v)};
 const sessionLimit=s=>{const v=String(s).trim();if(!/^(?:-1|[0-9]+)$/.test(v)||!Number.isSafeInteger(Number(v))||(Number(v)!==-1&&(Number(v)<1||Number(v)>10000)))throw Error('Лимит: от 1 до 10000 или -1 без ограничений');return Number(v)};
 async function req(path,data){
@@ -399,7 +492,7 @@ async function auth(){
  try{
    const j=await req('/api/session');csrf=j.csrf;loggedIn=true;
    $('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');
-   await refresh();try{await readConfig()}catch(err){setmsg("Настройки временно недоступны: "+err.message,true)}
+   startLive();checkRelay();await refresh();try{await readConfig()}catch(err){setmsg("Настройки временно недоступны: "+err.message,true)}
  }catch(e){if(!loggedIn){showLogin();if($('message').textContent==='Authentication required')setmsg('')}}
 }
 $('loginform').onsubmit=async e=>{
@@ -441,6 +534,10 @@ const cell=(tr,s)=>{let td=document.createElement('td');td.textContent=String(s)
 
 // MBOX_BETA43_ADMIN_UX6: derive read-only overview from the existing /api/users response.
 // No polling, no additional API call, no profile URLs/PSK rendered.
+function clientState(u){
+  if(!u.enabled)return u.revoked?'Отозван':'Выключен';
+  return u.expired?'Истёк':'Активен';
+}
 function mboxUpdateOverview(users){
   const list = Array.isArray(users) ? users : [];
   $('mbox-stat-clients').textContent = String(list.length);
@@ -458,7 +555,7 @@ function mboxUpdateOverview(users){
     id.textContent = String(user.id ?? '');
     const state = document.createElement('span');
     state.className = 'quiet';
-    state.textContent = user.expired ? 'Истёк' : user.enabled ? 'Активен' : 'Отключён';
+    state.textContent = clientState(user);
     li.append(id,state);ul.appendChild(li);
   }
   if (!list.length) {
@@ -469,14 +566,24 @@ function mboxUpdateOverview(users){
 let clientList=[];
 const clientDialog=$('clientDialog');
 $('clientClose').onclick=()=>clientDialog.close();
-clientDialog.onclose=()=>$('clientOptions').replaceChildren();
+clientDialog.onclose=()=>{if(!clientDialog.open)$('clientOptions').replaceChildren()};
+for(const dialog of [clientDialog,$('quota')]){
+ let outside=false;
+ const onBackdrop=e=>{
+   const r=dialog.getBoundingClientRect();
+   return e.target===dialog&&(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom);
+ };
+ dialog.onpointerdown=e=>{outside=e.button===0&&onBackdrop(e)};
+ dialog.onpointercancel=()=>{outside=false};
+ dialog.onclick=e=>{if(outside&&onBackdrop(e))dialog.close();outside=false};
+}
 function openClient(u){
  $('clientTitle').textContent=u.id;
  const options=$('clientOptions');options.replaceChildren();
  const groups=[
    ['Доступ',[['Устройства и трафик','limits'],['Сессии','limit'],['Продлить','renew'],['Без срока','expiry_clear']]],
    ['Подключение',[['Профиль','link'],['App Link','app_link'],['Показать подписку','sub_issue'],[u.enabled?'Выключить':'Включить',u.enabled?'disable':'enable']]],
-   ['Требуют подтверждения',[['Отозвать подписки','sub_revoke'],['Сменить ключ','rotate'],['Удалить','delete']]]
+   ['Требуют подтверждения',[['Отозвать подписки','sub_revoke'],['Отозвать доступ','revoke'],['Сменить ключ','rotate'],['Удалить','delete']]]
  ];
  for(const [title,actions] of groups){
    const h=document.createElement('h3');h.textContent=title;
@@ -500,12 +607,18 @@ async function clientAction(u,a){
     d.egress_id=id;
   }
  try{
+  if(a==='enable'&&u.revoked&&!confirm('Восстановить доступ '+u.id+'? Старый ключ снова может работать.'))return;
   if(a==='disable'&&!confirm('Отключить клиента '+u.id+'?'))return;
+  if(a==='revoke'){
+    const n=prompt('Отозвать доступ клиента '+u.id+'? Его ключ и ссылки подписки сохранятся. После включения они снова могут работать. Введите ID клиента:','');
+    if(n!==u.id)return;
+    d.confirm_id=n;
+  }
   if(a==='sub_revoke'){
     const n=prompt('Отозвать ВСЕ ссылки подписок для '+u.id+'? Введите ID:','');
     if(n!==u.id)return;d.confirm_id=n;
   }
-  if(a==='rotate'&&!confirm('Смена PSK сделает старые ссылки пользователя '+u.id+' недействительными. Продолжить?'))return;
+  if(a==='rotate'&&!confirm('Сменить ключ клиента '+u.id+'? Учётная запись будет включена, а старый ключ перестанет работать. Ссылки подписок сохранятся.'))return;
   if(a==='renew'){
     const n=prompt(u.expires_at?'Продлить на сколько дней (1–3650)?':'Сейчас срок бессрочный (∞). Продление задаст дату окончания! Введите 1–3650 дней:','30');
     if(n===null)return;d.days=positiveDays(n);
@@ -532,16 +645,19 @@ function updateSelection(){
  $('deletebatch').hidden=n<2;$('deletebatch').textContent='Удалить выбранных ('+n+')';
 }
 function renderClients(){
+ const selected=new Set(Array.from(document.querySelectorAll('.pickuser:checked'),c=>c.value));
+ const focus=document.activeElement, focused=focus?.closest('#userrows tr')?.querySelector('.pickuser')?.value;
  const filter=$('clientFilter').value.trim().toLowerCase(),body=$('userrows');
  body.replaceChildren();
  for(const u of clientList){
    if(!u.id.toLowerCase().includes(filter))continue;
    const tr=document.createElement('tr'),ck=document.createElement('input');
    ck.type='checkbox';ck.className='pickuser';ck.value=u.id;ck.setAttribute('aria-label','Выбрать '+u.id);
-   ck.onchange=updateSelection;cell(tr,'').append(ck);cell(tr,u.id);
+   ck.checked=selected.has(u.id);ck.onchange=updateSelection;cell(tr,'').append(ck);cell(tr,u.id);
    const state=document.createElement('span');
-   state.className='state '+(u.expired?'expired':u.enabled?'active':'disabled');
-   state.textContent=u.expired?'Истёк':u.enabled?'Активен':'Выключен';cell(tr,'').append(state);
+   state.className='state '+(!u.enabled?'disabled':u.expired?'expired':'active');
+   state.textContent=clientState(u);
+   cell(tr,'').append(state);
    const limit=u.max_sessions===-1?'∞':u.max_sessions===0?'авто':u.max_sessions;
    cell(tr,u.online+' / '+limit).title='Онлайн / лимит сессий · авто — настройка сервера';
    const date=u.expires_at?new Date(u.expires_at):null;
@@ -554,17 +670,32 @@ function renderClients(){
    more.className='more';more.textContent='⋯';more.setAttribute('aria-label','Действия · '+u.id);
    more.setAttribute('aria-haspopup','dialog');more.onclick=()=>openClient(u);
    td.append(sub,more);body.append(tr);
+   if(u.id===focused)(focus.classList.contains('more')?more:focus.classList.contains('quick')?sub:ck).focus({preventScroll:true});
  }
  $('clientCount').textContent=(filter?body.children.length+' / ':'')+clientList.length;
  $('clientEmpty').hidden=!!body.children.length;updateSelection();
 }
 $('clientFilter').oninput=renderClients;
-async function refresh({quiet=false}={}){
+let userSeq=0,exitSeq=0,endpointSeq=0,liveTab='overview',liveEpoch=0,liveTimer,rotEpoch=0;
+function stamp(id,ok){
+ const el=$(id);
+ el.textContent=ok?'Обновлено в '+new Date().toLocaleTimeString('ru-RU'):'Нет свежих данных';
+ el.classList.toggle('stale',!ok);
+}
+async function refresh({quiet=false,auto=false}={}){
+ const seq=++userSeq;
  try{
-   const data=await req('/api/users');if(!loggedIn)return;
-   mboxUpdateOverview(data.users);clientList=data.users;renderClients();
+   const data=await req('/api/users');if(!loggedIn||seq!==userSeq)return;
+   if(!auto||JSON.stringify(clientList)!==JSON.stringify(data.users)){
+     mboxUpdateOverview(data.users);clientList=data.users;renderClients();
+   }
+   stamp('usersStamp',true);stamp('overviewStamp',true);
    if(!quiet)setmsg('Загружено клиентов: '+data.users.length);
- }catch(e){if(loggedIn)setmsg(e.message,true)}
+ }catch(e){
+   if(!loggedIn||seq!==userSeq)return;
+   stamp('usersStamp',false);stamp('overviewStamp',false);
+   if(!auto)setmsg(e.message,true);
+ }
 }
 async function action(data){
  try{
@@ -595,7 +726,8 @@ $('subscriptionnameform').onsubmit=async e=>{
  catch(err){setmsg(err.message,true)}
 };
 async function readEndpoints(){
- const r=await req('/api/action',{action:'endpoint_list'});
+ const seq=++endpointSeq;const r=await req('/api/action',{action:'endpoint_list'});
+ if(!loggedIn||seq!==endpointSeq)return;
  const parent=$('endpointcards');parent.replaceChildren();
  for(const line of String(r.output||'').split('\n').filter(Boolean)){
   const parts=line.split('\t');if(parts.length!==3)continue;
@@ -625,7 +757,8 @@ $('endpointform').onsubmit=async e=>{
  catch(err){setmsg(err.message,true)}
 };
 async function readExits(){
- const r=await req('/api/action',{action:'exit_list'});
+ const seq=++exitSeq;const r=await req('/api/action',{action:'exit_list'});
+ if(!loggedIn||seq!==exitSeq)return;
  const parent=$('exitcards');parent.replaceChildren();
  for(const line of String(r.output||'').split('\n').filter(Boolean)){
   const p=line.split('\t');if(p.length!==3)continue;
@@ -737,18 +870,54 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('link').va
 $('close').onclick=()=>{$('link').value='';$('secretqr').removeAttribute('src');$('secretqr').classList.add('hidden');$('secretbox').classList.add('hidden')};
 
 // MBOX_BETA43_POLISH: navigation only; never changes API requests or privileges.
-let quotaId='',quotaEpoch=0;
-function openQuota(id){
- quotaId=id;
- $('periodEditor').hidden=true;
- $('allPeriods').reset();
- $('periodEditor').querySelector('details').open=false;
- $('quotaTitle').textContent='Лимиты · '+id;
- $('quotaDevices').value=$('quotaBytes').value='';
- $('quota').showModal();
- quotaRequest('status');
+let quotaId='',quotaEpoch=0,quotaTimer,quotaBusy=false,quotaReady=false;
+let quotaRevision='',lastPeriod=null,limitDirty=false,periodDirty=false,limitBase='';
+const quota=$('quota');
+function quotaLock(v){
+ $('periodEditor').disabled=v;
+ for(const k of ['quotaSave','quotaReset','quotaTraffic','quotaDevices','quotaBytes'])$(k).disabled=v;
 }
-async function quotaRequest(op,options={}){
+function pollQuota(delay=3000){
+ clearTimeout(quotaTimer);
+ if(quota.open&&loggedIn&&!document.hidden&&!quotaBusy)
+   quotaTimer=setTimeout(()=>quotaRequest('status',{},true),delay);
+}
+function openQuota(id){
+ quotaId=id;quotaReady=quotaBusy=limitDirty=periodDirty=false;
+ quotaRevision=limitBase='';lastPeriod=null;
+ $('periodEditor').hidden=true;
+ $('quotaTitle').textContent='Лимиты · '+id;
+ for(const k of ['quotaNotice','quotaInfo','quotaStamp'])$(k).textContent='';
+ $('quotaMeter').hidden=true;
+ $('quotaUsed').classList.remove('spent');
+ $('quotaDevices').value=$('quotaBytes').value='';
+ quota.showModal();
+ return quotaRequest('status');
+}
+function volume(bytes){
+ const n=BigInt(bytes);
+ if(n<1000n)return n+' Б';
+ const [scale,unit]=n<1000000n?[1000n,' КБ']:n<1000000000n?[1000000n,' МБ']:[1000000000n,' ГБ'];
+ return (Number(n*1000n/scale)/1000).toLocaleString('ru-RU',{maximumFractionDigits:3})+unit;
+}
+function paintQuota(r){
+ const used=BigInt(r.traffic_used_bytes),cap=BigInt(r.traffic_limit_bytes),meter=$('quotaMeter');
+ const text=volume(used)+(cap?' из '+volume(cap):' · без ограничения')+(r.exhausted?' · исчерпан':'');
+ if($('quotaUsed').textContent!==text)$('quotaUsed').textContent=text;
+ $('quotaUsed').title=used+' Б'+(cap?' / '+cap+' Б':'');
+ $('quotaUsed').classList.toggle('spent',r.exhausted);
+ meter.hidden=!cap;meter.classList.toggle('spent',r.exhausted);
+ if(cap)meter.value=Math.min(100,Number(used*10000n/cap)/100);
+ const info=['Устройства · '+(r.device_limit==='0'?'без ограничения':r.device_used+' из '+r.device_limit)];
+ if(r.exhausted&&cap>used)info.push('Остаток '+(cap-used).toLocaleString('ru-RU')+' Б меньше следующей порции данных.');
+ const p=r.period;
+ if(p?.days)info.push((r.expired?'Доступ приостановлен':'До '+new Date(p.end*1000).toISOString().replace('T',' ').slice(0,19)+' UTC')+
+    (p.paid?' · оплачено периодов: '+p.periods:' · бесплатно'));
+ $('quotaInfo').textContent=info.join('\n');
+ stamp('quotaStamp',true);
+}
+async function quotaRequest(op,options={},auto=false){
+ if(!quota.open||!loggedIn||!quotaId||auto&&(quotaBusy||document.hidden))return;
  const id=quotaId,data={action:'limits',op,id,...options};
  if(op!=='status'){
    const message=op==='schedule'?(data.days===0?'Снять расписание? Ограничение по периодам исчезнет.':'Изменить период на '+data.days+' сут.'+(data.periods===undefined?'':' и установить остаток '+data.periods)+'?'):op==='reset-devices'?'Все установки потеряют регистрацию.':op==='reset-traffic'?'Счётчик трафика вернётся к нулю.':'Новые лимиты действуют сразу. Нулевые значения отключают лимиты.';
@@ -756,24 +925,52 @@ async function quotaRequest(op,options={}){
    data.confirm_id=id;
  }
  if(op==='set'){data.devices=Number($('quotaDevices').value);data.bytes=asBytes($('quotaBytes').value)}
+ clearTimeout(quotaTimer);
  const epoch=++quotaEpoch;
- const lock=v=>{$('periodEditor').disabled=v;['quotaSave','quotaReset','quotaTraffic','quotaDevices','quotaBytes'].forEach(k=>$(k).disabled=v)};
- lock(true);$('quotaUsed').textContent='Получаем данные Origin…';
+ quotaBusy=true;
+ if(!auto||!quotaReady)quotaLock(true);
+ if(!quotaReady)$('quotaUsed').textContent='Получаем данные Origin…';
+ if(!auto)$('quotaNotice').textContent='';
  try{
    const r=await req('/api/action',data);
-   if(epoch!==quotaEpoch||!loggedIn)return;
-   $('quotaDevices').value=r.device_limit;$('quotaBytes').value=asGB(r.traffic_limit_bytes);
-   const amount=n=>asGB(n)+' ГБ';
-   $('quotaUsed').textContent='Устройства   '+(r.device_limit==='0'?'без ограничения':r.device_used+' из '+r.device_limit)+'\nТрафик   '+(r.traffic_limit_bytes==='0'?'без ограничения':amount(r.traffic_used_bytes)+' из '+amount(r.traffic_limit_bytes))+(r.exhausted?' · исчерпан':'');
-   loadPeriod(r);lock(false);
- }catch(e){if(epoch===quotaEpoch){$('quotaUsed').textContent=e.message;if(op!=='status')lock(false)}}
+   if(epoch!==quotaEpoch||!quota.open||!loggedIn)return;
+   if(!quotaReady)$('quotaNotice').textContent='';
+   paintQuota(r);
+   if(op==='set')limitDirty=false;
+   if(op==='schedule')periodDirty=false;
+   const limits=r.device_limit+'/'+r.traffic_limit_bytes;
+   if(!limitDirty&&(!quotaReady||limits!==limitBase||op==='set')){
+     $('quotaDevices').value=r.device_limit;$('quotaBytes').value=asGB(r.traffic_limit_bytes);
+     limitBase=limits;
+   }
+   if(!periodDirty&&(!quotaReady||r.revision!==quotaRevision||op==='schedule'))loadPeriod(r);
+   const conflict=limitDirty&&limits!==limitBase||periodDirty&&quotaRevision!==r.revision;
+   $('quotaSave').disabled=limitDirty&&limits!==limitBase;
+   $('periodSave').disabled=periodDirty&&quotaRevision!==r.revision;
+   if(conflict)$('quotaNotice').textContent='Настройки на сервере изменились. Ввод сохранён в форме. Откройте окно заново для сверки.';
+   if(!quotaReady||!auto){quotaLock(false);$('quotaSave').disabled=limitDirty&&limits!==limitBase;setPeriodFields()}
+   quotaReady=true;
+ }catch(e){
+   if(epoch!==quotaEpoch||!quota.open||!loggedIn)return;
+   stamp('quotaStamp',false);
+   if(!quotaReady)$('quotaUsed').textContent='Данные временно недоступны';
+   if(!auto)$('quotaNotice').textContent=e.message;
+   if(quotaReady&&!auto){quotaLock(false);setPeriodFields()}
+ }finally{
+   if(epoch===quotaEpoch){quotaBusy=false;pollQuota()}
+ }
 }
-$('quota').onclose=()=>{quotaEpoch++;quotaId='';$('quotaUsed').textContent=''};
-$('quotaClose').onclick=()=>$('quota').close();
-$('quotaForm').onsubmit=e=>{e.preventDefault();quotaRequest('set')};
+quota.onclose=()=>{
+ if(quota.open)return;
+ clearTimeout(quotaTimer);quotaEpoch++;quotaId='';quotaBusy=false;
+ $('quotaUsed').textContent=$('quotaInfo').textContent='';
+};
+$('quotaClose').onclick=()=>quota.close();
+$('quotaForm').oninput=()=>{limitDirty=true};
+$('periodForm').oninput=()=>{periodDirty=true};
+$('quotaForm').onsubmit=e=>{e.preventDefault();if(!$('quotaSave').disabled)quotaRequest('set')};
 $('quotaReset').onclick=()=>quotaRequest('reset-devices');
 $('quotaTraffic').onclick=()=>quotaRequest('reset-traffic');
-let quotaRevision='', lastPeriod=null;
 function asGB(bytes){
  const n=BigInt(bytes);
  return (n/1000000000n).toString()+('.'+String(n%1000000000n).padStart(9,'0')).replace(/0+$/,'').replace(/\.$/,'');
@@ -793,6 +990,8 @@ function setPeriodFields(){
  $('periodBalance').disabled=!enabled;
  $('periodHint').textContent=(isPaid?'Автопродление расходует только внесённые периоды. Платежи не списываются.':'Для ручного возобновления укажите 1. Бесплатное автопродление бессрочно.')+
  (shared?' При первом подключении неполный период считается целым.':'')+' Изменение остатка заменяет его, а не прибавляет.';
+}
+function setBulkFields(){
  $('allAnchorLabel').hidden=$('allMode').value!=='shared';
  $('allAnchor').required=$('allMode').value==='shared';
  $('allAnchor').disabled=!$('allAnchor').required;
@@ -809,8 +1008,6 @@ function loadPeriod(r){
  $('periodMode').value=p.anchor?'shared':'personal';
  $('periodAnchor').value=p.anchor?new Date(p.anchor*1000).toISOString().slice(0,19):'';
  $('periodBalance').value='';
- if(p.days)$('quotaUsed').textContent+='\n'+(r.expired?'Доступ приостановлен':('До '+new Date(p.end*1000).toISOString().replace('T',' ').slice(0,19)+' UTC'))+
-    (p.paid?' · оплачено периодов: '+p.periods:' · бесплатно');
  setPeriodFields();
 }
 function getAnchor(mode,field){
@@ -819,7 +1016,7 @@ function getAnchor(mode,field){
  if(!Number.isSafeInteger(t)||t<=0||t>Date.now()/1000)throw Error('Укажите прошедшую дату в UTC.');
  return t;
 }
-for(const k of ['periodDays','periodMode','periodBilling','allMode'])$(k).oninput=setPeriodFields;
+for(const k of ['periodDays','periodMode','periodBilling'])$(k).oninput=setPeriodFields;
 $('periodForm').onsubmit=e=>{
  e.preventDefault();
  try{
@@ -828,31 +1025,30 @@ $('periodForm').onsubmit=e=>{
    billing:$('periodBilling').value,renewal:$('periodRenew').value};
   if(days&&$('periodBalance').value!=='')data.periods=Number($('periodBalance').value);
   quotaRequest('schedule',data);
- }catch(err){$('quotaUsed').textContent=err.message}
+ }catch(err){$('quotaNotice').textContent=err.message}
 };
+let bulkEpoch=0;
+$('allMode').oninput=setBulkFields;
+setBulkFields();
 $('allPeriods').onsubmit=async e=>{
  e.preventDefault();
- const epoch=++quotaEpoch;
- $('periodEditor').disabled=true;
- $('quotaForm').querySelectorAll('input,button:not(#quotaClose)').forEach(n=>n.disabled=true);
+ if($('bulkPreview').disabled||!loggedIn)return;
+ const epoch=++bulkEpoch;
+ const lock=v=>$('allPeriods').querySelectorAll('input,select,button').forEach(n=>n.disabled=v);
+ const out=$('bulkResult');
  try{
   const data={action:'limits',op:'period-preview',days:Number($('allDays').value)};
   if($('allMode').value!=='keep')data.anchor=getAnchor('allMode','allAnchor');
+  lock(true);out.textContent='Проверяем расписания…';
   const preview=await req('/api/action',data);
-  if(epoch!==quotaEpoch||!loggedIn)return;
-  if(!preview.affected){alert('Нет расписаний для изменения.');return}
+  if(epoch!==bulkEpoch||!loggedIn)return;
+  out.textContent='Затронуто расписаний · '+preview.affected;
+  if(!preview.affected||liveTab!=='periods'||document.hidden)return;
   if(prompt('Изменить расписание для '+preview.affected+' пользователей на '+data.days+' сут.? Для подтверждения введите APPLY.')!=='APPLY')return;
   const result=await req('/api/action',{...data,op:'period-apply',token:preview.confirm,confirm_all:'APPLY'});
-  if(epoch!==quotaEpoch||!loggedIn)return;
-  alert('Обновлено расписаний: '+result.affected);
-  quotaRequest('status');
- }catch(err){if(epoch===quotaEpoch)$('quotaUsed').textContent=err.message}
- finally{
-  if(epoch===quotaEpoch){
-   $('periodEditor').disabled=false;
-   $('quotaForm').querySelectorAll('input,button').forEach(n=>n.disabled=false);
-  }
- }
+  if(epoch===bulkEpoch&&loggedIn)out.textContent='Обновлено расписаний · '+result.affected;
+ }catch(err){if(epoch===bulkEpoch&&loggedIn)out.textContent=err.message}
+ finally{lock(false);setBulkFields()}
 };
 let opList=[],opBusy=false;
 const currentOp=()=>opList.find(x=>x.key===$('opChoice').value);
@@ -866,7 +1062,7 @@ function renderOperation(){
    else if(name==='date')el.placeholder=init;else el.value=init;
    wrap.append(el);$('opParams').append(wrap);
  }
- const notes={profile:'Будет применён профиль /etc/mbox-admin/relay-target.json. Проверьте владельца и ключ хоста на VPS.',deploy:'Возможен разрыв HTTPS. Сначала проверьте пакет. Нужен отдельный доступ SSH для деплоя.',rollback:'Укажите ID копии из результата деплоя. Возможен разрыв HTTPS.',rename:'Выдайте новую ссылку после переименования. Если старая ссылка утекла, также смените ключ пользователя.',prune:'Сначала выполните предпросмотр. Удаление архивов необратимо.',create:'Архив включает конфигурацию и SQLite. Состояние лимитов в /var/lib/mbox-access сохраните отдельно.',logs:'Показаны только разрешённые категории событий без содержимого журнала.',stop:'Остановит VPN для всех пользователей. Подготовьте независимый доступ к VPS.',custom:'Используется доверенная статическая сборка root в /srv/mbox-import.'};
+ const notes={preview:'Проверка сайта по SSH без публикации. Доступ для чтения настраивается вверху страницы.',publish:'Заменит текущий сайт. Ключ публикации настраивается вверху страницы через мастер настройки.',undo:'Вернёт предыдущий сайт. Используется ключ публикации.','cover-test':'Проверка публичного адреса probe.json по HTTP(S). Вход на хостинг по SSH не требуется.',profile:'Будет применён профиль /etc/mbox-admin/relay-target.json. Проверьте владельца и ключ хоста на VPS.',deploy:'Возможен разрыв HTTPS. Сначала проверьте пакет. Нужен отдельный доступ SSH для деплоя.',rollback:'Укажите ID копии из результата деплоя. Возможен разрыв HTTPS.',rename:'Выдайте новую ссылку после переименования. Если старая ссылка утекла, также смените ключ пользователя.',prune:'Сначала выполните предпросмотр. Удаление архивов необратимо.',create:'Архив включает конфигурацию и SQLite. Состояние лимитов в /var/lib/mbox-access сохраните отдельно.',logs:'Показаны только разрешённые категории событий без содержимого журнала.',stop:'Остановит VPN для всех пользователей. Подготовьте независимый доступ к VPS.',custom:'Используется доверенная статическая сборка root в /srv/mbox-import.'};
  $('opHelp').textContent=notes[op.key]||(op.confirm?'Действие изменяет состояние системы или создаёт нагрузку. Потребуется подтверждение.':'Результат доступен только в текущем сеансе.');
  $('opRun').textContent=op.confirm?'Подтвердить действие':'Выполнить';$('opRun').disabled=opBusy;
 }
@@ -899,7 +1095,13 @@ $('opForm').onsubmit=async e=>{
  try{
    const r=await req('/api/action',data);
    if(loggedIn)$('opOut').textContent=op.title+'\n'+r.output;
- }catch(e){if(loggedIn)$('opOut').textContent=e.message}
+   if(loggedIn&&op.key==='profile')checkRelay();
+ }catch(e){
+   if(loggedIn){
+     $('opOut').textContent=e.message;
+     if(['preview','state','stats','publish','undo'].includes(op.key))checkRelay();
+   }
+ }
  finally{opBusy=false;$('opRun').disabled=$('opGroup').disabled=$('opChoice').disabled=false}
 };
 const siteChoices=[...document.querySelectorAll('#siteChoices input')];
@@ -980,6 +1182,7 @@ $('siteInstall').onclick=()=>siteRun('choose');
 $('siteVerify').onclick=()=>siteRun('verify');
 $('siteUndo').onclick=()=>siteRun('restore');
 function mboxAdminSelectTab(name){
+  liveTab=name;
   if(name!=='clients')$('close').click();
   if(name==="operations")loadOps();
   if(name==="site")siteRun("site");
@@ -989,6 +1192,7 @@ function mboxAdminSelectTab(name){
     if(button.dataset.mboxTab===name)button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   });
+  if(loggedIn)startLive(true);
 }
 document.querySelectorAll('[data-mbox-tab]').forEach(button=>
   button.addEventListener('click',()=>{mboxAdminSelectTab(button.dataset.mboxTab);if(button.dataset.mboxTab==='subscriptions')Promise.all([readExits(),readEndpoints(),readSubscriptionName()]).catch(e=>setmsg(e.message,true));}));
@@ -996,7 +1200,7 @@ mboxAdminSelectTab('overview');
 document.querySelectorAll('[data-mbox-open]').forEach(button =>
   button.addEventListener('click', () => mboxAdminSelectTab(button.dataset.mboxOpen)));
 
-// Poll local API only after explicit action; remote sampling is server-timed.
+// Only explicit actions start remote sampling. Poll the local snapshot while visible.
 let monTimer=null, monEpoch=0, monRows=[];
 function monCancelPoll(){monEpoch++;clearTimeout(monTimer);monTimer=null;}
 function monGraph(label, key, unit, scale=1){
@@ -1011,7 +1215,7 @@ function monGraph(label, key, unit, scale=1){
 }
 function monRender(j){
  monRows=j.samples||[];const last=monRows[monRows.length-1];const fmt=(n,s)=>n===null||n===undefined?'—':n+s;
- $('mon-state').textContent=({idle:'Нет измерений',running:'Идёт сбор',finished:'Завершён',stopped:'Остановлен',error:'Ошибка SSH/сбора. Проверьте настройку VPS.'}[j.state]||'Неизвестно')+' · '+monRows.length+' измерений';
+ $('mon-state').textContent=({idle:'Нет измерений',running:monRows.length?'Идёт сбор':'Ожидаем первый замер',finished:'Завершён',stopped:'Остановлен',error:'Ошибка SSH/сбора. Проверьте настройку VPS.'}[j.state]||'Неизвестно')+' · '+monRows.length+' измерений';
  $('mon-cpu').textContent=fmt(last?.cpu_pct,'%');$('mon-rss').textContent=last?(last.rss_kib/1024).toFixed(2)+' МиБ':'—';$('mon-workers').textContent=fmt(last?.workers,'');$('mon-slots').textContent=last&&last.active_slots!==null?last.active_slots+' / '+last.max_slots:'—';
  $('mon-warning').textContent=monRows.some(x=>x.incomplete||x.turnover)?'Некоторые процессы недоступны или сменились. CPU может быть занижен.':'CPU рассчитывается по разности счётчиков; первый снимок не содержит CPU.';
  $('mon-charts').replaceChildren(monGraph('CPU FastCGI','cpu_pct','%'),monGraph('RSS FastCGI','rss_kib',' МиБ',1/1024),monGraph('Активные слоты','active_slots',''));
@@ -1023,7 +1227,7 @@ rotButtons.forEach(button=>button.onclick=async()=>{
  const op=button.dataset.rotate,mode=$('rotmode').value,hours=Number($('rothours').value);
  if(op==='restart'&&!confirm('Завершить все workers этого relay сейчас? HTTPS прервётся.'))return;
  if(op==='enable'&&!confirm('Включить '+(mode==='full'?'полный перезапуск':'щадящую ротацию')+' с интервалом '+hours+' ч?'))return;
- rotButtons.forEach(b=>b.disabled=true);
+ rotEpoch++;rotButtons.forEach(b=>b.disabled=true);
  $('rotstatus').textContent='Выполняется…';
  try{
    const r=await req('/api/rotation',{op,mode,hours});
@@ -1037,11 +1241,42 @@ rotButtons.forEach(button=>button.onclick=async()=>{
  }catch(e){$('rotstatus').textContent=e.message.includes('ssh_publickey')?'REG.RU отклонил SSH-ключ. Настройте ключ ротации на Origin. Деплой повторять не нужно.':e.message}
  finally{rotButtons.forEach(b=>b.disabled=false)}
 });
-async function monRead(epoch){try{const j=await req('/api/monitor');if(epoch!==monEpoch||!loggedIn)return;monRender(j);if(j.state==='running')monTimer=setTimeout(()=>monRead(epoch),2500)}catch(e){if(epoch===monEpoch)$('mon-state').textContent=e.message}}
+async function monRead(epoch){if(!loggedIn||document.hidden||liveTab!=='monitoring')return;try{const j=await req('/api/monitor');if(epoch!==monEpoch||!loggedIn)return;monRender(j);monTimer=setTimeout(()=>monRead(epoch),j.state==='running'?2500:15000)}catch(e){if(epoch===monEpoch&&loggedIn){$('mon-state').textContent=e.message;monTimer=setTimeout(()=>monRead(epoch),15000)}}}
 async function monAction(action,duration=0){monCancelPoll();const epoch=monEpoch;try{await req('/api/monitor',{action,duration,interval:Number($('mon-interval').value)});await monRead(epoch)}catch(e){if(epoch===monEpoch){$('mon-state').textContent=e.message}}}
 $('mon-start').onclick=()=>monAction('start',Number($('mon-duration').value));$('mon-snapshot').onclick=()=>monAction('start');$('mon-stop').onclick=()=>monAction('stop');$('mon-read').onclick=()=>{monCancelPoll();monRead(monEpoch)};
 $('mon-export').onclick=()=>{if(!monRows.length)return;const keys=['elapsed_s','cpu_pct','rss_kib','workers','active_slots','max_slots','incomplete','turnover'];const csv=[keys.join(','),...monRows.map(r=>keys.map(k=>r[k]??'').join(','))].join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='mbox-monitor.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 
+function stopLive(){
+ liveEpoch++;rotEpoch++;
+ clearTimeout(liveTimer);clearTimeout(quotaTimer);monCancelPoll();
+}
+function startLive(now=false){
+ stopLive();
+ if(!loggedIn||document.hidden)return;
+ if(quota.open)pollQuota(0);
+ if(liveTab==='monitoring')monRead(monEpoch);
+ const epoch=liveEpoch;
+ const delay={clients:5000,overview:5000,subscriptions:30000,monitoring:60000}[liveTab];
+ if(!delay)return;
+ async function tick(){
+   if(epoch!==liveEpoch||!loggedIn||document.hidden)return;
+   try{
+     if(liveTab==='clients'||liveTab==='overview')await refresh({quiet:true,auto:true});
+     else if(liveTab==='subscriptions')await Promise.all([readEndpoints(),readExits()]);
+     else if(liveTab==='monitoring'&&!rotButtons[0].disabled){
+       const rev=rotEpoch;
+       const data=await req('/api/rotation',{op:'status'});
+       if(epoch===liveEpoch&&rev===rotEpoch)$('rotstatus').textContent=data.lines.map(line=>{
+         const key=line.split('=')[0].replace(/^RELAY_ROTATION_/,'');
+         return (rotNames[key]||key)+' · '+line.slice(line.indexOf('=')+1);
+       }).join('\n');
+     }
+   }catch(e){if(epoch===liveEpoch&&loggedIn)setmsg('Не удалось обновить показания. Повторим автоматически.',true)}
+   if(epoch===liveEpoch)liveTimer=setTimeout(tick,delay);
+ }
+ liveTimer=setTimeout(tick,now&&liveTab!=='subscriptions'?0:delay);
+}
+document.addEventListener('visibilitychange',()=>startLive(true));
 auth();
 })();
 </script></html>

@@ -9,8 +9,14 @@ TRANSLATIONS = (JAVA / "UiLanguage.java").read_text()
 
 def test_public_home_has_separate_profiles_and_settings_actions():
     compact = UI.split("if (compactUi) {", 1)[1].split("\n        } else {", 1)[0]
-    assert "root.addView(connectButton" in compact
-    assert "root.addView(disconnectButton" in compact
+    assert "ProfileActions.addButtons(this, root, connectButton, disconnectButton)" in compact
+    actions = (JAVA / "ProfileActions.java").read_text()
+    assert "new Button[]{start, stop}" in actions and "actions.setOrientation(LinearLayout.HORIZONTAL)" in actions
+    assert "root.addView(actions, new LinearLayout.LayoutParams(-1, a.dp(60)))" in actions
+    assert "ProfileActions.failedButtons(" not in UI
+    assert 'ui("Retry")' not in UI.split("void refreshUi()",1)[1]
+    assert "connectButton.setVisibility(View.VISIBLE)" not in UI.split("void refreshUi()",1)[1]
+    assert "ProfileActions.canReconnect(" in compact and "MBoxVpnService.retryPaused()" in actions
     assert "new Button[]{updateProfileButton, profiles, settings}" in compact
     assert "root.addView(secondary, layout)" in compact
     assert "navigation.addView(secondary, layout)" in compact

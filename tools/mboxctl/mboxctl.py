@@ -1598,7 +1598,8 @@ def cover_test(args):
         if p.returncode or not p.stdout.endswith('200') or not isinstance(body, dict) or body.get('ok') is not True or 'pad' not in body:
             raise ValueError()
     except ValueError:
-        die('cover probe did not receive the expected JSON through the public frontend')
+        code = p.stdout[-3:] if re.fullmatch('[0-9]{3}', p.stdout[-3:]) else '000'
+        die(f'cover probe did not receive the expected JSON through the public frontend [curl={p.returncode} http={code}]')
     print('cover route: OK')
 
 
@@ -2043,6 +2044,10 @@ def relay_deployment_status(args):
     if RELAY_TEMPLATE.is_symlink() or not RELAY_TEMPLATE.is_file():
         die('missing installed relay template; run install.sh --relay-only')
     digest = hashlib.sha256(RELAY_TEMPLATE.read_bytes()).hexdigest()
+    if os.environ.get('MBOX_ADMIN_BATCH') == '1':
+        key = relay_site_key(host, web, private)
+        status = site_key_status(host,key) if key.with_suffix('.enabled').is_file() else 'UNSET'
+        print('SITE_KEY_STATUS=' + status, flush=True)
     print('LOCAL_SHA256=' + digest)
     output = _relay_ssh_call(host, _RELAY_SSH_STATUS, (web, private))
     print('CANDIDATE_MATCH=' + str(('REMOTE_SHA256=' + digest) in output.splitlines()))
@@ -2380,6 +2385,50 @@ print('BACKUP_ID=' + backup.name)
 '''
 
 
+def relay_check_key(host, web, private):
+    target = hashlib.sha256(json.dumps([host, web, private]).encode()).hexdigest()[:24]
+    return Path('/root/.ssh') / ('mbox-check-' + target)
+
+
+def relay_site_key(host, web, private):
+    target = hashlib.sha256(json.dumps([host, web, private]).encode()).hexdigest()[:24]
+    return Path('/root/.ssh') / ('mbox-sites-' + target)
+
+
+def site_key_status(host, key):
+    if key.is_symlink() or not key.is_file() or key.stat().st_uid or key.stat().st_mode & 0o077:
+        return 'UNSAFE'
+    try:
+        result = subprocess.run(['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
+                                 '-o','ConnectTimeout=6',*relay_check_options(key),host,'mbox-site status'],
+                                capture_output=True,input=b'',timeout=10)
+    except (subprocess.TimeoutExpired,OSError):
+        return 'UNREACHABLE'
+    if result.returncode==0 and b'MBOX_SITE_ACCESS_OK' in result.stdout.splitlines():
+        return 'OK'
+    if b'SITE_DIR_DENIED' in result.stderr:
+        return 'PERMISSIONS'
+    if b'SITE_TARGET_MISMATCH' in result.stderr:
+        return 'TARGET'
+    return 'FAILED'
+
+
+def relay_check_options(key):
+    return ['-o','IdentitiesOnly=yes','-o','IdentityAgent=none','-o','ControlPath=none','-i',str(key)]
+
+
+def relay_check_command(script, data):
+    if script == _RELAY_SSH_STATUS:
+        return 'mbox-check status'
+    if script == _RELAY_SSH_STATS:
+        return 'mbox-check stats'
+    if script.endswith('\nremote()\n') and data:
+        packet = json.loads(data)
+        if packet['apply'] is False and packet['rollback'] is False:
+            return 'mbox-check preview'
+    return None
+
+
 def _relay_ssh_call(host, script, args, data=None, retry_transport=0):
     # Paths and code are quoted as separate shell arguments for the remote SSH
     # command string. Do not use a shell on the *local* host.
@@ -2393,9 +2442,28 @@ def _relay_ssh_call(host, script, args, data=None, retry_transport=0):
     bootstrap = 'import sys; b=sys.stdin.buffer; n=int(b.readline()); s=b.read(n); assert len(s)==n; exec(compile(s, "<mbox-relay>", "exec"))'
     cmd = 'python3 -c ' + shlex.quote(bootstrap) + ' ' + ' '.join(shlex.quote(x) for x in args)
     wire = str(len(source)).encode('ascii') + b'\n' + source + (data or b'')
+    batch = []
+    if os.environ.get('MBOX_ADMIN_BATCH') == '1':
+        batch = ['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ControlPath=none']
+        check = relay_check_command(script, data)
+        is_site_write = (not check and script.endswith('\nremote()\n') and data
+                         and json.loads(data).get('apply') is True)
+        if check or is_site_write:
+            key = (relay_site_key if is_site_write else relay_check_key)(host, *args[:2])
+            if is_site_write:
+                packet = json.loads(data)
+                check = 'mbox-site rollback' if packet['rollback'] else 'mbox-site publish'
+            if is_site_write and not key.with_suffix('.enabled').is_file():
+                die('Site publication key missing. Run sudo mboxctl relay setup')
+            if key.with_suffix('.enabled').is_file():
+                if key.is_symlink() or not key.is_file() or key.stat().st_uid or key.stat().st_mode & 0o077:
+                    die('unsafe relay site identity' if is_site_write else 'unsafe relay check identity')
+                batch += relay_check_options(key)
+                cmd, wire = check, data or b''
+                if is_site_write:
+                    wire = json.dumps(packet,sort_keys=True,separators=(',',':')).encode()
     for attempt in range(retry_transport + 1):
         try:
-            batch = ['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes'] if os.environ.get('MBOX_ADMIN_BATCH')=='1' else []
             result = subprocess.run(['ssh', '-T', *batch, '-o', 'ConnectTimeout=15',
                                      '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3',
                                      host, cmd], input=wire, check=True,
@@ -2489,6 +2557,20 @@ def relay_rotation(args):
         module.run(argv)
     except module.RotationError as exc:
         die('ROTATION_FAILED='+str(exc))
+
+
+def relay_setup(args):
+    import runpy
+    if ETC != Path('/etc/mbox') or STATE != Path('/var/lib/mbox'):
+        die('Setup requires a production instance')
+    path = Path(__file__).resolve().parents[1]
+    helper = (path if path.name=='tools' else path/'lib/mbox')/'mbox-relay-setup.py'
+    if not helper.is_file():
+        die('Missing REG.RU helpers. Run sudo bash install.sh --relay-only')
+    try:
+        return runpy.run_path(str(helper))['run'](globals(),args)
+    except (OSError,ValueError,subprocess.SubprocessError,EOFError,KeyboardInterrupt) as exc:
+        die('REG.RU · '+type(exc).__name__+'. Проверьте SSH, профиль и наличие файлов. Повторите sudo mboxctl relay setup.')
 
 
 def relay_deploy(args):
@@ -2959,6 +3041,11 @@ def make_parser():
     q=osub.add_parser("paths"); q.set_defaults(func=origin_paths)
     q=osub.add_parser("caddy"); q.set_defaults(func=origin_caddy)
     r=sp.add_parser("relay"); rs=r.add_subparsers(dest="sub",required=True)
+    q=rs.add_parser("setup",help="REG.RU setup and checks")
+    group=q.add_mutually_exclusive_group()
+    group.add_argument("--check",action="store_true")
+    group.add_argument("--refresh",choices=("checks","sites","rotation","monitor"))
+    q.set_defaults(func=relay_setup)
     q=rs.add_parser("bundle"); q.add_argument("--output"); q.set_defaults(func=relay_bundle)
     q=rs.add_parser("paths"); q.set_defaults(func=relay_paths)
     q=rs.add_parser("rotation")

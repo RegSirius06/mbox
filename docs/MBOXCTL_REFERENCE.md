@@ -4,6 +4,8 @@
 
 The installed `mboxctl` is the administration CLI, not a tunnel client. Run on the intended Origin with appropriate privileges. Use `mboxctl GROUP COMMAND --help` for the precise argument grammar; do not assume every optional flag is valid for every subcommand. `ID`, `PATH`, `KEY`, `VALUE` and capitalized names are placeholders. Run read-only checks before changes, keep verified backups, and keep secret output off shared terminals and logs. The `mboxctl version` command reports the CLI build identifier; compare the deployed binary with the release source revision and build manifest to establish provenance.
 
+[Find commands in the panel](ADMIN.md)
+
 ## General and service operations
 
 | Command | Purpose / effect |
@@ -88,6 +90,8 @@ These are defaults, not a description of a configured server. Inspect `resources
 | `enable ID`, `disable ID`, `revoke ID` | Modify access state; check impact on existing sessions |
 | `rotate ID [--print-link] [--name NAME]` | Rotate PSK, enable user and clear revocation; old credentials cannot open new sessions |
 | `limit ID N`, `devices ID N` | Set concurrent-session policy; alternatively `--unlimited` |
+| `limits ID` | Installations, traffic and schedule. Use `--devices` for installations. The `user devices` alias changes the session limit |
+| `periods --period-days N` | Preview a bulk change. Review the result before using `--apply HASH`. See [Periods](PERIODS.md) |
 | `expiry ID --days N` / `--at DATE` / `--clear` | Set/remove expiry |
 | `renew ID DAYS` | Renew expiry |
 | `delete ID [ID ...]` | Delete users; confirmation required unless explicitly using `--yes` |
@@ -116,6 +120,9 @@ These commands control the optional relay on an authorized hosting account. They
 
 | Command (after `mboxctl relay`) | Purpose |
 |---|---|
+| `setup` | Checks HTTPS and REG.RU access. Automatically configures missing or failed SSH keys. Publish the site separately. |
+| `setup --check` | Checks access without installing keys or changing the profile |
+| `setup --refresh sites` | Reinstalls publishing rules after theme or domain changes. Also accepts `checks`, `monitor`, `rotation`. |
 | `bundle [--output PATH]` | Generate relay bundle |
 | `paths` | Print local relay paths |
 | `configure --ssh HOST --remote-dir DIR --remote-private-dir DIR` | Configure deployment target |

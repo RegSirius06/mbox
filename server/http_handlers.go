@@ -97,6 +97,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !subscriptions.allow(cryptoState.clientID, cryptoState.deviceID, 0) {
+		metricsCounters.openPolicyDenied.Add(1)
 		camouflageNotFound(w)
 		return
 	}
@@ -105,23 +106,30 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 	// through the origin's default egress.
 	upstream, err := resolveSessionUpstream(cryptoState.egressID)
 	if err != nil {
+		metricsCounters.openRouteDenied.Add(1)
 		camouflageNotFound(w)
 		return
 	}
-	s := &session{upstreamAddr: upstream, clientID: cryptoState.clientID, accountID: cryptoState.accountID, deviceID: cryptoState.deviceID, streams: make(map[uint32]*stream), crypto: cryptoState, upCache: make(map[uint64]cachedUpResponse), downReady: make(chan struct{}, 1), downReplay: make(map[uint64]cachedDownResponse), downReqSeen: make(map[uint64]struct{}), done: make(chan struct{}), lastSeen: time.Now()}
 	openReply, err := mboxwire.EncodeHTTPEnvelope(noiseReply)
 	if err != nil {
 		camouflageNotFound(w)
 		return
 	}
+	if r.Context().Err() != nil {
+		metricsCounters.openCanceled.Add(1)
+		return
+	}
 	if cryptoState.probeOnly {
+		metricsCounters.probeAccepted.Add(1)
 		writeNoiseProbe(w, openReply)
 		return
 	}
+	s := &session{upstreamAddr: upstream, clientID: cryptoState.clientID, accountID: cryptoState.accountID, deviceID: cryptoState.deviceID, streams: make(map[uint32]*stream), crypto: cryptoState, upCache: make(map[uint64]cachedUpResponse), downReady: make(chan struct{}, 1), downReplay: make(map[uint64]cachedDownResponse), downReqSeen: make(map[uint64]struct{}), done: make(chan struct{}), lastSeen: time.Now()}
 	freshMBD3 := cryptoState.resumeRoot == ""
 	if !freshMBD3 {
 		s.mbd3 = findMBD3Resume(s)
 		if s.mbd3 == nil {
+			metricsCounters.resumeDenied.Add(1)
 			camouflageNotFound(w)
 			return
 		}
@@ -148,6 +156,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 	if freshMBD3 {
 		go s.mbd3.run(id, s)
 	}
+	metricsCounters.openAccepted.Add(1)
 	coverSessionOpened()
 	w.Header().Set("Content-Type", camouflage.ContentType)
 	w.Header().Set("Cache-Control", "no-store")

@@ -100,6 +100,33 @@ class AdminTest(unittest.TestCase):
         self.assertNotIn('psk',data['users'][0])
         self.assertIsNone(data['users'][0]['traffic_bytes'])
 
+    def test_revoke_is_distinct_from_subscription_revocation(self):
+        self.login()
+        data = dict(action='revoke', id='client1')
+        for bad in (data, dict(data, confirm_id='client2')):
+            self.assertEqual(self.req('POST', '/api/action', bad)[0], 400)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.req('POST', '/api/action', dict(data, confirm_id='client1'))[0], 200)
+        self.assertEqual(self.log.read_text().strip(), "['user', 'revoke', 'client1']")
+        self.assertFalse(self.req('GET', '/api/users')[1]['users'][0]['revoked'])
+        with sqlite3.connect(self.db) as con:
+            con.execute('ALTER TABLE users ADD COLUMN revoked_at TEXT')
+            con.execute("UPDATE users SET enabled=0, revoked_at='2026-01-01T00:00:00Z'")
+        user = self.req('GET', '/api/users')[1]['users'][0]
+        self.assertIs(user['revoked'], True)
+        self.assertNotIn('revoked_at', user)
+        self.assertNotIn('psk', user)
+
+    def test_diagnostics_user_filters_are_fixed(self):
+        self.login()
+        for bad in ('user-list --enabled', 'user-list --revoked', ['user-list']):
+            self.assertEqual(self.req('POST', '/api/action', dict(action='ctl_read', command=bad))[0], 400)
+        self.assertFalse(self.log.exists())
+        for flag in ('enabled', 'revoked'):
+            data = dict(action='ctl_read', command='user-' + flag)
+            self.assertEqual(self.req('POST', '/api/action', data)[0], 200)
+            self.assertEqual(self.log.read_text().splitlines()[-1], str(['user', 'list', '--' + flag]))
+
     def test_mutation_requires_csrf(self):
         self.login()
         csrf = self.csrf

@@ -100,7 +100,9 @@ final class SubscriptionStore {
         return validate(c,doc,false);
     }
     static final class Denied extends Exception {
-        Denied(String reason) { super(reason); }
+        final boolean trafficLimit;
+        Denied(String reason) { this(reason,false); }
+        Denied(String reason, boolean trafficLimit) { super(reason); this.trafficLimit=trafficLimit; }
     }
     // Never include a URL, response text, account, profile ID or exception message in the journal.
     private enum Stage {
@@ -152,20 +154,50 @@ final class SubscriptionStore {
     }
     private static Denied denied(Context c, JSONArray reasons) {
         java.util.Set<String> messages = new java.util.LinkedHashSet<>();
+        boolean trafficLimit=false;
         for (int i=0; i<reasons.length(); i++) {
             switch (reasons.optString(i)) {
                 case "expired": messages.add(UiLanguage.text(c,"Your subscription has expired.","Срок подписки истёк.")); break;
                 case "disabled": messages.add(UiLanguage.text(c,"Subscription disabled.","Подписка отключена.")); break;
                 case "period_expired": messages.add(UiLanguage.text(c,"Your access period has ended. Contact your administrator.","Период доступа завершён. Свяжитесь с администратором.")); break;
-                case "traffic_limit": messages.add(UiLanguage.text(c,"Traffic allowance used up.","Лимит трафика исчерпан.")); break;
+                case "traffic_limit": trafficLimit=true; messages.add(UiLanguage.text(c,"Traffic allowance used up.","Лимит трафика исчерпан.")); break;
                 case "device_limit": messages.add(UiLanguage.text(c,"Device limit reached.","Лимит устройств исчерпан.")); break;
                 case "device_required": messages.add(UiLanguage.text(c,"Device registration required.","Требуется регистрация устройства.")); break;
             }
         }
         if (messages.isEmpty()) messages.add(UiLanguage.text(c,"Subscription access denied.","Доступ к подписке закрыт."));
-        return new Denied(android.text.TextUtils.join("\n",messages));
+        return new Denied(android.text.TextUtils.join("\n",messages),trafficLimit);
+    }
+    private static String quotaKey(String id) { return "quota-refused-"+id; }
+    static boolean quotaBlocked(Context c) {
+        String id=activeId(c);
+        return !id.isEmpty() && "yes".equals(prefs(c).getString(quotaKey(id),""));
+    }
+    static boolean accountBlocked(Context c) {
+        String id=activeId(c);
+        return !id.isEmpty() && "account".equals(prefs(c).getString(quotaKey(id),""));
+    }
+    static void rememberLimit(Context c, String id) {
+        if (id.isEmpty() || !id.equals(activeId(c))) return;
+        if (!"yes".equals(prefs(c).getString(quotaKey(id),"")))
+            prefs(c).edit().putString(quotaKey(id),"account").apply();
+    }
+    static boolean needsAccessCheck(Context c) { return quotaBlocked(c) || accountBlocked(c); }
+    static String quotaMessage(Context c) {
+        return UiLanguage.text(c,"Traffic allowance used up. Refresh the profile after renewal.",
+                "Лимит трафика исчерпан. После продления обновите профиль.");
+    }
+    private static JSONObject fetchSaved(Context c, String id, String url) throws Exception {
+        try { return download(c,url,false); }
+        catch (Denied e) {
+            if (e.trafficLimit && !id.isEmpty()) prefs(c).edit().putString(quotaKey(id),"yes").apply();
+            throw e;
+        }
     }
     static Denied expired(Context c) {
+        if (quotaBlocked(c)) return new Denied(quotaMessage(c),true);
+        if (accountBlocked(c)) return new Denied(UiLanguage.text(c,
+                "Refresh the subscription to check access.", "Обновите подписку для проверки доступа."));
         try {
             String id = activeId(c);
             if (!id.isEmpty()) {
@@ -335,6 +367,7 @@ final class SubscriptionStore {
         try {
             writeEncrypted(bundleFile(c,id), doc.toString());
             writeEncrypted(urlFile(c,id), url);
+            prefs(c).edit().remove(quotaKey(id)).apply();
             MBoxEventLog.event(c,"SUB_SAVED");
         } catch (Exception e) { throw failure(c,Stage.SAVE,e); }
     }
@@ -358,7 +391,7 @@ final class SubscriptionStore {
             MBoxEventLog.event(c,"SUB_LOCAL_LIMIT");
             throw new Failure(UiLanguage.text(c,"Maximum of 12 subscriptions.","Максимум 12 подписок."));
         }
-        JSONObject doc = download(c,trimmed,false); // Authenticate/validate before touching storage.
+        JSONObject doc = existing.isEmpty() ? download(c,trimmed,false) : fetchSaved(c,existing,trimmed); // Authenticate/validate before touching storage.
         if (!existing.isEmpty()) {
             checkIdentity(c, existing, doc);
             save(c,existing,trimmed,doc);
@@ -390,7 +423,7 @@ final class SubscriptionStore {
     private static void refreshOne(Context c, String id) throws Exception {
         MBoxEventLog.event(c,"SUB_REFRESH");
         String url = getUrl(c,id);
-        JSONObject doc = download(c,url,false);
+        JSONObject doc = fetchSaved(c,id,url);
         checkIdentity(c,id,doc);
         save(c,id,url,doc);
     }
@@ -529,7 +562,7 @@ final class SubscriptionStore {
         File url = urlFile(c,id), bundle = bundleFile(c,id);
         if (!url.delete() || !bundle.delete()) throw new Exception("Не удалось удалить локальную подписку");
         if (!LEGACY.equals(id)) itemDir(c,id).delete();
-        prefs(c).edit().remove(endpointPref(id)).apply();
+        prefs(c).edit().remove(endpointPref(id)).remove(quotaKey(id)).apply();
     }
     // MBOX_BETA5_HOME_BRAND_HIERARCHY: subscription title > exit profile > account limits.
     static CharSequence homeHeading(Context c, String profileLine) {
@@ -557,6 +590,8 @@ final class SubscriptionStore {
         if (id.isEmpty()) return UiLanguage.text(c,
                 list.size() + " subscriptions · direct profile active",
                 list.size() + " подписок · активен прямой профиль");
+        if (quotaBlocked(c)) return quotaMessage(c);
+        if (accountBlocked(c)) return UiLanguage.text(c, "Limits need verification", "Лимиты требуют проверки");
         try {
             JSONObject account = cached(c,id).optJSONObject("account");
             if (account == null) return UiLanguage.text(c,

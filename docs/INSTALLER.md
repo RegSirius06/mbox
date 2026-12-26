@@ -42,3 +42,15 @@ Stop and retain the diagnostics privately. Match the backup with the installed r
 Choose **10**. Skip file replacement for routing changes only. Typing `SITE` enables replacement of managed files. Review the Caddy plan before applying it and preserve existing routes. Check `sudo mboxctl site status` and `sudo mboxctl site verify origin`. The command `sudo mboxctl site rollback` restores site files. Caddy routes are managed separately. [Shared host details](SERVER_QUICKSTART.md)
 
 With [billing periods](PERIODS.md), include MBOX_ACCESS_DIR in backups. Older Origin binaries cannot read version 2 records. Match data and software versions before rollback.
+
+## Coordinated Origin and QUIC upgrade before RC.4
+
+Use this procedure on an existing installation with one active gateway, `mbox-quic.service` or `mbox-native-quic.service`, running `/usr/local/bin/mbox-native-quic`. Keep independent SSH access outside this VPN. Take a VPS snapshot or consistent state backups using the previous section. Allow disk space for builds and backups.
+
+On Arch, review the Git index and run `bash tools/check-local.sh --full`. Run `bash tools/stage-stack.sh root@HOST` with an already verified SSH host key. It packages server sources from the index, checks SHA-256 on the VPS and runs the preflight. Uploaded sources remain in a private STAGE directory. This step does not restart services.
+
+Run the printed Apply command during a maintenance window. The command `python3 -B tools/upgrade-stack.py --apply` runs the Origin installer, replaces the production gateway separately and updates previously active subscriptions and admin services. Restarts interrupt connections. Remote REG.RU relay files, active Caddy routes, the staging gateway and certificates stay unchanged. Record BACKUP, QUIC_BACKUP and SUBSCRIPTIONS_BACKUP when present.
+
+Status checks process images, the UDP socket, local upstream TCP connectivity and signed Origin responses. Compare counters before and after a phone test. The probe_accepted counter records accepted probes. The open_accepted counter includes fresh and resumed registrations. Counters aggregate all clients since process startup. The open_busy counter counts only Origin admission failures. The gateway logs `GATEWAY_BUSY` at most once per second when it rejects an OPEN due to saturation. Two of the gateway’s 16 slots are reserved for OPEN. Origin reserves the smaller of two and one eighth of its limit rounded down.
+
+A failed gateway activation triggers an attempt to restore the previous gateway binary. To restore it manually from STAGE, run `python3 -B tools/upgrade-stack.py --restore-quic /root/mbox-quic-backup.XXXXXXXX` with your own backup path. For Origin, use option 9 after checking version compatibility. Check both services after rollback. Each stage is independent. A panel failure leaves the upgraded Origin installed. There is no automatic database or configuration rollback. Finish testing with a real phone over Wi-Fi and cellular.

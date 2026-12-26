@@ -37,7 +37,6 @@ import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Small control surface for one imported MBox profile. */
 public class MainActivity extends Activity {
     private static final int VPN_REQUEST = 1001;
     private static final int NOTIFICATION_REQUEST = 1002;
@@ -50,14 +49,20 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             refreshUi();
-            // Only refresh the visible Activity once per second.
             handler.postDelayed(this, 1000);
         }
     };
 
     private EditText link;
-    private TextView profile;
+    private TextView profile, provider;
     private TextView status;
+    private final Runnable phaseUpdate = this::refreshVisibleProgress;
+    private void refreshVisibleProgress() {
+        if (currentPage != Page.HOME || status == null || !hasWindowFocus()) return;
+        MBoxVpnService.State state = MBoxVpnService.getState();
+        if (state == MBoxVpnService.State.CONNECTED || !status.isClickable()) refreshUi();
+        else refreshProgress(state);
+    }
     private TextView subscriptionStatus;
     private boolean subscriptionConnecting;
     private boolean connectPending;
@@ -65,9 +70,9 @@ public class MainActivity extends Activity {
     private Button connectButton;
     private Button disconnectButton;
     private ImageButton reconnectButton;
+    private long reconnectEnabledAt;
     private Button updateProfileButton;
     private boolean compactUi;
-    // MBOX_BETA43_NATIVE_SCREENS: screens are real Activity content, not dialog windows.
     enum Page { HOME, SETTINGS, ADVANCED, PROFILES, PROFILE_PICKER, SUBSCRIPTIONS, LANGUAGE, DELETE_PROFILE, TRAFFIC, NOTIFICATIONS, NOTIFICATION_HELP }
     private Page currentPage = Page.HOME;
     private Page pickerReturnPage = Page.HOME;
@@ -102,9 +107,7 @@ public class MainActivity extends Activity {
             requestVpn();
         } else {
             handleIntent(incoming);
-            if (incoming == null || Intent.ACTION_MAIN.equals(incoming.getAction())) {
-                if (shouldOfferGuide()) { showGuide(); return; }
-            }
+            if (shouldOfferGuide(incoming)) { showGuide(); return; }
         }
         maybeRequestNotificationPermission();
     }
@@ -129,6 +132,7 @@ public class MainActivity extends Activity {
             return;
         }
         handleIntent(intent);
+        if (shouldOfferGuide(intent)) showGuide();
     }
 
     @Override
@@ -140,6 +144,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        ConnectionSteps.changed = () -> {
+            if (!handler.hasCallbacks(phaseUpdate)) handler.postDelayed(phaseUpdate, 100);
+        };
         handler.post(refreshTask);
         if (!guideVisible || guideOverlay == null || guideOverlay.getParent() == null) {
             if (currentPage == Page.NOTIFICATIONS) NotificationSettings.show(this);
@@ -156,6 +163,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        ConnectionSteps.changed = null;
+        handler.removeCallbacks(phaseUpdate);
         handler.removeCallbacks(refreshTask);
         super.onPause();
     }
@@ -169,24 +178,28 @@ public class MainActivity extends Activity {
     // MBOX_BETA43_UX_LANGUAGE: preference is app-local, without VPN restart.
     String ui(String english) { return UiLanguage.text(this, english); }
 
-    private boolean shouldOfferGuide() {
-        android.content.SharedPreferences p = getSharedPreferences("mbox-guide", MODE_PRIVATE);
-        if (p.getBoolean("seen", false)) return false;
+    private long packageUpdateTime() {
         try {
-            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            if (info.firstInstallTime != info.lastUpdateTime || ProfileStore.hasProfile(this)) {
-                p.edit().putBoolean("seen", true).apply();
-                return false;
-            }
-        } catch (PackageManager.NameNotFoundException impossible) { return false; }
-        return true;
+            return getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException unavailable) { return 0L; }
+    }
+
+    private boolean shouldOfferGuide(Intent intent) {
+        if (guideVisible || (intent != null && (!Intent.ACTION_MAIN.equals(intent.getAction())
+                || intent.getData() != null))) return false;
+        // A signed APK can replace another build with the same versionCode.
+        long update = packageUpdateTime();
+        return update > 0 && getSharedPreferences("mbox-guide", MODE_PRIVATE)
+                .getLong("seen_update", 0L) != update;
     }
 
     private void finishGuide() {
         guideVisible = false;
         cancelProfilePickerMeasurement();
         guideOverlay = null;
-        getSharedPreferences("mbox-guide", MODE_PRIVATE).edit().putBoolean("seen", true).apply();
+        long update = packageUpdateTime();
+        if (update > 0) getSharedPreferences("mbox-guide", MODE_PRIVATE).edit()
+                .putLong("seen_update", update).apply();
         buildUi();
         maybeRequestNotificationPermission();
     }
@@ -229,8 +242,8 @@ public class MainActivity extends Activity {
             String[] descriptions = {
                     UiLanguage.text(this, "Use the main button to start or stop the VPN.", "Главная кнопка включает и отключает VPN."),
                     UiLanguage.text(this, "Choose profile opens your saved connections.", "Нажмите «Выбрать профиль», чтобы открыть список сохранённых подключений."),
-                    UiLanguage.text(this, "Tap the two arrows to reconnect with the same profile. They appear while connected or recovering.",
-                            "Нажмите на две стрелки, чтобы переподключиться с тем же профилем. Кнопка появляется, когда VPN подключён или восстанавливает связь."),
+                    UiLanguage.text(this, "Tap the two arrows to reconnect with the same profile. Dimmed arrows mean a connection attempt is in progress or unavailable.",
+                            "Нажмите на две стрелки, чтобы переподключиться с тем же профилем. Если стрелки приглушены, дождитесь окончания попытки или появления сети."),
                     UiLanguage.text(this,
                             "Traffic statistics shows app usage on this device. Filter by time, transport or network. Clearing these figures does not reset the server quota.",
                             "В «Статистике трафика» виден расход приложений на этом устройстве. Выберите период, транспорт или сеть. Очистка статистики не сбрасывает лимит на сервере."),
@@ -522,7 +535,10 @@ public class MainActivity extends Activity {
 
         connectButton = new Button(this);
         connectButton.setText(ui("Connect"));
-        connectButton.setOnClickListener(v -> requestVpn());
+        connectButton.setOnClickListener(v -> {
+            if (MBoxVpnService.getState() == MBoxVpnService.State.STOPPED && SubscriptionStore.needsAccessCheck(this)) updateActiveProfile();
+            else requestVpn();
+        });
 
         disconnectButton = new Button(this);
         disconnectButton.setText(ui("Disconnect"));
@@ -596,14 +612,13 @@ public class MainActivity extends Activity {
 
             profile.setGravity(Gravity.CENTER);
             profile.setTextSize(14);
-            profile.setTextColor(Color.rgb(200, 213, 230));
-            subscriptionStatus.setTextColor(Color.rgb(139, 161, 182));
+            profile.setTextColor(getColor(R.color.mbox_text));
+            subscriptionStatus.setTextColor(getColor(R.color.mbox_muted));
             status.setGravity(Gravity.CENTER);
             status.setTextSize(19);
             status.setTypeface(null, Typeface.BOLD);
             status.setPadding(0, dp(12), 0, dp(8));
-            panel.addView(profile);
-            panel.addView(subscriptionStatus);
+            provider = ProfileActions.addHeading(this, panel, profile, subscriptionStatus);
             // Profile selector is one tap away; visible copy is "Choose profile", not "Choose location / profile".
             Button chooseLocation = new Button(this);
             chooseLocation.setAllCaps(false);
@@ -614,15 +629,16 @@ public class MainActivity extends Activity {
             reconnectButton = new ImageButton(this);
             reconnectButton.setOnClickListener(v -> {
                 MBoxVpnService.State state = MBoxVpnService.getState();
-                if (guideVisible || MBoxVpnService.paused() || (state != MBoxVpnService.State.CONNECTED &&
-                        state != MBoxVpnService.State.RECOVERING)) return;
+                if (guideVisible || MBoxVpnService.paused() || !ProfileActions.canReconnect(state)) return;
+                reconnectEnabledAt = android.os.SystemClock.uptimeMillis() + 1000;
                 v.setEnabled(false);
-                v.postDelayed(() -> v.setEnabled(true), 1000);
+                v.postDelayed(this::refreshUi, 1000);
                 try { startService(new Intent(this, MBoxVpnService.class).setAction(MBoxVpnService.ACTION_RECONNECT)); }
                 catch (RuntimeException unavailable) { uiMessage = "Could not start VPN service"; refreshUi(); }
             });
             animatePress(reconnectButton);
             ProfileActions.add(this, panel, chooseLocation, reconnectButton);
+            ProfileActions.configureStatus(this, status);
             panel.addView(status);
             LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(-1, -2);
             panelParams.topMargin = dp(42);
@@ -647,8 +663,7 @@ public class MainActivity extends Activity {
             disconnectButton.setTextColor(getColor(R.color.mbox_on_stop_bg));
             disconnectButton.setAllCaps(false);
             disconnectButton.setTextSize(17);
-            root.addView(connectButton, new LinearLayout.LayoutParams(-1, dp(60)));
-            root.addView(disconnectButton, new LinearLayout.LayoutParams(-1, dp(60)));
+            ProfileActions.addButtons(this, root, connectButton, disconnectButton);
             animatePress(connectButton);
             animatePress(disconnectButton);
             animatePress(chooseLocation);
@@ -1836,11 +1851,10 @@ public class MainActivity extends Activity {
         }
     }
     void refreshUi() {
-        // Rate-limited release discovery on the physical network.
         ReleaseUpdates.maybeCheck(this);
         if (currentPage == Page.HOME) updates.refresh();
         boolean hasProfile = ProfileStore.hasProfile(this);
-        profile.setText(SubscriptionStore.homeHeading(this, hasProfile ? ui("Profile: ") + ProfileStore.profileName(this) : ui("No profile")));
+        ProfileActions.bindHeading(compactUi ? provider : null, profile, SubscriptionStore.homeHeading(this, hasProfile ? ui("Profile: ") + ProfileStore.profileName(this) : ui("No profile")));
         subscriptionStatus.setText(SubscriptionStore.summary(this));
         if (updateProfileButton != null) {
             String action = subscriptionConnecting ? "Updating profile…"
@@ -1855,32 +1869,22 @@ public class MainActivity extends Activity {
                 android.os.SystemClock.elapsedRealtime() - connectRequestedAt > 8000)) {
             connectPending = false;
         }
+        boolean checkAccess = vpnState == MBoxVpnService.State.STOPPED && SubscriptionStore.needsAccessCheck(this);
+        if (compactUi) ProfileActions.prepareStatus(status, vpnState);
         switch (vpnState) {
             case DISCONNECTED:
                 status.setText(ui("Waiting for physical network…"));
                 break;
             case CONNECTING:
-                String transport = MBoxVpnService.getActiveTransport();
-                String phase = UiLanguage.message(this, MBoxVpnService.getConnectionPhase());
-                status.setText((transport.isEmpty()
-                        ? UiLanguage.text(this, "Connecting…", "Подключение…")
-                        : ui("Connecting via ") + transport)
-                        + (phase.isEmpty() ? "" : "\n" + phase));
-                break;
             case VERIFYING:
-                status.setText(ui("Verifying remote ") + MBoxVpnService.getActiveTransport() +
-                        ui(" session…\n") + UiLanguage.message(this, MBoxVpnService.getConnectionPhase()));
-                break;
             case RECOVERING:
-                status.setText(ui("Recovering ") + MBoxVpnService.getActiveTransport() +
-                        "\n" + UiLanguage.message(this, MBoxVpnService.getConnectionPhase()) +
-                        (MBoxVpnService.getLastError().isEmpty() ? "" : "\n" + ui("Cause: ") + UiLanguage.message(this, MBoxVpnService.getLastError())));
+                refreshProgress(vpnState);
                 break;
             case CONNECTED:
                 status.setText(ui("Connected via ") + MBoxVpnService.getActiveTransport());
                 break;
             case FAILED:
-                status.setText(ui("Error: ") + UiLanguage.message(this, MBoxVpnService.getLastError()));
+                ProfileActions.failed(this, status, UiLanguage.message(this, MBoxVpnService.getLastError()));
                 break;
             case SWITCHING:
                 status.setText(ui("Switching VPN profile…"));
@@ -1892,6 +1896,8 @@ public class MainActivity extends Activity {
             default:
                 if (MBoxVpnService.paused()) {
                     status.setText(UiLanguage.text(this,"Paused · Lockdown blocks traffic","Пауза · Lockdown блокирует трафик"));
+                } else if (checkAccess) {
+                    ProfileActions.failed(this, status, SubscriptionStore.quotaBlocked(this) ? SubscriptionStore.quotaMessage(this) : QuotaRetry.accountMessage(this));
                 } else if (!uiMessage.isEmpty()) {
                     status.setText(UiLanguage.message(this, uiMessage));
                 } else if (!hasProfile) {
@@ -1901,17 +1907,14 @@ public class MainActivity extends Activity {
                 }
                 break;
         }
-        // Reflect the live transport state without adding a separate UI model.
         status.setTextColor(vpnState == MBoxVpnService.State.CONNECTED
                 ? getColor(R.color.mbox_accent)
-                : vpnState == MBoxVpnService.State.FAILED
-                ? Color.rgb(250, 150, 150)
-                : Color.rgb(238, 243, 249));
+                : vpnState == MBoxVpnService.State.FAILED || checkAccess
+                ? ProfileActions.errorColor(this) : getColor(R.color.mbox_text));
         disconnectButton.setText(ui(vpnState == MBoxVpnService.State.STOPPING
                 ? "Disconnecting…" : vpnState == MBoxVpnService.State.CONNECTED
                 ? "Disconnect" : "Stop connection"));
-        connectButton.setText(connectPending ? ui("Starting…") :
-                vpnState == MBoxVpnService.State.FAILED ? ui("Retry") : ui("Connect"));
+        if (vpnState == MBoxVpnService.State.FAILED) disconnectButton.setText(UiLanguage.text(this,"Stop","Стоп"));
         connectButton.setEnabled(!subscriptionConnecting && !connectPending &&
                 vpnState != MBoxVpnService.State.STOPPING &&
                 vpnState != MBoxVpnService.State.SWITCHING &&
@@ -1927,7 +1930,7 @@ public class MainActivity extends Activity {
                 vpnState == MBoxVpnService.State.CONNECTED ||
                 vpnState == MBoxVpnService.State.FAILED);
         String connectLabel = connectPending ? ui("Starting…") : !hasProfile ? ui("Choose profile") :
-                vpnState == MBoxVpnService.State.FAILED ? ui("Retry") : ui("Connect");
+                checkAccess ? UiLanguage.text(this, "Check access", "Проверить доступ") : ui("Connect");
         if (!connectLabel.contentEquals(connectButton.getText())) connectButton.setText(connectLabel);
         if (compactUi) {
             boolean running = vpnState == MBoxVpnService.State.STOPPING ||
@@ -1940,16 +1943,13 @@ public class MainActivity extends Activity {
                     vpnState == MBoxVpnService.State.FAILED;
             // Keep the spotlight target measurable even on a fresh install with no VPN.
             boolean previewReconnect = guideVisible && guideStep == 3;
-            boolean canReconnect = !MBoxVpnService.paused() && (vpnState == MBoxVpnService.State.CONNECTED ||
-                    vpnState == MBoxVpnService.State.RECOVERING);
-            reconnectButton.setVisibility(previewReconnect || canReconnect ? View.VISIBLE : View.GONE);
+            boolean canReconnect = !MBoxVpnService.paused() && ProfileActions.canReconnect(vpnState);
+            reconnectButton.setVisibility(previewReconnect || running ? View.VISIBLE : View.GONE);
+            boolean enabled = canReconnect && !guideVisible && android.os.SystemClock.uptimeMillis() >= reconnectEnabledAt;
+            reconnectButton.setEnabled(enabled);
+            reconnectButton.setAlpha(enabled || previewReconnect ? 1f : 0.45f);
             connectButton.setVisibility(running ? View.GONE : View.VISIBLE);
-            disconnectButton.setVisibility(running || vpnState == MBoxVpnService.State.FAILED
-                    ? View.VISIBLE : View.GONE);
-            if (vpnState == MBoxVpnService.State.FAILED) {
-                // Terminal failure is the one case where Retry and Stop are both needed.
-                connectButton.setVisibility(View.VISIBLE);
-            }
+            disconnectButton.setVisibility(running ? View.VISIBLE : View.GONE);
         }
     }
     private void maybeRequestNotificationPermission() {
@@ -1957,5 +1957,13 @@ public class MainActivity extends Activity {
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_REQUEST);
         }
+    }
+
+    private void refreshProgress(MBoxVpnService.State vpnState) {
+        if (!ProfileActions.inProgress(vpnState)) return;
+        String phase = UiLanguage.message(this, MBoxVpnService.getConnectionPhase());
+        String error = vpnState == MBoxVpnService.State.RECOVERING ? MBoxVpnService.getLastError() : "";
+        ProfileActions.progress(this, status, vpnState, phase,
+                error.isEmpty() ? "" : ui("Cause: ") + UiLanguage.message(this, error));
     }
 }

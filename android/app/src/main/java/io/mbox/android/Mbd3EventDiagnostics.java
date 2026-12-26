@@ -7,7 +7,18 @@ import java.util.regex.Pattern;
 /** Per-core, fixed-label diagnostics. Never persist raw core output or session IDs. */
 final class Mbd3EventDiagnostics {
     private static final String PREFIX = "^(?:\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2} )?NET stage=MBD3 code=";
-    private static final Pattern MARKER = Pattern.compile(PREFIX + "(APTCP_BOUND|(?:OPEN|RESUME|PREFLIGHT)_(?:OK|FAILED)_(?:QUIC|HTTPS)|PASSIVE_WAIT|PASSIVE_RESUME|PLANNED_SWITCH|CARRIER_LOST|CARRIER_RESUMED|MANUAL_RECONNECT|AUTO_RECONNECT|RECOVERY_WAKE_RETRY|STANDBY_(?:READY|USED|DROPPED|OPEN_FAILED|DOWN_FAILED)_(?:QUIC|HTTPS)|RECOVERY_WINDOW index=[1-5]|RECOVERY_PAUSE seconds=(?:10|30|60|120))$");
+    private static final Pattern MARKER = Pattern.compile(PREFIX + "(APTCP_BOUND|PREFLIGHT_DEADLINE|"
+            + "PREFLIGHT_(?:BUILD|EXCHANGE|HTTP_[1-5][0-9]{2}|REPLY)_(?:QUIC|HTTPS)|(?:OPEN|RESUME|PREFLIGHT)_(?:OK|FAILED)_(?:QUIC|HTTPS)|PASSIVE_WAIT|PASSIVE_RESUME|PLANNED_SWITCH|CARRIER_LOST|CARRIER_RESUMED|MANUAL_RECONNECT|AUTO_RECONNECT|RECOVERY_WAKE_RETRY|STANDBY_(?:READY|USED|DROPPED|OPEN_FAILED|DOWN_FAILED)_(?:QUIC|HTTPS)|RECOVERY_WINDOW index=[1-5]|RECOVERY_PAUSE seconds=(?:10|30|60|120))$");
+    private static final Pattern QUIC_START = Pattern.compile("^(?:\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2} )?"
+            + "QUIC_DIAG stage=START code=(SECOND_SOCKET|PRIMARY_OK|SMALL_OK|FAILED)$");
+    static String quicStart(String line) {
+        if (line == null || line.length() > 128) return null;
+        Matcher m = QUIC_START.matcher(line);
+        return m.matches() ? "QUIC_HANDSHAKE_" + m.group(1) : null;
+    }
+    // Exact diagnostic emitted by client/streams.go for a denied logical OPEN.
+    private static final Pattern ACCOUNT = Pattern.compile("^(?:\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2} )?STREAM [1-9][0-9]{0,9} server error: account limit\\z");
+    private boolean accountReported;
     private final Consumer<String> event;
     private long lostAt = -1, generation;
     private String path;
@@ -17,6 +28,11 @@ final class Mbd3EventDiagnostics {
 
     void accept(String line, long now) {
         if (line == null || line.length() > 128) return;
+        if (!accountReported && ACCOUNT.matcher(line).matches()) {
+            accountReported = true;
+            event.accept("MBD3_ACCOUNT_LIMIT");
+            return;
+        }
         Matcher m = MARKER.matcher(line);
         if (!m.matches()) return;
         String marker = m.group(1);

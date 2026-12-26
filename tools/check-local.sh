@@ -70,9 +70,12 @@ python3 tools/check-release-docs.py
 python3 tools/build-handbook.py
 if [[ $mode == --quick ]]; then exit 0; fi
 go version
-unformatted=$(gofmt -l server/access.go server/access_period.go server/access_period_test.go)
+unformatted=$(gofmt -l client/mbd3_paths{,_test}.go native-quic/protected_dial{,_test}.go server/access.go server/access_period.go server/access_period_test.go)
 if [[ -n $unformatted ]]; then echo "gofmt required: $unformatted" >&2; exit 1; fi
+(cd common/originauth && go test -race -count=1 .)
 go vet ./server
 go test -race -count=1 ./server
+go test -race -count=1 ./client
+(cd native-quic && go test -race -count=1 .)
 python3 -m pytest -q tests
 (cd android && ./gradlew :app:testDebugUnitTest --tests io.mbox.android.SubscriptionCompatibilityTest && ./gradlew :app:lintRelease)

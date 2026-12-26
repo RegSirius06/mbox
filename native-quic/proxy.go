@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -68,19 +69,30 @@ func validRequest(r *http.Request, paths originPaths) bool {
 // Both sides use the same bounded proxy. The VPS signs each request for the
 // existing origin admission gate; the client never receives that secret.
 func makeProxyHandler(target *url.URL, paths originPaths, secret []byte, client *http.Client) http.Handler {
-	slots := make(chan struct{}, maxConcurrent)
+	slots := originauth.NewRequestSlots(maxConcurrent)
+	var lastOpenBusy atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !validRequest(r, paths) {
 			http.NotFound(w, r)
 			return
 		}
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		default:
+		open := r.Method == http.MethodPost && r.URL.Path == paths.open
+		release := slots.Try(open)
+		if release == nil {
+			if open && secret != nil {
+				now, last := time.Now().Unix(), lastOpenBusy.Load()
+				if now > last && lastOpenBusy.CompareAndSwap(last, now) {
+					fmt.Fprintln(os.Stderr, "QUIC_DIAG stage=OPEN code=GATEWAY_BUSY")
+				}
+			}
+			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
+		}
+		defer release()
+		if open {
+			r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		}
 		body, err := readBounded(r.Body)
 		if err != nil {

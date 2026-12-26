@@ -41,6 +41,7 @@ site_setup() {
   if [[ "$choice" == SITE ]]; then pick_site; set_site; fi
   python3 "$ROOT/tools/mbox-web.py"
 }
+if [[ $# == 1 && $1 == --setup-reg-ru ]]; then exec mboxctl relay setup; fi
 if [[ $# == 1 && $1 == --site-setup ]]; then site_setup; exit; fi
 # Relay-only installation is deliberately separate from origin and TLS.
 if [[ $# == 1 && $1 == --relay-only ]]; then
@@ -64,6 +65,7 @@ usage() {
 Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|--fresh-install|--relay-only|--experimental|--deploy-relay|--restore-backup
   --experimental    Separate Origin in /opt/mbox-lab (or custom staging root); no production changes.
   --relay-only      Build/test/install local Relay and CLI; no services restarted, no REG.RU upload.
+  --setup-reg-ru    Check and configure REG.RU for an installed Origin.
   --site-setup      Install or replace the VPS site or integrate an existing HTTPS host.
   --deploy-relay    Deploy local relay to REG.RU after preview and confirmation; no Origin restart.
   --restore-backup  Restore Origin software from a local installer backup; preserve current state.
@@ -93,6 +95,7 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
   printf '  8) Deploy relay to REG.RU (preview + explicit confirmation)\n'
   printf '  9) Restore Origin software backup (keeps current users/config; restarts VPN)\n'
   printf ' 10) Install or replace website / integrate existing HTTPS host\n'
+  printf ' 11) REG.RU setup and checks (SSH, HTTPS, sites, monitoring, rotation)\n'
   printf '  0) Exit without changes\n'
   read -r -p 'Choose [0]: ' choice
   case "${choice:-0}" in
@@ -109,6 +112,7 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
     8) exec bash "$ROOT/tools/relay-setup.sh" --saved-or-new ;;
     9) exec python3 "$ROOT/tools/restore-origin.py" ;;
     10) site_setup; exit ;;
+    11) exec mboxctl relay setup ;;
     0) echo 'No changes.'; exit 0 ;;
     *) echo 'Unknown selection. Nothing changed.' >&2; exit 2 ;;
   esac
@@ -156,7 +160,7 @@ grep -Fq "mboxctl $source_version" "$ROOT/tools/mboxctl/mboxctl.py" || {
   echo "CLI version differs from VERSION; refusing mixed release" >&2; exit 1;
 }
 
-for path in server client relay deploy/systemd/mbox-access-origin.conf deploy/systemd/mbox-access-issuer.conf tools/mbox-web.py tools/install-sites.sh tools/mbox-site.py tools/mbox-subscription/caddy_route.py deploy/five-sites.zip tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer tools/mbox-relay-rotation.py deploy/systemd/mbox-relay-rotation.service deploy/systemd/mbox-relay-rotation.timer; do
+for path in server client relay deploy/systemd/mbox-access-origin.conf deploy/systemd/mbox-access-issuer.conf tools/mbox-web.py tools/install-sites.sh tools/mbox-site.py tools/mbox-subscription/caddy_route.py deploy/five-sites.zip tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer tools/mbox-relay-rotation.py tools/setup-rotation-key.py tools/mbox-relay-setup.py tools/mbox-admin/setup-relay-monitor.py tools/mbox-admin/relay_monitor_remote.py deploy/systemd/mbox-relay-rotation.service deploy/systemd/mbox-relay-rotation.timer; do
   [[ -e "$ROOT/$path" ]] || { echo "Missing repository component: $path" >&2; exit 1; }
 done
 
@@ -333,6 +337,8 @@ PYBACKUP
   install -m 0644 "$ROOT/deploy/systemd/mbox-admin.service" /etc/systemd/system/mbox-admin.service
   install -d -m 0755 /usr/local/lib/mbox
   install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+  install -m 0755 "$ROOT/tools/setup-rotation-key.py" /usr/local/lib/mbox/setup-rotation-key.py
+  install -m 0644 "$ROOT/tools/mbox-relay-setup.py" "$ROOT/tools/mbox-admin/setup-relay-monitor.py" "$ROOT/tools/mbox-admin/relay_monitor_remote.py" /usr/local/lib/mbox/
   install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
   install -m 0755 "$ROOT/tools/mbox-admin/mbox_admin.py" /usr/local/lib/mbox-admin/mbox_admin.py
   install -m 0644 "$ROOT/tools/mbox-admin/config_ui.py" /usr/local/lib/mbox-admin/config_ui.py
@@ -392,6 +398,8 @@ if (( WITH_ADMIN )); then
   mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
   install -d -m 0755 /usr/local/lib/mbox
   install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+  install -m 0755 "$ROOT/tools/setup-rotation-key.py" /usr/local/lib/mbox/setup-rotation-key.py
+  install -m 0644 "$ROOT/tools/mbox-relay-setup.py" "$ROOT/tools/mbox-admin/setup-relay-monitor.py" "$ROOT/tools/mbox-admin/relay_monitor_remote.py" /usr/local/lib/mbox/
   install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
   install -m 0755 "$ROOT/tools/mbox-admin/mbox_admin.py" /usr/local/lib/mbox-admin/mbox_admin.py
   install -m 0644 "$ROOT/tools/mbox-admin/config_ui.py" /usr/local/lib/mbox-admin/config_ui.py
@@ -509,6 +517,8 @@ mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
 install -m 0755 "$BUILD_DIR/relay.fcgi" /usr/local/lib/mbox/relay.fcgi
 # Existing explicit schedules take precedence over defaults.
 install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+install -m 0755 "$ROOT/tools/setup-rotation-key.py" /usr/local/lib/mbox/setup-rotation-key.py
+install -m 0644 "$ROOT/tools/mbox-relay-setup.py" "$ROOT/tools/mbox-admin/setup-relay-monitor.py" "$ROOT/tools/mbox-admin/relay_monitor_remote.py" /usr/local/lib/mbox/
 install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
 install -m 0644 "$ROOT/deploy/regru/site/index.html" /usr/local/share/mbox/regru-site/index.html
 install -m 0644 "$ROOT/deploy/regru/site/404.html" /usr/local/share/mbox/regru-site/404.html
@@ -576,7 +586,7 @@ if (( FRESH_INSTALL )); then
   printf '\nREG.RU shared-host FastCGI relay is optional.\n'
   read -r -p 'Configure and deploy relay now? [y/N] ' relay_answer
   case "${relay_answer,,}" in
-    y|yes) bash "$ROOT/tools/relay-setup.sh" ;;
+    y|yes) mboxctl relay setup ;;
     *) echo 'Relay deployment skipped; origin installation complete.' ;;
   esac
   fi

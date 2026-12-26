@@ -196,14 +196,25 @@ func (m *mbd3PathManager) probe(ctx context.Context, c mbd3Candidate) (result er
 	}()
 	body, hs, err := buildOpenRequestWithKeys(deviceID, m.psk, m.pub, "", [32]byte{}, true)
 	if err != nil {
+		log.Printf("NET stage=MBD3 code=PREFLIGHT_BUILD_%s", c.path)
 		return err
 	}
 	t := &tunnel{http: c.http}
 	reply, status, err := t.requestOpenContext(ctx, "POST", base+camouflage.OpenPath, body)
 	if err != nil || status != http.StatusOK {
+		if ctx.Err() == nil {
+			if status >= 100 && status < 600 && status != http.StatusOK {
+				log.Printf("NET stage=MBD3 code=PREFLIGHT_HTTP_%d_%s", status, c.path)
+			} else {
+				log.Printf("NET stage=MBD3 code=PREFLIGHT_EXCHANGE_%s", c.path)
+			}
+		}
 		return errors.New("MBD3 candidate unavailable")
 	}
 	_, _, err = finishClientHandshake(hs, reply)
+	if err != nil {
+		log.Printf("NET stage=MBD3 code=PREFLIGHT_REPLY_%s", c.path)
+	}
 	return err
 }
 
@@ -225,6 +236,7 @@ func raceMBD3Recovery(ctx context.Context, candidates []mbd3Candidate, probe fun
 // cannot win. QUIC has priority unless its last real OPEN/RESUME failed.
 func selectCarrier(parent context.Context, cs []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, avoid string, budget time.Duration) (winner mbd3Candidate, err error) {
 	ctx, cancel := context.WithTimeout(parent, budget)
+	deadline, _ := ctx.Deadline()
 	type sample struct {
 		candidate mbd3Candidate
 		ms        int64
@@ -234,7 +246,7 @@ func selectCarrier(parent context.Context, cs []mbd3Candidate, probe func(contex
 		go func(c mbd3Candidate) {
 			start := time.Now()
 			ms := int64(-1)
-			if probe(ctx, c) == nil && ctx.Err() == nil {
+			if probe(ctx, c) == nil && ctx.Err() == nil && time.Now().Before(deadline) {
 				ms = time.Since(start).Milliseconds()
 			}
 			results <- sample{c, ms}
@@ -251,15 +263,22 @@ func selectCarrier(parent context.Context, cs []mbd3Candidate, probe func(contex
 	readings := map[string]int64{"QUIC": -1, "HTTPS": -1}
 collect:
 	for range cs {
+		var r sample
 		select {
+		case r = <-results:
 		case <-ctx.Done():
-			break collect
-		case r := <-results:
-			c := r.candidate
-			readings[c.path] = r.ms
-			if r.ms >= 0 && (winner.http == nil || (c.path != avoid && (winner.path == avoid || c.path == "QUIC"))) {
-				winner = c
+			// A timely authenticated result can already be queued when the
+			// timer wins select. Drain ready samples without extending the budget.
+			select {
+			case r = <-results:
+			default:
+				break collect
 			}
+		}
+		c := r.candidate
+		readings[c.path] = r.ms
+		if r.ms >= 0 && (winner.http == nil || (c.path != avoid && (winner.path == avoid || c.path == "QUIC"))) {
+			winner = c
 		}
 	}
 	if parent.Err() != nil {
@@ -269,6 +288,10 @@ collect:
 		log.Printf("NET stage=MBD3 code=PATH_RTT path=%s ms=%d", name, readings[name])
 	}
 	if winner.http == nil {
+		// Workers can still be unwinding when the caller exits on a failed cold start.
+		if ctx.Err() == context.DeadlineExceeded {
+			log.Print("NET stage=MBD3 code=PREFLIGHT_DEADLINE")
+		}
 		return mbd3Candidate{}, errors.New("MBD3 no authenticated carrier")
 	}
 	return winner, nil
