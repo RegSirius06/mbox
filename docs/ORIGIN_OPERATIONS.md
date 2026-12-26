@@ -1,12 +1,13 @@
-# Origin operations handbook — MBox 1.0.0-rc.1
+# Origin operations handbook — MBox 1.0.0
 
 [Русский](ru/ORIGIN_OPERATIONS.md) · [Documentation](README.md) · [CLI reference](MBOXCTL_REFERENCE.md) · [Tools](TOOLS_REFERENCE.md)
+
 
 ## 1. Scope and compatibility
 
 Origin is the trusted server endpoint of the MBox tunnel. It authenticates clients, manages logical MBD3 sessions and their physical carriers, enforces account/resource policy and forwards traffic to configured SOCKS5 exits. A FastCGI relay and a QUIC gateway are optional ingress components; neither is an exit or a trusted issuer of client credentials. An administrator-controlled Linux host, its OS and local egress are trusted. Do not expose administration or unauthenticated SOCKS listeners to the public network.
 
-RC.1 introduces an incompatible cryptographic protocol revision (Noise prologue, control-key derivation, authenticated control and resume binding). MBD3 support in beta.5.2 alone does not make it compatible. Update the client and Origin together; the beta clients and final RC.1 Origin are not a supported combination in either direction. Keep existing accounts, server key pair, PSKs, subscription tokens, explicit egress IDs and TLS trust unless independently rotating them. Wire compatibility is distinct from subscription JSON v2 and Android package/signing compatibility. See [migration](RC1_MBD3_ONLY.md) and [security](../security/README.md).
+1.0.0 retains the MBD3-only path and the hardened Noise/BIND/RESUME protocol integration introduced earlier; it does not restore MBD1/MBD2 fallback. Do not infer compatibility with earlier beta clients from their MBD3 support. Update the client and Origin as a coordinated, tested pair. Preserve accounts, server key pair, PSKs, subscription tokens, explicit egress IDs and TLS trust unless independently rotating them. Wire generation, subscription JSON v2 and Android package/signing identity are separate version dimensions. The historical [migration guide](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC1_MBD3_ONLY.md) remains relevant to the migration from beta builds; see also [security](../security/README.md).
 
 ## 2. Prerequisites and component inventory
 
@@ -29,11 +30,12 @@ Paths can be customized in an isolated installation. Inspect `systemctl show` an
 
 ## 3. Fresh installation on a new VPS
 
-Obtain the release source, verify the release identity, then run from the source directory on the VPS. For an unpublished candidate, use the reviewed commit rather than assuming a tag exists. After publication the `v1.0.0-rc.1` tag is the intended release reference. For example, on a fresh machine after publication:
+Obtain the release source, verify the release identity, then run from the source directory on the VPS. For an unpublished candidate, use the reviewed commit rather than assuming a tag exists. The 1.0.0 tag is not assumed to exist until publication; use the exact reviewed commit recorded by the release checklist. For example, on a fresh machine after publication:
 
 ```bash
-git clone --branch v1.0.0-rc.1 --single-branch https://github.com/RegSirius06/mbox.git mbox
+git clone https://github.com/RegSirius06/mbox.git mbox
 cd mbox
+git checkout --detach ebbb5a9e6e657f11d6271e8b4d1001dcccb7590c
 ```
 
 Before publication use a trusted exact commit instead of the tag (ordinary clone, then `git checkout --detach COMMIT`). If transferring source from a workstation, transfer the full selected commit tree including local Go modules and `third_party`, not just `install.sh` or `server/`. Do not include signing keys, local config, working credentials or built artifacts in a source archive.
@@ -71,11 +73,11 @@ sudo mboxctl resources
 sudo systemctl status mbox-server --no-pager
 ```
 
-Configure the local egress according to [SOCKS routing](SINGBOX.md), then install the admin/subscription service if wanted (section 6). Configure and validate public TLS/ingress using the dedicated guides: [shared hosting](REG_RU_SHARED_HOSTING.md), [native QUIC](../native-quic/README.md), [QUIC domain TLS](QUIC_DOMAIN_TLS.md), [TLS rotation](QUIC_TLS_ROTATION.md). Check each actual service, not just Origin. An unauthenticated relay probe returning 404 checks reachability only. Test a real signed RC.1 client with a valid profile and confirm the intended exit address. The RC.1 lab did not establish a fresh-install pass on a clean VPS merely by running the script's preflight; see [status](STATUS.md).
+Configure the local egress according to [SOCKS routing](SINGBOX.md), then install the admin/subscription service if wanted (section 6). Configure and validate public TLS/ingress using the dedicated guides: [shared hosting](REG_RU_SHARED_HOSTING.md), [native QUIC](../native-quic/README.md), [QUIC domain TLS](QUIC_DOMAIN_TLS.md), [TLS rotation](QUIC_TLS_ROTATION.md). Check each actual service, not just Origin. An unauthenticated relay probe returning 404 checks reachability only. Test a signed 1.0.0 client with a valid profile and confirm the intended exit address. For recorded installer evidence, see [Earlier Origin installation tests](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_ORIGIN_INSTALL_ACCEPTANCE.md). A dependency preflight is not a successful clean installation test.
 
 ## 4. Upgrading an existing deployment
 
-Prepare both matched signed Android APKs and the server source/binary before the maintenance window. Save old APK, old binaries, keys, configuration, a verified SQLite snapshot, subscription data and service units/drop-ins. Warn users of the incompatibility. Ensure console/SSH access independent of the VPN. Active tunnels will be interrupted; do not rely on APTCP to survive an Origin process restart.
+Prepare the matching signed Android APK and the server source/binary before the maintenance window. Save old APK, old binaries, keys, configuration, a verified SQLite snapshot, subscription data and service units/drop-ins. Warn users of the incompatibility. Ensure console/SSH access independent of the VPN. Active tunnels will be interrupted; do not rely on APTCP to survive an Origin process restart.
 
 ```bash
 sudo mboxctl status
@@ -102,28 +104,6 @@ sudo mboxctl doctor
 ```
 
 Or choose menu item 5. This path builds and installs Origin, CLI, local client/key/link tools and local relay; upgrades/migrates configuration and renders runtime config; preserves the existing Origin systemd unit and DATAGRAM ACL hooks; leaves existing QUIC services and remote relay unchanged. It stages renewal tooling without enabling it. Save the printed `BACKUP` directory. Item 9 can roll back software from this backup within the same release; full state recovery remains a manual operation.
-
-### B. Narrow update from a Linux workstation (the RC.1 field-tested path)
-
-Use this only for an existing root-managed Origin on a compatible target. The target host key must already be independently verified and in SSH known_hosts. For an x86-64 Linux VPS, from the reviewed checkout:
-
-```bash
-mkdir -p dist/vps
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 \
-  go build -trimpath -ldflags='-s -w' -o dist/vps/mbox-server ./server
-go version -m dist/vps/mbox-server
-(cd dist/vps && sha256sum mbox-server > mbox-server.sha256 && sha256sum -c mbox-server.sha256)
-read -r -p 'Origin SSH (root@HOST): ' ORIGIN
-bash tools/deploy-origin-root.sh --host "$ORIGIN"
-```
-
-Compare the embedded VCS revision to the intended source, require a clean build, and check target architecture. The default script invocation is a read-only SSH preflight. Only when ready:
-
-```bash
-bash tools/deploy-origin-root.sh --host "$ORIGIN" --apply
-```
-
-The script creates a private remote staging directory, copies **only** the binary and CLI, checks their SHA-256, runs `mboxctl backup create` (including test restore), saves previous executables under `/root/mbox-rollback.*`, replaces binaries, restarts Origin, runs `doctor`, and checks the hash of `/proc/<MainPID>/exe` and installed executables. On failure it attempts to restore the previous executables and restart. It is not a full deployment/configuration migration tool; do not use it to create a fresh server or to change subscription/admin/QUIC/relay versions. On success retain the rollback path.
 
 ## 5. Post-update and rollback
 

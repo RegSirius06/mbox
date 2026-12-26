@@ -1,0 +1,239 @@
+theory MBox_RC2_Data_Plane_Contract
+begin
+
+builtins: symmetric-encryption
+functions: mac/2, trunc24/1
+
+/*
+  Conditional post-Noise key-output interface, not a Noise handshake proof.
+  Every carrier has a fresh SID, two distinct fresh split keys, and a fresh
+  control key. The initial SID is the root SID; resumed carriers share that
+  root but have independent key outputs. Registration is deliberately not
+  gated by Bind/Resume in this theory. It says nothing about authorization
+  of an endpoint or candidate. No plaintext release by honest endpoints.
+*/
+rule ImportInitialCarrier:
+  [ Fr(~sid), Fr(~ck), Fr(~up), Fr(~down) ]
+  --[ CarrierImported(~sid,~sid,~ck,~up,~down),
+      SplitImported(~sid,~sid,'up',~up),
+      SplitImported(~sid,~sid,'down',~down) ]->
+  [ !LogicalRoot(~sid), !ControlKey(~sid,~sid,~ck),
+    !SplitKey(~sid,~sid,'up',~up),
+    !SplitKey(~sid,~sid,'down',~down), Out(~sid) ]
+
+rule ImportResumedCarrier:
+  [ !LogicalRoot(root), Fr(~sid), Fr(~ck), Fr(~up), Fr(~down) ]
+  --[ CarrierImported(root,~sid,~ck,~up,~down),
+      SplitImported(root,~sid,'up',~up),
+      SplitImported(root,~sid,'down',~down) ]->
+  [ !ControlKey(root,~sid,~ck),
+    !SplitKey(root,~sid,'up',~up),
+    !SplitKey(root,~sid,'down',~down), Out(~sid) ]
+
+/* The public epoch is a symbolic name. This rule allows repeated
+   construction of an identical context; it does not allocate epochs or
+   enforce the real uint32 bound. HMAC inputs use ideal tagged tuples. */
+rule InstallUDPContext:
+  let seed = mac(k,'MBOX-NOISE-DATAGRAM-EXPORT-V1-NUL')
+      dk = mac(seed,<'MBOX-DATAGRAM-V1-NUL','aead',dir,ep,sid>)
+  in
+  [ !SplitKey(root,sid,dir,k), In(ep) ]
+  --[ UDPContext(root,sid,dir,ep,k,seed,dk) ]->
+  [ !UDPKey(root,sid,dir,ep,k,seed,dk) ]
+
+rule RevealControl:
+  [ !ControlKey(root,sid,ck) ]
+  --[ ControlRevealed(root,sid,ck) ]-> [ Out(ck) ]
+
+rule RevealSplit:
+  [ !SplitKey(root,sid,dir,k) ]
+  --[ SplitRevealed(root,sid,dir,k) ]-> [ Out(k) ]
+
+rule RevealExporter:
+  let seed = mac(k,'MBOX-NOISE-DATAGRAM-EXPORT-V1-NUL')
+  in
+  [ !SplitKey(root,sid,dir,k) ]
+  --[ ExporterRevealed(root,sid,dir,k,seed) ]-> [ Out(seed) ]
+
+rule RevealUDPKey:
+  [ !UDPKey(root,sid,dir,ep,k,seed,dk) ]
+  --[ UDPKeyRevealed(root,sid,dir,ep,k,seed,dk) ]-> [ Out(dk) ]
+
+/* Broad public MAC oracle for the separate control key; includes all root
+   Bind/Resume and HTTP labels at this abstraction. The data exporter is
+   never an arbitrary MAC oracle. */
+rule EmitControlMAC:
+  [ !ControlKey(root,sid,ck), In(x) ]
+  --[ ]-> [ Out(mac(ck,x)) ]
+
+/* Expose the actual purpose separation of attach (UP seed, truncated MAC)
+   and accept (DOWN seed, full MAC). These are public tag oracles, not an
+   epoch-authorization state machine. trunc24 is an ideal constructor:
+   finite-bit collisions and truncation advantage remain computational. */
+rule EmitUDPProofs:
+  let us = mac(uk,'MBOX-NOISE-DATAGRAM-EXPORT-V1-NUL')
+      ds = mac(dk,'MBOX-NOISE-DATAGRAM-EXPORT-V1-NUL')
+      attachTag = trunc24(mac(us,<'MBOX-DATAGRAM-V1-NUL','proof/attach',ep,sid>))
+      acceptTag = mac(ds,<'MBOX-DATAGRAM-V1-NUL','proof/accept',ep,sid>)
+  in
+  [ !SplitKey(root,sid,'up',uk), !SplitKey(root,sid,'down',dk), In(ep) ]
+  --[ ]-> [ Out(<sid,ep,attachTag,acceptTag>) ]
+
+/* Ideal AEAD: public nonce and metadata are repeated inside an opaque
+   symmetric ciphertext. This binds them to the ciphertext but does NOT
+   model real AES-GCM, bytes, chunk assembly, counters, or nonce freshness.
+   The metadata atom represents the complete reliable-record AAD context
+   other than direction, SID, and nonce. Known data may be any adversary-
+   selected public name. Secret payloads are fresh independent challenges. */
+rule SendReliableFresh:
+  [ !SplitKey(root,sid,dir,k), In(<$n,$meta>), Fr(~m) ]
+  --[ ReliableSent(root,sid,dir,k,$n,$meta,~m),
+      ReliableFresh(root,sid,dir,k,$n,$meta,~m) ]->
+  [ Out(<sid,dir,$n,$meta,senc(<'reliable',sid,dir,$n,$meta,~m>,k)>) ]
+
+rule SendReliablePublic:
+  [ !SplitKey(root,sid,dir,k), In(<$n,$meta,$m>) ]
+  --[ ReliableSent(root,sid,dir,k,$n,$meta,$m) ]->
+  [ Out(<sid,dir,$n,$meta,senc(<'reliable',sid,dir,$n,$meta,$m>,k)>) ]
+
+rule VerifyReliable:
+  [ !SplitKey(root,sid,dir,k),
+    In(<sid,dir,n,meta,senc(<'reliable',sid,dir,n,meta,m>,k)>) ]
+  --[ ReliableVerified(root,sid,dir,k,n,meta,m) ]-> [ ]
+
+rule SendUDPFresh:
+  [ !UDPKey(root,sid,dir,ep,k,seed,dk), In($n), Fr(~m) ]
+  --[ UDPSent(root,sid,dir,ep,k,seed,dk,$n,~m),
+      UDPFresh(root,sid,dir,ep,k,seed,dk,$n,~m) ]->
+  [ Out(<sid,dir,ep,$n,senc(<'MBOX-DATAGRAM-V2',sid,dir,ep,$n,~m>,dk)>) ]
+
+rule SendUDPPublic:
+  [ !UDPKey(root,sid,dir,ep,k,seed,dk), In(<$n,$m>) ]
+  --[ UDPSent(root,sid,dir,ep,k,seed,dk,$n,$m) ]->
+  [ Out(<sid,dir,ep,$n,senc(<'MBOX-DATAGRAM-V2',sid,dir,ep,$n,$m>,dk)>) ]
+
+rule VerifyUDP:
+  [ !UDPKey(root,sid,dir,ep,k,seed,dk),
+    In(<sid,dir,ep,n,senc(<'MBOX-DATAGRAM-V2',sid,dir,ep,n,m>,dk)>) ]
+  --[ UDPVerified(root,sid,dir,ep,k,seed,dk,n,m) ]-> [ ]
+
+/* 1-3. Key-knowledge origins: the exact key or a derivation ancestor.
+   A control-key reveal alone is not among the exceptions. */
+lemma split_knowledge_requires_reveal:
+  all-traces
+  "All root sid dir k #i #j.
+    SplitImported(root,sid,dir,k)@i & K(k)@j ==>
+    Ex #r. SplitRevealed(root,sid,dir,k)@r & #r < #j"
+
+lemma exporter_knowledge_requires_split_or_exporter_reveal:
+  all-traces
+  "All root sid dir ep k seed dk #i #j.
+    UDPContext(root,sid,dir,ep,k,seed,dk)@i & K(seed)@j ==>
+    (Ex #r. SplitRevealed(root,sid,dir,k)@r & #r < #j)
+    | (Ex #r. ExporterRevealed(root,sid,dir,k,seed)@r & #r < #j)"
+
+lemma udp_key_knowledge_requires_ancestor_reveal:
+  all-traces
+  "All root sid dir ep k seed dk #i #j.
+    UDPContext(root,sid,dir,ep,k,seed,dk)@i & K(dk)@j ==>
+    (Ex #r. SplitRevealed(root,sid,dir,k)@r & #r < #j)
+    | (Ex #r. ExporterRevealed(root,sid,dir,k,seed)@r & #r < #j)
+    | (Ex #r. UDPKeyRevealed(root,sid,dir,ep,k,seed,dk)@r & #r < #j)"
+
+/* 4-6. Scope separation across any number of roots/carriers/directions. */
+lemma split_key_scope_unique:
+  all-traces
+  "All root1 sid1 dir1 root2 sid2 dir2 k #i #j.
+    SplitImported(root1,sid1,dir1,k)@i & SplitImported(root2,sid2,dir2,k)@j ==>
+    root1 = root2 & sid1 = sid2 & dir1 = dir2 & #i = #j"
+
+lemma udp_key_scope_unique:
+  all-traces
+  "All r1 s1 d1 e1 k1 seed1 r2 s2 d2 e2 k2 seed2 dk #i #j.
+    UDPContext(r1,s1,d1,e1,k1,seed1,dk)@i & UDPContext(r2,s2,d2,e2,k2,seed2,dk)@j ==>
+    r1 = r2 & s1 = s2 & d1 = d2 & e1 = e2 & k1 = k2 & seed1 = seed2"
+
+lemma control_and_split_keys_disjoint:
+  all-traces
+  "All r1 s1 ck up down r2 s2 dir k #i #j.
+    CarrierImported(r1,s1,ck,up,down)@i & SplitImported(r2,s2,dir,k)@j ==>
+    not (ck = k)"
+
+/* 7-8. Non-injective record authentication, before replay/delivery gates. */
+lemma reliable_verified_origin_or_split_reveal:
+  all-traces
+  "All root sid dir k n meta m #i.
+    ReliableVerified(root,sid,dir,k,n,meta,m)@i ==>
+    (Ex #s. ReliableSent(root,sid,dir,k,n,meta,m)@s & #s < #i)
+    | (Ex #r. SplitRevealed(root,sid,dir,k)@r & #r < #i)"
+
+lemma udp_verified_origin_or_ancestor_reveal:
+  all-traces
+  "All root sid dir ep k seed dk n m #i.
+    UDPVerified(root,sid,dir,ep,k,seed,dk,n,m)@i ==>
+    (Ex #s. UDPSent(root,sid,dir,ep,k,seed,dk,n,m)@s & #s < #i)
+    | (Ex #r. SplitRevealed(root,sid,dir,k)@r & #r < #i)
+    | (Ex #r. ExporterRevealed(root,sid,dir,k,seed)@r & #r < #i)
+    | (Ex #r. UDPKeyRevealed(root,sid,dir,ep,k,seed,dk)@r & #r < #i)"
+
+/* 9-10. Fresh independent challenge secrecy, not arbitrary application
+   plaintext or forward secrecy of past data after a record-key reveal. */
+lemma reliable_fresh_secrecy_until_split_reveal:
+  all-traces
+  "All root sid dir k n meta m #i #j.
+    ReliableFresh(root,sid,dir,k,n,meta,m)@i & K(m)@j ==>
+    Ex #r. SplitRevealed(root,sid,dir,k)@r & #r < #j"
+
+lemma udp_fresh_secrecy_until_ancestor_reveal:
+  all-traces
+  "All root sid dir ep k seed dk n m #i #j.
+    UDPFresh(root,sid,dir,ep,k,seed,dk,n,m)@i & K(m)@j ==>
+    (Ex #r. SplitRevealed(root,sid,dir,k)@r & #r < #j)
+    | (Ex #r. ExporterRevealed(root,sid,dir,k,seed)@r & #r < #j)
+    | (Ex #r. UDPKeyRevealed(root,sid,dir,ep,k,seed,dk)@r & #r < #j)"
+
+/* 11-15. Positive and boundary witnesses; no restriction is assumed. */
+lemma honest_reliable_reachable:
+  exists-trace
+  "Ex root sid dir k n meta m #s #v.
+    ReliableFresh(root,sid,dir,k,n,meta,m)@s
+    & ReliableVerified(root,sid,dir,k,n,meta,m)@v & #s < #v
+    & not (Ex #r. SplitRevealed(root,sid,dir,k)@r)"
+
+lemma honest_udp_reachable:
+  exists-trace
+  "Ex root sid dir ep k seed dk n m #s #v.
+    UDPFresh(root,sid,dir,ep,k,seed,dk,n,m)@s
+    & UDPVerified(root,sid,dir,ep,k,seed,dk,n,m)@v & #s < #v
+    & not (Ex #r. SplitRevealed(root,sid,dir,k)@r)
+    & not (Ex #r. ExporterRevealed(root,sid,dir,k,seed)@r)
+    & not (Ex #r. UDPKeyRevealed(root,sid,dir,ep,k,seed,dk)@r)"
+
+lemma udp_crypto_verification_can_repeat:
+  exists-trace
+  "Ex root sid dir ep k seed dk n m #s #v1 #v2.
+    UDPFresh(root,sid,dir,ep,k,seed,dk,n,m)@s
+    & UDPVerified(root,sid,dir,ep,k,seed,dk,n,m)@v1
+    & UDPVerified(root,sid,dir,ep,k,seed,dk,n,m)@v2
+    & #s < #v1 & #v1 < #v2
+    & not (Ex #r. SplitRevealed(root,sid,dir,k)@r)
+    & not (Ex #r. ExporterRevealed(root,sid,dir,k,seed)@r)
+    & not (Ex #r. UDPKeyRevealed(root,sid,dir,ep,k,seed,dk)@r)"
+
+lemma exporter_reveal_exposes_udp_descendant:
+  exists-trace
+  "Ex root sid dir ep k seed dk #i #r #j.
+    UDPContext(root,sid,dir,ep,k,seed,dk)@i
+    & ExporterRevealed(root,sid,dir,k,seed)@r & K(dk)@j
+    & #i < #r & #r < #j
+    & not (Ex #t. SplitRevealed(root,sid,dir,k)@t)
+    & not (Ex #t. UDPKeyRevealed(root,sid,dir,ep,k,seed,dk)@t)"
+
+lemma initial_and_resumed_carriers_reachable:
+  exists-trace
+  "Ex root sid ck1 u1 d1 ck2 u2 d2 #i #j.
+    CarrierImported(root,root,ck1,u1,d1)@i
+    & CarrierImported(root,sid,ck2,u2,d2)@j & #i < #j
+    & not (root = sid) & not (ck1 = ck2) & not (u1 = u2) & not (d1 = d2)"
+
+end

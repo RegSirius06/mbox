@@ -1,40 +1,80 @@
-# Server setup — 1.0.0-rc.1
+# Server setup — MBox 1.0.0
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [1.0.0 status](STATUS.md)
 
-RC.1 requires MBD3 and is wire-incompatible with beta due to cryptographic hardening. Prepare both endpoints before a coordinated upgrade/rollback. `--check` is only a preflight. See [migration](RC1_MBD3_ONLY.md) and the [complete Origin handbook](ORIGIN_OPERATIONS.md).
 
-[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md)
+1.0.0 uses the MBD3-only client/Origin path. Legacy MBD1/MBD2 OPEN is rejected. Use only Origin artifacts built and verified from the reviewed 1.0.0 release source. The release checklist records the exact source revision, artifact identity and checksums.
 
-Use a Linux VPS with root SSH, required Go/system packages, configured TLS and network endpoints. A separate FastCGI shared host is optional. Origin routes to a configured local SOCKS5 exit; the relay is an ingress, not the exit.
+## Fresh installation
 
-From the checked-out release source on the VPS:
+Use a supported Linux VPS with systemd, administrator access, required build packages, configured TLS/ingress and a working local SOCKS5 egress. FastCGI shared hosting is optional; the relay is an ingress, not an exit.
+
+Obtain the exact reviewed source revision. Until a 1.0.0 tag is published, use the reviewed branch/commit, not an assumed tag:
 
 ```bash
+git clone https://github.com/RegSirius06/mbox.git
+cd mbox
+git checkout --detach ebbb5a9e6e657f11d6271e8b4d1001dcccb7590c
+
+bash install.sh --help
 bash install.sh --check
-# ONLY for a fresh server:
-bash install.sh --fresh-install
-mboxctl version
-mboxctl doctor
 ```
 
-The check is a preflight; it is not proof of a successful installation. Fresh install must not be used on an existing deployment. Configure explicit exit IDs in the admin panel, check the local SOCKS5 services, and provision profiles with an explicit egress. See [subscriptions](MBOX_SUBSCRIPTIONS.md).
+`--check` is a preflight, not a successful-install test. For a genuinely empty host only:
+
+```bash
+sudo bash install.sh --fresh-install
+mboxctl doctor
+mboxctl config validate
+```
+
+Never use `--fresh-install` on an existing deployment. Keep server keys, configuration, SQLite state and subscription material backed up.
 
 ## Existing deployment
 
-Back up configuration, server keys, SQLite users and subscription data before a maintenance window. Prepare the matched signed RC.1 APK first. Earlier beta clients, including MBD3 beta.5.2, are incompatible with the new Origin. Upgrade both endpoints in one window; preserve users and keys. The alternative workstation-based update is documented in the [Origin handbook](ORIGIN_OPERATIONS.md).
+Schedule a maintenance window. Back up `/etc/mbox/mbox.conf`, server keys, SQLite user state, subscription state and any local relay configuration. Prepare the matched client and Origin artifacts before changing either endpoint.
 
 ```bash
 bash install.sh --check
-bash install.sh --upgrade-origin
-bash install.sh --with-subscriptions
+sudo bash install.sh --upgrade-origin
+sudo bash install.sh --with-subscriptions
 mboxctl config validate
 mboxctl doctor
 ```
 
-Origin restarts; sessions may reconnect. Preserve printed backup paths. Subscriptions/admin install separately; existing QUIC and Caddy are not automatically upgraded or configured by these commands. Check the native gateway against the chosen release independently. See [admin access](MBOX_ADMIN_PUBLIC_ACCESS.md) and [subscriptions](MBOX_SUBSCRIPTIONS.md).
+The Origin upgrade may restart the service and cause sessions to reconnect. Subscription/admin installation is separate. Caddy, remote REG.RU relay and the live QUIC gateway are not automatically migrated by these commands. Verify each component independently and preserve the printed backup paths.
 
-For an optional REG.RU relay, use `mboxctl relay deploy --dry-run` and review the intended remote webroot and private directory before explicit `mboxctl relay deploy`. Preserve `BACKUP_ID`; `mboxctl relay rollback --help` describes the supported rollback parameters. Keep rotation disabled unless deliberately configured and validated. Check `mboxctl relay status`, `mboxctl relay stats` and a small authorized `mboxctl relay bench --requests 12 --concurrency 1 --rps 1 --timeout 5 --confirm`. See [shared hosting](REG_RU_SHARED_HOSTING.md). Do not assume the beta.5 relay is stable merely because deployment succeeds.
+## After installation
 
-After upgrade check service status, user count, real QUIC and HTTPS, and correct exit IP. Restore only appropriate components from verified backups; do not blindly overwrite a live database. Full fresh-install/rollback acceptance remains open (#32).
+- Confirm the Origin service and local SOCKS5 upstream are healthy.
+- Confirm explicit `egress_id` values in issued profiles.
+- Verify subscription retrieval through the intended TLS frontend.
+- Verify a real client connection and the actual egress IP.
+- Check QUIC and HTTPS ingress separately.
+- Do not expose admin or SOCKS5 ports publicly.
+
+See the [Origin operations handbook](ORIGIN_OPERATIONS.md), [admin guide](ADMIN.md), [subscriptions](MBOX_SUBSCRIPTIONS.md) and [shared-hosting caveats](REG_RU_SHARED_HOSTING.md).
+
+Relay maintenance is available in panel monitoring and via `mboxctl relay rotation status`. See [modes and limits](REG_RU_SHARED_HOSTING.md).
+
+## Static site on a shared Caddy host
+
+Open the HTTPS root of the hostname in `server.origin_url`. The relay has its own hostname. Access the admin panel through an [SSH tunnel](ADMIN.md).
+
+If Origin shares a domain with other applications, preserve their routes. The `--shared` mode expects a single-host block on 443 with explicit proxy paths and a final `file_server`. Caddy expands `import` directives. A separate virtual host can serve the same name on another port.
+
+```bash
+mboxctl site status
+# Only for initial installation or deliberate replacement
+mboxctl site set takt
+mboxctl site caddy --shared
+# After PLAN_OK, when clients can reconnect
+mboxctl site caddy --shared --apply
+mboxctl site verify origin
+```
+
+Alternatively run `sudo bash install.sh --site-setup`. Skip file replacement to keep your current site. Select `s` for shared Caddy, review the result and enter `APPLY`. This adds only the static site. Configure Origin and subscription routes first.
+
+The check compares the expanded configurations. If paths overlap or the layout is unsupported, stop and inspect the virtual host manually. MBox backs up the config to `/root/mbox-site-backup-*/Caddyfile`, validates it, reloads Caddy and checks the public site. A failed check after writing triggers restoration. WebSockets can disconnect on reload. Test other applications separately.
+
+Switching bundled themes changes live files immediately. Use `mboxctl site rollback` to restore files. Use `mboxctl site caddy --shared --undo` to remove only an intact shared site block. If the 1.0.0 block is already present, the check reports `ROUTE_ALREADY_INSTALLED` and no reinstallation is needed. Integrate custom paths and custom site directories manually.

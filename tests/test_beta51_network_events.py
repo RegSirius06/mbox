@@ -198,10 +198,10 @@ public class MonitorHarness {
         cm.networks.remove(mobile);
         check(!ReleaseUpdates.networkUsable(ctx,mobile));
         check(ReleaseUpdates.updateNetwork(ctx)==null);
-        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"").downloadable());
-        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"sha256:invalid").downloadable());
-        check(new ReleaseUpdates.Offer("v1.0.0-rc.1",12,"sha256:"+"a".repeat(64)).downloadable());
-        check(!new ReleaseUpdates.Offer("v1.0.0-rc.1",ReleaseUpdates.MAX_APK+1,"sha256:"+"a".repeat(64)).downloadable());
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.2",12,"").downloadable());
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.2",12,"sha256:invalid").downloadable());
+        check(new ReleaseUpdates.Offer("v1.0.0-rc.2",12,"sha256:"+"a".repeat(64)).downloadable());
+        check(!new ReleaseUpdates.Offer("v1.0.0-rc.2",ReleaseUpdates.MAX_APK+1,"sha256:"+"a".repeat(64)).downloadable());
         System.out.println("Monitor OK");
     }
 }""",
@@ -217,7 +217,7 @@ public class MonitorHarness {
     subprocess.run(["javac", "--release", "17", "-d", str(classes),
                     str(JAVA / "UnderlyingNetworkMonitor.java"),
                     str(JAVA / "ReleaseUpdates.java"), str(JAVA / "ReleaseVersion.java"),
-                    str(JAVA.parents[4] / "noDiagnostics/java/io/mbox/android/UpdateTest.java"), *paths], check=True, timeout=30)
+                    *paths], check=True, timeout=30)
     result = subprocess.run(["java", "-cp", str(classes), "io.mbox.android.MonitorHarness"],
                             capture_output=True, text=True, check=True, timeout=10)
     assert "Monitor OK" in result.stdout

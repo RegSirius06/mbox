@@ -1,7 +1,5 @@
 package io.mbox.android;
-
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
@@ -17,10 +15,8 @@ import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
-
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -30,14 +26,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-
 import hev.htproxy.TProxyService;
-
 /** Owns the Android TUN, HEV tun2socks and the native MBox client process. */
 public class MBoxVpnService extends VpnService {
     public static final String ACTION_START = "io.mbox.android.START";
     public static final String ACTION_STOP = "io.mbox.android.STOP";
-    private static final String ACTION_RECONNECT = "io.mbox.android.RECONNECT";
+    static final String ACTION_RECONNECT = "io.mbox.android.RECONNECT";
     public static final String ACTION_SWITCH_DIRECT = "io.mbox.android.SWITCH_DIRECT";
     public static final String ACTION_SWITCH_SUBSCRIPTION = "io.mbox.android.SWITCH_SUBSCRIPTION";
     public static final String EXTRA_PROFILE_ID = "mbox.profile_id";
@@ -46,17 +40,14 @@ public class MBoxVpnService extends VpnService {
     // MBOX_BETA43_NOTIFICATION_DIAGNOSTICS: public, non-sensitive channel metadata.
     public static String getNotificationChannelId() { return CHANNEL_ID; }
     public static int getNotificationId() { return NOTIFICATION_ID; }
-
     public enum State { DISCONNECTED, CONNECTING, VERIFYING, CONNECTED, RECOVERING, SWITCHING, FAILED, STOPPING, STOPPED }
-
     private static final String TAG = "MBox";
-    private static final String CHANNEL_ID = "mbox-vpn";
+    private static final String CHANNEL_ID = NotificationSettings.STATUS_CHANNEL;
     private static final int NOTIFICATION_ID = 1;
     private static final String STATE_PREFS = "mbox-vpn-state";
     private static final String PREF_DESIRED_RUNNING = "desired_running";
     private static final String PREF_TERMINAL_FAILURE = "terminal_failure";
     private static final String PREF_FAILED_CYCLES = "failed_cycles";
-
     private static final long RECONNECT_MIN_MS = 1_000;
     private static final long RECONNECT_MAX_MS = 30_000;
     private static final long STABLE_CONNECTION_MS = 120_000L;
@@ -66,7 +57,6 @@ public class MBoxVpnService extends VpnService {
     private static final int LAB_DEFAULT_GRACE_MINUTES = 15;
     private static final long LAB_SLEEP_RETRY_MS = 120_000;
     private static final int LAB_RECOVERY_NOTIFICATION_ID = 1045;
-
     private static volatile State state = State.STOPPED;
     private static volatile String lastError = "";
     private static volatile String activeTransport = "";
@@ -76,35 +66,25 @@ public class MBoxVpnService extends VpnService {
     private static volatile CoreDiagnostics coreDiagnostics = new CoreDiagnostics();
     static String getCoreDiagnostics() { return coreDiagnostics.describe(SystemClock.elapsedRealtime()); }
     // MBOX_BETA43_POLISH: process-local, read-only diagnostics; no per-packet polling.
-    private static final java.util.concurrent.atomic.AtomicLong connectionAttempts =
-            new java.util.concurrent.atomic.AtomicLong();
-    private static final java.util.concurrent.atomic.AtomicLong recoveryAttempts =
-            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong connectionAttempts = new AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong recoveryAttempts = new AtomicLong();
     private static volatile long lastSuccessfulConnectionElapsed;
-
     private final AtomicBoolean stoppedLogged = new AtomicBoolean(true);
     private final AtomicBoolean stopping = new AtomicBoolean();
     private final AtomicBoolean switching = new AtomicBoolean();
     private volatile long labFailureSince;
     private volatile boolean labWarningSent;
     private final Object sleepRecoveryGate = new Object();
-    private final java.util.ArrayDeque<Long> recentCarrierLosses = new java.util.ArrayDeque<>();
+    private final MaintenanceAdvice maintenanceAdvice = new MaintenanceAdvice();
     private boolean plannedCarrierChange;
-
-    private void recordUnexpectedCarrierLoss() {
-        synchronized (recentCarrierLosses) {
-        long now = SystemClock.elapsedRealtime();
-        while (!recentCarrierLosses.isEmpty() && now-recentCarrierLosses.peekFirst() > 300_000L)
-            recentCarrierLosses.removeFirst();
-        recentCarrierLosses.addLast(now);
-        if (recentCarrierLosses.size() >= 3) {
-            recentCarrierLosses.clear();
-        } else return;
-        }
-        StabilitySettings.notifyOffer(this,false);
+    private void recordCarrierLoss(boolean byUser) {
+        UnderlyingNetworkMonitor monitor = networkMonitor;
+        if (desiredRunning && !stopping.get() && !switching.get() && monitor != null)
+            maintenanceAdvice.failure(this, connectivityManager, monitor, byUser);
     }
     private final AtomicLong sleepRecoverySignals = new AtomicLong();
     private final AtomicLong underlyingChangeGeneration = new AtomicLong();
+    private long openingGeneration; // supervisor thread only
     private final AtomicLong lastWakeProbeElapsed = new AtomicLong();
     private final RecoveryBudget recoveryBudget = new RecoveryBudget();
     private volatile long mbd3RecoverySince;
@@ -114,149 +94,140 @@ public class MBoxVpnService extends VpnService {
             new android.os.Handler(android.os.Looper.getMainLooper())::postDelayed,
             this::notificationText, this::publishNotification, this::notificationDisplayed);
     private final Object recoveryGate = new Object();
-
     private volatile boolean desiredRunning;
     private volatile boolean terminalFailure;
+    private final QuotaRetry quotaRetry = new QuotaRetry();
     private volatile boolean cleaning;
-    private Thread supervisor;
-    private volatile Process mbox;
+    private volatile Thread supervisor;
+    private volatile Process mbox, retiringCore;
     private volatile int corePid;
     private volatile Mbd3Carriers mbd3Carriers;
-    private ParcelFileDescriptor tun;
+    private volatile ParcelFileDescriptor tun;
+    private volatile boolean holdTun, released;
+    private volatile TransportPolicy.Mode selectedPolicy;
+    private volatile String physical = "OTHER";
+    private TrafficBridge bridge;
+    static volatile String lastFailure = "none";
+    static boolean paused() { MBoxVpnService s = instance; return s != null && s.holdTun; }
+    static String runningPolicy() {
+        MBoxVpnService service = instance;
+        return service == null || !service.desiredRunning || service.selectedPolicy == null
+                ? "none" : service.selectedPolicy.name();
+    }
     private ConnectivityManager connectivityManager;
     private UnderlyingNetworkMonitor networkMonitor;
     private BroadcastReceiver wakeReceiver;
-
     private static volatile MBoxVpnService instance;
     static boolean hasUpdateService() { return instance != null; }
     static boolean updateLockdownEnabled() {
         MBoxVpnService service = instance;
         return service != null && service.isLockdownEnabled();
     }
-
-    public static State getState() {
-        return state;
+    public static State getState() { return state; }
+    static boolean retryPaused() {
+        MBoxVpnService s = instance;
+        return state == State.FAILED && s != null && s.quotaRetry.exhausted() && !s.quotaRetry.limited();
     }
-
-    // Re-render the existing notification after an app-language change; no VPN restart.
     static void refreshNotificationLanguage() {
         MBoxVpnService service = instance;
         if (service != null && service.desiredRunning && !service.stopping.get())
             service.notifications.submit(state == State.CONNECTED);
     }
-
-    public static String getLastError() {
-        return lastError;
-    }
-
-    public static String getActiveTransport() {
-        return activeTransport;
-    }
-    public static String getConnectionPhase() {
-        return connectionPhase;
-    }
+    public static String getLastError() { return lastError; }
+    public static String getActiveTransport() { return activeTransport; }
+    public static String getConnectionPhase() { return connectionPhase; }
     public static long getConnectionAttempts() { return connectionAttempts.get(); }
     public static long getRecoveryAttempts() { return recoveryAttempts.get(); }
-    private static volatile String pathRttQuic = "—", pathRttHttps = "—";
-    static String pathRtt() { return "QUIC: " + pathRttQuic + " · HTTPS: " + pathRttHttps; }
-    static boolean requestPathProbe() {
-        MBoxVpnService service = instance;
-        if (service == null || state != State.CONNECTED || service.stopping.get() || service.switching.get()) return false;
-        Process process = service.mbox;
-        int pid = service.corePid;
-        if (process == null || !process.isAlive() || pid <= 0) return false;
-        pathRttQuic = pathRttHttps = "…";
-        try { android.os.Process.sendSignal(pid,OsConstants.SIGHUP); return true; }
-        catch (RuntimeException ignored) { pathRttQuic = pathRttHttps = "—"; return false; }
+    static boolean requestActiveRtt() {
+        MBoxVpnService s = instance;
+        if (s == null || state != State.CONNECTED || s.stopping.get()) return false;
+        Process core = s.mbox;
+        int pid = s.corePid;
+        if (pid <= 0 || core == null || !core.isAlive() || core != s.mbox) return false;
+        try {
+            CoreDiagnostics.resetRtt();
+            android.os.Process.sendSignal(pid, OsConstants.SIGHUP);
+            return true;
+        } catch (RuntimeException ignored) { return false; }
     }
-    private static void acceptPathRtt(String line) {
-        if (line.contains("NET stage=MBD3 code=PATH_PROBE_UNAVAILABLE")) { pathRttQuic=pathRttHttps="—"; return; }
-        int pos = line.indexOf("NET stage=MBD3 code=PATH_RTT path=");
-        if (pos < 0) return;
-        String[] parts = line.substring(pos + "NET stage=MBD3 code=PATH_RTT path=".length()).split(" ms=",2);
-        if (parts.length != 2 || !parts[1].matches("-1|[0-9]{1,5}")) return;
-        String value = "-1".equals(parts[1]) ? "—" : parts[1] + " ms";
-        if ("QUIC".equals(parts[0])) pathRttQuic=value;
-        else if ("HTTPS".equals(parts[0])) pathRttHttps=value;
-    }
+    static String pathRtt() { return CoreDiagnostics.pathRtt(); }
     public static long getConnectedForSeconds() {
         long since = lastSuccessfulConnectionElapsed;
         return state == State.CONNECTED && since > 0
                 ? Math.max(0, (SystemClock.elapsedRealtime() - since) / 1000) : 0;
     }
-
-
     @Override
     public void onCreate() {
         super.onCreate();
         instance = this;
         MBoxEventLog.event(this, "APP_SERVICE_CREATED");
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        manager.createNotificationChannel(new NotificationChannel(
-                CHANNEL_ID, "MBox VPN", NotificationManager.IMPORTANCE_LOW));
+        NotificationSettings.ensureStatusChannel(manager);
         desiredRunning = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
                 .getBoolean(PREF_DESIRED_RUNNING, false);
         recoveryBudget.restore(getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
                 .getInt(PREF_FAILED_CYCLES, 0));
-        // A saturated quick-retry budget is not a terminal failure. Preserve
-        // explicit/legacy persisted locks until the user retries: beta.5 did
-        // not distinguish a failed profile switch from a five-cycle lock.
         terminalFailure = getSharedPreferences(STATE_PREFS, MODE_PRIVATE)
                 .getBoolean(PREF_TERMINAL_FAILURE, false);
         connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        // Security invariant: restoration may be initiated by Android with a
-        // null intent. Diagnose whether the service was actually recreated,
-        // without logging profile URLs, account identifiers or credentials.
         Log.i(TAG, "VPN LIFECYCLE onCreate desired=" + desiredRunning
                 + " always_on=" + isAlwaysOn()
                 + " lockdown=" + isLockdownEnabled());
         wakeReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
+                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                    MBoxEventLog.event(context, "SCREEN_OFF");
+                    return;
+                }
+                if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) MBoxEventLog.event(context, "SCREEN_ON");
                 if (!desiredRunning) return;
                 if (PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED.equals(intent.getAction())) {
                     PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
-                    if (power != null && power.isDeviceIdleMode()) return;
+                    if (power == null) return;
+                    MBoxEventLog.event(context, power.isDeviceIdleMode() ? "ANDROID_DOZE_ENTER" : "ANDROID_DOZE_EXIT");
+                    if (power.isDeviceIdleMode()) return;
                 }
-                // A stopped or recovering core still needs a wake signal; don't
-                // restrict this to CONNECTED (only the SIGUSR1 probe needs it).
                 sleepRecoverySignals.incrementAndGet();
                 synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
-                // Record only recovery-relevant wakes; no periodic logging or polling.
                 if (state == State.RECOVERING || state == State.DISCONNECTED)
                     MBoxEventLog.event(MBoxVpnService.this, "RECOVERY_WAKE_SIGNAL");
-                // Screen-on and Doze-exit may fire together: one authenticated
-                // probe is enough; never probe a disconnected core.
                 if (state != State.CONNECTED && !(state == State.RECOVERING && mbd3Carriers != null)) return;
                 Process process = mbox;
-                if (process != null && process.isAlive()) {
-                    int pid = corePid;
-                    if (pid > 0) {
-                        long now = SystemClock.elapsedRealtime();
-                        long previous = lastWakeProbeElapsed.get();
-                        if (previous != 0 && now - previous < 10_000L) return;
-                        if (!lastWakeProbeElapsed.compareAndSet(previous, now)) return;
-                        try {
-                            android.os.Process.sendSignal(pid, OsConstants.SIGUSR1);
-                            Log.i(TAG, "WAKE_PROBE requested");
-                        }
-                        catch (RuntimeException failure) { Log.w(TAG, "Wake probe request failed"); }
-                    }
-                }
+                int pid = corePid;
+                Mbd3Carriers carriers = mbd3Carriers;
+                if (process == null || !process.isAlive() || pid <= 0 || carriers == null || process != mbox) return;
+                long now = SystemClock.elapsedRealtime();
+                long previous = lastWakeProbeElapsed.get();
+                if (previous != 0 && now - previous < 10_000L) return;
+                if (!lastWakeProbeElapsed.compareAndSet(previous, now)) return;
+                boolean fast = carriers.recovery.wake(now, SystemClock.uptimeMillis(),
+                        state == State.CONNECTED && "QUIC".equals(activeTransport), e -> MBoxEventLog.event(context, e));
+                try {
+                    android.os.Process.sendSignal(pid, fast ? OsConstants.SIGWINCH : OsConstants.SIGUSR1);
+                    Log.i(TAG, "WAKE_PROBE requested");
+                } catch (RuntimeException failure) { Log.w(TAG, "Wake probe request failed"); }
             }
         };
         IntentFilter wakeFilter = new IntentFilter();
         wakeFilter.addAction(Intent.ACTION_SCREEN_ON);
+        wakeFilter.addAction(Intent.ACTION_SCREEN_OFF);
         wakeFilter.addAction(android.os.PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
         registerReceiver(wakeReceiver, wakeFilter);
         networkMonitor = new UnderlyingNetworkMonitor(connectivityManager, (previous, current) -> {
             if (!desiredRunning) {
                 return;
             }
+            if (previous != null) MBoxEventLog.event(this, "ANDROID_LOST_" + physical);
+            physical = JournalSnapshot.kind(connectivityManager, current);
+            if (current != null) MBoxEventLog.event(this, "ANDROID_AVAILABLE_" + physical);
             underlyingChangeGeneration.incrementAndGet();
             synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
             markLabUnavailable();
             MBoxEventLog.event(this, current == null ? "NETWORK_LOST" : "NETWORK_CHANGED");
-            if (!terminalFailure) updateState(State.RECOVERING, "");
+            maintenanceAdvice.observe(this, connectivityManager, current, false);
+            if (terminalFailure) return;
+            quotaRetry.networkChanged();
+            updateState(State.RECOVERING, "");
             updatePhase(current == null ? "Physical network lost; waiting for reconnection…"
                     : "Physical network changed; renewing MBox session…");
             Log.i(TAG, "NET stage=NETWORK code="
@@ -274,33 +245,43 @@ public class MBoxVpnService extends VpnService {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
-        // Only log the action category, never intent data or extras. These
-        // logs distinguish an Android restart from a user-triggered start.
+        // Only log the action category, never intent data or extras.
         String actionKind = ACTION_START.equals(action) ? "start"
                 : ACTION_STOP.equals(action) ? "stop" : "system_or_null";
         Log.i(TAG, "VPN LIFECYCLE onStartCommand kind=" + actionKind
                 + " flags=" + flags + " desired=" + desiredRunning);
         if (ACTION_STOP.equals(action)) {
+            MBoxEventLog.event(this, "USER_DISCONNECT");
+            if (holdTun && isLockdownEnabled() && tun != null) return START_STICKY;
+            holdTun = isLockdownEnabled();
             requestStop();
-            return START_NOT_STICKY;
+            return holdTun ? START_STICKY : START_NOT_STICKY;
         }
+        if (ACTION_START.equals(action)) MBoxEventLog.event(this, "USER_CONNECT");
+        else if (ACTION_RECONNECT.equals(action)) MBoxEventLog.event(this, "USER_RECONNECT");
+        else if (action == null || SERVICE_INTERFACE.equals(action)) {
+            MBoxEventLog.event(this, "ANDROID_VPN_RESTART");
+            if (holdTun && isLockdownEnabled()) return START_STICKY;
+        }
+        if (ACTION_RECONNECT.equals(action) && holdTun) action = ACTION_START;
         if (ACTION_RECONNECT.equals(action)) {
             // Never start a stopped VPN or create a second supervisor from a stale notification.
             if (!desiredRunning || stopping.get()) return START_NOT_STICKY;
-            if (switching.get()) return START_STICKY;
+            if (!canReconnect()) return START_STICKY;
             if (state == State.CONNECTED || state == State.RECOVERING) {
                 Process process = mbox;
                 int pid = corePid;
                 if (process != null && process.isAlive() && pid > 0) {
                     try {
                         android.os.Process.sendSignal(pid, OsConstants.SIGUSR2);
+                        recordCarrierLoss(true);
                         // The live core owns recovery, including while RECOVERING.
                         return START_STICKY;
                     }
                     catch (RuntimeException ignored) { Log.w(TAG, "Manual carrier recovery unavailable"); }
                 }
             }
-            // If no live core can accept the request, use the existing manual retry gate.
+            recordCarrierLoss(true);
             action = ACTION_START;
         }
         if (ACTION_SWITCH_DIRECT.equals(action) || ACTION_SWITCH_SUBSCRIPTION.equals(action)) {
@@ -309,12 +290,14 @@ public class MBoxVpnService extends VpnService {
         }
         if (ACTION_START.equals(action)) {
             if (stopping.get()) return START_NOT_STICKY;
+            if (desiredRunning && (quotaRetry.limited() || SubscriptionStore.needsAccessCheck(this))) return START_STICKY;
+            holdTun = false;
             labFailureSince = 0;
             labWarningSent = false;
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE))
                     .cancel(LAB_RECOVERY_NOTIFICATION_ID);
-            // Manual Retry and automatic recovery share this supervisor.
             recoveryBudget.manualRetry();
+            quotaRetry.reset();
             terminalFailure = false;
             if (!getSharedPreferences(STATE_PREFS, MODE_PRIVATE).edit()
                     .putBoolean(PREF_TERMINAL_FAILURE, false)
@@ -326,9 +309,6 @@ public class MBoxVpnService extends VpnService {
             synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
             setDesiredRunning(true);
         } else if (!desiredRunning) {
-            // Android may recreate an Always-on VPN service with a null intent.
-            // Treat the platform Always-on state as an explicit request to keep
-            // the fail-closed TUN alive across process/service restarts.
             if (android.os.Build.VERSION.SDK_INT >= 24 && isAlwaysOn()) {
                 setDesiredRunning(true);
             } else {
@@ -353,6 +333,10 @@ public class MBoxVpnService extends VpnService {
         stoppedLogged.set(false);
         synchronized (this) {
             if (supervisor == null || !supervisor.isAlive()) {
+                selectedPolicy = TransportSettings.mode(this);
+                if (selectedPolicy == null) selectedPolicy = AppRuntime.udpLabEnabled(this)
+                        ? QuicLabTransport.mode(this) : TransportPolicy.Mode.AUTO;
+                TrafficStore.start(this);
                 ensureForeground("Connecting…");
                 supervisor = new Thread(this::runSupervisor, "MBox-supervisor");
                 supervisor.start();
@@ -365,6 +349,7 @@ public class MBoxVpnService extends VpnService {
         boolean hasConnected = false;
 
         try {
+            ConnectionSteps.reset();
             // Fail-closed: install the full-route TUN before any outer connection.
             updateState(State.CONNECTING, "");
             updatePhase("Preparing protected VPN interface and HEV…");
@@ -372,11 +357,14 @@ public class MBoxVpnService extends VpnService {
 
             while (desiredRunning) {
                 maybeNotifyLabRecoveryDelayed();
-                if (terminalFailure) {
-                    // Keep the TUN/HEV fail-closed for explicit profile-switch locks.
-                    // Only a user action can reopen this gate.
-                    updateState(State.FAILED, "VPN recovery requires manual retry");
-                    updatePhase("Auto recovery stopped; manual retry required");
+                String refusal = quotaRetry.reason(this);
+                if (terminalFailure || refusal != null) {
+                    if (refusal != null) ConnectionSteps.record(quotaRetry.limited() || SubscriptionStore.accountBlocked(this)
+                            ? "ACCOUNT_LIMIT" : "RETRY_PAUSED", SystemClock.elapsedRealtime());
+                    terminalFailure = true;
+                    if (refusal != null) MBoxEventLog.event(this, "SUB_RETRY_PAUSED");
+                    updateState(State.FAILED, refusal == null ? "VPN recovery requires manual retry" : refusal);
+                    updatePhase(refusal == null ? "Auto recovery stopped; manual retry required" : refusal);
                     synchronized (recoveryGate) {
                         while (terminalFailure && desiredRunning) recoveryGate.wait();
                     }
@@ -384,9 +372,7 @@ public class MBoxVpnService extends VpnService {
                     reconnectDelay = RECONNECT_MIN_MS;
                     continue;
                 }
-                if (!awaitUnderlyingNetworkIfNeeded()) {
-                    break;
-                }
+                if (!awaitUnderlyingNetworkIfNeeded()) break;
                 ensureFailClosedVpnInterface();
                 long attemptNetworkGeneration = underlyingChangeGeneration.get();
                 long attemptSleepSignal = sleepRecoverySignals.get();
@@ -396,14 +382,19 @@ public class MBoxVpnService extends VpnService {
                     if (underlyingChangeGeneration.get() != attemptNetworkGeneration) throw new Exception("Underlying network changed");
                     connectionAttempts.incrementAndGet();
                     if (hasConnected) recoveryAttempts.incrementAndGet();
+                    openingGeneration = attemptNetworkGeneration;
                     Process process = startCoreTransport();
-                    hasConnected = true;
                     if (underlyingChangeGeneration.get() != attemptNetworkGeneration) throw new Exception("Underlying network changed");
+                    synchronized (quotaRetry) {
+                        if (!desiredRunning || stopping.get()) break;
+                        if (process != mbox || process == retiringCore || switching.get()) throw new Exception("Core replaced");
+                        if (quotaRetry.limited()) throw new Exception("Account restricted");
+                        markConnected();
+                        MBoxEventLog.event(this, "SESSION_VERIFIED_" + activeTransport);
+                    }
+                    hasConnected = true;
                     long connectedAt = SystemClock.elapsedRealtime();
                     clearRecoveryFailuresAfterVerified();
-
-                    markConnected();
-                    MBoxEventLog.event(this, "SESSION_VERIFIED_" + activeTransport);
                     // Check releases off-thread on first authenticated startup too,
                     // including Always-on restores without a visible Activity.
                     ReleaseUpdates.maybeCheck(this);
@@ -411,6 +402,7 @@ public class MBoxVpnService extends VpnService {
 
                     // Go owns authenticated carrier selection and logical recovery.
                     while (desiredRunning && process.isAlive()) {
+                        if (quotaRetry.limited() || (state == State.RECOVERING && quotaRetry.reason(this) != null)) break;
                         long since = mbd3RecoverySince;
                         if (Mbd3Recovery.expired(since, SystemClock.elapsedRealtime()) && mbd3RecoverySince == since && state == State.RECOVERING) {
                             MBoxEventLog.event(this, "MBD3_RECOVERY_ELAPSED_LIMIT");
@@ -424,6 +416,8 @@ public class MBoxVpnService extends VpnService {
                         if (network == null) { carriers.close(); process.destroy(); break; }
                         boolean oldMaintenance = carriers.activeMaintenance();
                         boolean changed = carriers.refresh(network, !isScreenAsleep());
+                        if (desiredRunning && !stopping.get() && !switching.get())
+                            maintenanceAdvice.observe(this, connectivityManager, network, !changed && state == State.CONNECTED);
                         if (changed) {
                             updateState(State.RECOVERING, "");
                             updatePhase("Refreshing protected carrier gateways…");
@@ -433,23 +427,20 @@ public class MBoxVpnService extends VpnService {
                             if (pid > 0) try { android.os.Process.sendSignal(pid, OsConstants.SIGUSR1); }
                             catch (RuntimeException ignored) { }
                         }
-                        if (!TProxyService.TProxyIsRunning()) throw new Exception("HEV tun2socks terminated");
+                        if (!TProxyService.TProxyIsRunning() || bridge == null || !bridge.alive()) throw new Exception("HEV tun2socks terminated");
                         if (process.waitFor(3, TimeUnit.SECONDS)) break;
                     }
                     if (!desiredRunning) break;
+                    if (quotaRetry.limited()) { cleanupCoreTransport(); continue; }
                     int code = process.isAlive() ? -1 : process.exitValue();
                     long connectedFor = SystemClock.elapsedRealtime() - connectedAt;
-                    if (connectedFor >= STABLE_CONNECTION_MS) {
-                        reconnectDelay = RECONNECT_MIN_MS;
-                    }
-                    if (!desiredRunning || process != mbox) {
-                        break;
-                    }
+                    if (connectedFor >= STABLE_CONNECTION_MS) reconnectDelay = RECONNECT_MIN_MS;
+                    if (!desiredRunning || process != mbox) break;
 
                     boolean expectedNetworkRestart = underlyingChangeGeneration.get() != attemptNetworkGeneration;
-                    if (!expectedNetworkRestart && state == State.CONNECTED && !StabilitySettings.active(this)) recordUnexpectedCarrierLoss();
+                    if (!expectedNetworkRestart && state == State.CONNECTED) recordCarrierLoss(false);
                     if (!expectedNetworkRestart) Log.e(TAG, "MBox core exited unexpectedly: " + code);
-                    pathRttQuic = pathRttHttps = "—";
+                    CoreDiagnostics.resetRtt();
                     // Journal before cleanup; a zero exit while desiredRunning is
                     // not success. Network/profile restarts are not path failures.
                     MBoxEventLog.event(this, expectedNetworkRestart ? "CORE_EXIT_NETWORK_CHANGE"
@@ -467,21 +458,25 @@ public class MBoxVpnService extends VpnService {
                     Thread.currentThread().interrupt();
                     break;
                 } catch (Throwable error) {
-                    if (!desiredRunning) {
-                        break;
+                    if (!desiredRunning) break;
+                    if (quotaRetry.limited()) { cleanupCoreTransport(); continue; }
+                    if (underlyingChangeGeneration.get() != attemptNetworkGeneration) {
+                        MBoxEventLog.event(this, "STARTUP_NETWORK_CHANGED");
+                        cleanupCoreTransport();
+                        reconnectDelay = RECONNECT_MIN_MS;
+                        continue;
                     }
                     String message = error.getMessage() == null ? error.toString() : error.getMessage();
                     Log.w(TAG, "VPN transport attempt failed: " + MBoxLogSanitizer.sanitize(message));
                     markLabUnavailable();
+                    if (!switching.get() && networkMonitor != null && networkMonitor.currentNetwork() != null) quotaRetry.startFailed();
                     MBoxEventLog.event(this, "RECOVERY_ATTEMPT_FAILED");
                     updateState(State.RECOVERING, MBoxLogSanitizer.sanitize(message));
                     updatePhase("Connection failed; replacing transport session…");
                     cleanupCoreTransport();
                 }
 
-                if (!desiredRunning) {
-                    break;
-                }
+                if (!desiredRunning) break;
                 maybeNotifyLabRecoveryDelayed();
 
                 boolean underlyingChanged = underlyingChangeGeneration.get() != attemptNetworkGeneration;
@@ -497,7 +492,7 @@ public class MBoxVpnService extends VpnService {
                     continue;
                 }
 
-                if (terminalFailure) continue;
+                if (terminalFailure || quotaRetry.reason(this) != null) continue;
                 // Screen-off network restrictions are not proof-of-failure
                 // attempts. Make one bounded attempt, then wait for wake/network
                 // change, Doze-exit or coarse timed retry; never wake the CPU.
@@ -565,7 +560,7 @@ public class MBoxVpnService extends VpnService {
                 }
             }
 
-            if (!desiredRunning && !stopping.get()) {
+            if (!desiredRunning && !stopping.get() && !holdTun) {
                 cleanupAllTransport();
                 updateState(State.STOPPED, "");
                 logStoppedOnce();
@@ -617,6 +612,8 @@ public class MBoxVpnService extends VpnService {
             return false;
         }
 
+        physical = JournalSnapshot.kind(connectivityManager, network);
+        MBoxEventLog.event(this, "ANDROID_AVAILABLE_" + physical);
         updatePhase("Physical network available; selecting transport…");
         Log.i(TAG, "NET stage=NETWORK code=UNDERLYING_AVAILABLE");
         return true;
@@ -636,9 +633,7 @@ public class MBoxVpnService extends VpnService {
                 .putInt(LAB_RECOVERY_MINUTES_KEY, minutes).apply();
     }
 
-    private long labFailureWindowMs() {
-        return recoveryGraceMinutes(this) * 60_000L;
-    }
+    private long labFailureWindowMs() { return recoveryGraceMinutes(this) * 60_000L; }
 
     private void markLabUnavailable() {
         if (labFailureSince == 0) labFailureSince = SystemClock.uptimeMillis();
@@ -652,20 +647,24 @@ public class MBoxVpnService extends VpnService {
         return power != null && !power.isInteractive();
     }
 
-    // Wait on the same event gate as sleep recovery. No new timer or thread;
-    // a network change, manual retry, wake or stop can interrupt the backoff.
+    // Network change, manual retry, wake or stop can interrupt the backoff.
     private void awaitRetryDelay(long delay, long generation, long signal) throws InterruptedException {
-        long start = SystemClock.uptimeMillis();
-        synchronized (sleepRecoveryGate) {
-            while (desiredRunning && !stopping.get() && !terminalFailure
-                    && generation == underlyingChangeGeneration.get()
-                    && signal == sleepRecoverySignals.get()) {
-                long left = delay - (SystemClock.uptimeMillis() - start);
-                if (left <= 0) break;
-                sleepRecoveryGate.wait(left);
+        long deadline = SystemClock.uptimeMillis() + delay;
+        retryUntil = deadline;
+        try {
+            synchronized (sleepRecoveryGate) {
+                while (desiredRunning && !stopping.get() && !terminalFailure
+                        && generation == underlyingChangeGeneration.get()
+                        && signal == sleepRecoverySignals.get()) {
+                    long left = deadline - SystemClock.uptimeMillis();
+                    if (left <= 0) break;
+                    sleepRecoveryGate.wait(left);
+                }
             }
-        }
+        } finally { retryUntil = 0; }
     }
+    private static volatile long retryUntil;
+    static long retrySeconds() { return Math.max(0, retryUntil - SystemClock.uptimeMillis() + 999) / 1000; }
 
     private void deferLabRetryDuringSleep(long networkGeneration, long attemptSleepSignal) throws InterruptedException {
         MBoxEventLog.event(this, "RECOVERY_DEFERRED_SLEEP");
@@ -689,10 +688,8 @@ public class MBoxVpnService extends VpnService {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager == null) return;
         try {
-            manager.createNotificationChannel(new NotificationChannel("mbox-recovery",
-                    UiLanguage.text(this, "MBox recovery warnings", "Предупреждения о восстановлении MBox"),
-                    NotificationManager.IMPORTANCE_DEFAULT));
-            manager.notify(LAB_RECOVERY_NOTIFICATION_ID, new Notification.Builder(this, "mbox-recovery")
+            manager.createNotificationChannel(NotificationSettings.alertChannel(this, manager, NotificationSettings.RECOVERY_CHANNEL));
+            manager.notify(LAB_RECOVERY_NOTIFICATION_ID, new Notification.Builder(this, NotificationSettings.RECOVERY_CHANNEL)
                     .setSmallIcon(R.drawable.ic_mbox_tile)
                     .setContentTitle(title).setContentText(message)
                     .setContentIntent(notificationOpenIntent()).setAutoCancel(true).build());
@@ -708,6 +705,8 @@ public class MBoxVpnService extends VpnService {
     }
 
     private void maybeNotifyLabRecoveryDelayed() {
+        if (desiredRunning && !stopping.get() && !switching.get() && !terminalFailure && state != State.CONNECTED)
+            maintenanceAdvice.sampleRecovery(this, connectivityManager, networkMonitor);
         if (!desiredRunning || stopping.get() || terminalFailure || labWarningSent
                 || !labDeadlineExceeded()) return;
         labWarningSent = true;
@@ -736,6 +735,7 @@ public class MBoxVpnService extends VpnService {
                 }
                 if (!desiredRunning || stopping.get()) return;
                 recoveryBudget.manualRetry();
+                quotaRetry.reset();
                 terminalFailure = false;
                 labFailureSince = 0;
                 labWarningSent = false;
@@ -772,9 +772,8 @@ public class MBoxVpnService extends VpnService {
 
     private synchronized void restartCoreForNetworkChange() {
         Process process = mbox;
-        if (process != null && process.isAlive()) {
-            process.destroy();
-        }
+        retiringCore = process; // Its log pipe may drain after the new profile is active.
+        if (process != null && process.isAlive()) process.destroy();
     }
 
     private Notification buildVpnNotification(String text) {
@@ -795,18 +794,23 @@ public class MBoxVpnService extends VpnService {
         String safe = MBoxLogSanitizer.sanitize(next);
         if (safe.equals(connectionPhase)) return;
         connectionPhase = safe;
+        ConnectionSteps.record(next, SystemClock.elapsedRealtime());
         if (desiredRunning) notifications.submit(state == State.CONNECTED);
         Log.i(TAG, "VPN PHASE " + safe);
     }
 
-    // MBOX_BETA43_RELEASE_UPDATES_FINAL: explicit in-app stop action.
     private PendingIntent notificationStopIntent() {
         Intent stop = new Intent(this, MBoxVpnService.class).setAction(ACTION_STOP);
         return PendingIntent.getService(this, 73, stop,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    private boolean canReconnect() {
+        return !switching.get() && !quotaRetry.limited() && (holdTun || ProfileActions.canReconnect(state));
+    }
+
     private PendingIntent notificationReconnectIntent() {
+        if (!canReconnect()) return null;
         Intent reconnect = new Intent(this, MBoxVpnService.class).setAction(ACTION_RECONNECT);
         return PendingIntent.getService(this, 74, reconnect,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -855,7 +859,9 @@ public class MBoxVpnService extends VpnService {
     }
 
     private void markConnected() {
-        if (state != State.CONNECTED) {
+        if (!quotaRetry.connected()) return;
+        boolean newlyConnected = state != State.CONNECTED;
+        if (newlyConnected) {
             lastSuccessfulConnectionElapsed = SystemClock.elapsedRealtime();
             labFailureSince = 0;
             labWarningSent = false;
@@ -863,12 +869,19 @@ public class MBoxVpnService extends VpnService {
         }
         updateState(State.CONNECTED, "");
         updatePhase("Encrypted remote session verified via " + activeTransport);
+        if (newlyConnected && desiredRunning && !stopping.get() && !switching.get())
+            maintenanceAdvice.sampleConnected(this, connectivityManager, networkMonitor);
     }
 
     private void updateState(State newState, String error) {
         State previous = state;
         lastError = MBoxLogSanitizer.sanitize(error);
+        if (!lastError.isEmpty()) {
+            lastFailure = JournalSnapshot.errorCode(lastError);
+            MBoxEventLog.event(this, "APP_FAILURE_" + lastFailure);
+        }
         state = newState;
+        if (newState != State.CONNECTED) TrafficBridge.route("", "OTHER");
         if (previous != newState) {
             MBoxEventLog.event(this, "VPN_STATE_" + newState.name());
             if (desiredRunning) notifications.submit(newState == State.CONNECTED);
@@ -895,11 +908,11 @@ public class MBoxVpnService extends VpnService {
         String endpointHost = ProfileStore.transportHost(this);
         String endpointUrl = ProfileStore.transportUrl(this);
         boolean networkDebug = ProfileStore.networkDebug(this);
-        if (QuicLabTransport.mode(this) == TransportPolicy.Mode.QUIC && !QuicLabTransport.configured(this)) {
+        if (selectedPolicy == TransportPolicy.Mode.QUIC && !QuicLabTransport.configured(this)) {
             throw new SecurityException("QUIC is not configured in the imported profile");
         }
         String httpStack = ProfileStore.androidHttpStack(this);
-        if (QuicLabTransport.mode(this) != TransportPolicy.Mode.QUIC && !"cronet".equals(httpStack)) {
+        if (selectedPolicy != TransportPolicy.Mode.QUIC && !"cronet".equals(httpStack)) {
             throw new SecurityException("Android VPN requires Cronet fail-closed transport; Go HTTP is diagnostic-only");
         }
         List<String> endpointAddresses = new ArrayList<>();
@@ -919,9 +932,10 @@ public class MBoxVpnService extends VpnService {
             throw new Exception("No physical network available for encrypted transport");
         }
         updatePhase("Preparing protected carrier gateways…");
-        pathRttQuic = pathRttHttps = "—";
+        CoreDiagnostics.resetRtt();
         plannedCarrierChange = false;
-        mbd3Carriers = new Mbd3Carriers(this, endpointUrl, networkDebug, QuicLabTransport.mode(this), TransportSettings.mbd3Failback(this));
+        mbd3Carriers = new Mbd3Carriers(this, endpointUrl, networkDebug, selectedPolicy, TransportSettings.mbd3Failback(this));
+        physical = JournalSnapshot.kind(connectivityManager, underlyingNetwork);
         mbd3Carriers.refresh(underlyingNetwork, !isScreenAsleep());
         if (SystemClock.elapsedRealtime() >= attemptDeadline)
             throw new Exception("Local transport exceeded 30-second attempt");
@@ -952,12 +966,14 @@ public class MBoxVpnService extends VpnService {
             if (SystemClock.elapsedRealtime() >= attemptDeadline)
                 throw new Exception("MBox core startup exceeded 30-second attempt");
             Process process = processBuilder.start();
+            lastWakeProbeElapsed.set(0);
             mbox = process;
             activeProtocol = "MBD3";
             MBoxEventLog.event(this, "CORE_STARTED_MBD3");
             CoreDiagnostics diagnostics = new CoreDiagnostics();
             coreDiagnostics = diagnostics;
-            new Thread(() -> readCoreLog(process, coreReady, remoteVerified, diagnostics), "MBox-log").start();
+            String owner = SubscriptionStore.activeId(this);
+            new Thread(() -> readCoreLog(process, coreReady, remoteVerified, diagnostics, owner), "MBox-log").start();
             waitForCore(process, coreReady, attemptDeadline);
             updateState(State.VERIFYING, "");
             updatePhase("Checking authenticated remote response…");
@@ -976,15 +992,23 @@ public class MBoxVpnService extends VpnService {
         return MBoxDnsDiagnostics.resolveEndpointAddresses(network, host);
     }
 
-    private void readCoreLog(Process process, CountDownLatch ready, CountDownLatch verified, CoreDiagnostics diagnostics) {
+    private void readCoreLog(Process process, CountDownLatch ready, CountDownLatch verified, CoreDiagnostics diagnostics, String owner) {
         String verifiedMbd3Path = null;
         long verifiedMbd3Generation = 0;
-        Mbd3EventDiagnostics mbd3Events = new Mbd3EventDiagnostics(event -> MBoxEventLog.event(this, event));
+        Mbd3EventDiagnostics mbd3Events = new Mbd3EventDiagnostics(event -> {
+            MBoxEventLog.event(this, event);
+            synchronized (quotaRetry) {
+                if (process != mbox || process == retiringCore || !desiredRunning || switching.get()) return;
+                if (state != State.CONNECTED || "MBD3_ACCOUNT_LIMIT".equals(event)) quotaRetry.observe(this, owner, event);
+                ConnectionSteps.transport(event, state, SystemClock.elapsedRealtime());
+            }
+        });
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                // A fatal marker can arrive after Process.waitFor() returned.
-                // Keep its fixed reason even if cleanup has already detached it.
+                // Keep per-process diagnostics even if the core exits before its pipe drains.
+                mbd3Events.accept(line, SystemClock.elapsedRealtime());
+                if (process == retiringCore) continue;
                 String fatalEvent = CoreExitReason.eventLabel(line);
                 if (fatalEvent != null) { CoreDiagnostics.lastFatal = fatalEvent; MBoxEventLog.event(this, fatalEvent); }
                 String buildEvent = diagnostics.acceptBuild(line);
@@ -1009,8 +1033,7 @@ public class MBoxVpnService extends VpnService {
                 }
                 // Keep each authenticated liveness event out of verbose logcat.
                 if (process == mbox && desiredRunning && mbd3Carriers != null) {
-                    mbd3Events.accept(line, SystemClock.elapsedRealtime());
-                    acceptPathRtt(line);
+                    CoreDiagnostics.acceptPathRtt(line);
                     if (line.contains("NET stage=MBD3 code=FAILBACK_PROBE_OK")) {
                         MBoxEventLog.event(this, "MBD3_FAILBACK_PROBE_OK");
                     } else if (line.contains("NET stage=MBD3 code=FAILBACK_PROBE_FAILED")) {
@@ -1024,7 +1047,7 @@ public class MBoxVpnService extends VpnService {
                     } else if (line.contains("NET stage=MBD3 code=PASSIVE_RESUME")) {
                         mbd3RecoverySince = SystemClock.elapsedRealtime();
                     } else if (line.contains("NET stage=MBD3 code=CARRIER_LOST")) {
-                        if (!plannedCarrierChange && state == State.CONNECTED && !StabilitySettings.active(this)) recordUnexpectedCarrierLoss();
+                        if (!plannedCarrierChange && state == State.CONNECTED) recordCarrierLoss(false);
                         plannedCarrierChange = false;
                         if (mbd3RecoverySince == 0) mbd3RecoverySince = SystemClock.elapsedRealtime();
                         updateState(State.RECOVERING, "");
@@ -1043,9 +1066,7 @@ public class MBoxVpnService extends VpnService {
                         mbd3Events.exhausted(SystemClock.elapsedRealtime());
                         MBoxEventLog.event(this, "MBD3_RECOVERY_EXHAUSTED");
                         updatePhase("MBD3 resume budget exhausted; restarting session…");
-                        // The core exits with HEALTH; the existing supervisor
-                        // cleans it up and opens a fresh MBD3 session with backoff.
-                        // Never set the persistent profile-switch failure lock here.
+                        // HEALTH restarts the core without setting the profile-switch lock.
                     }
                 }
                 if (CoreDiagnostics.healthVerified(line)) {
@@ -1053,18 +1074,18 @@ public class MBoxVpnService extends VpnService {
                     if (process != mbox || !desiredRunning || carriers == null) continue;
                     {
                         Network current = networkMonitor == null ? connectivityManager.getActiveNetwork() : networkMonitor.currentNetwork();
-                        boolean valid = verifiedMbd3Path != null && carriers.verified(verifiedMbd3Path, verifiedMbd3Generation, current);
+                        boolean valid = verifiedMbd3Path != null && carriers.verified(verifiedMbd3Path, verifiedMbd3Generation, current)
+                                && process != retiringCore && process == mbox && !quotaRetry.limited();
                         if (!valid || terminalFailure || stopping.get() || switching.get()) continue;
+                        carriers.recovery.verified(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis(), e -> MBoxEventLog.event(this, e));
                         mbd3RecoverySince = 0;
                         mbd3Events.verified(verifiedMbd3Path, verifiedMbd3Generation);
                         activeTransport = verifiedMbd3Path;
+                        TrafficBridge.route(activeTransport, JournalSnapshot.kind(connectivityManager, current));
                         verifiedMbd3Path = null;
-                        if (verified.getCount() == 0) {
-                            markConnected();
-                        }
+                        if (verified.getCount() == 0) markConnected();
                     }
-                    // The supervisor owns the final verified/connected phase. Later
-                    // in-core session renewals must not regress it to startup labels.
+                    // The supervisor publishes the first CONNECTED state.
                     verified.countDown();
                     continue;
                 }
@@ -1094,34 +1115,26 @@ public class MBoxVpnService extends VpnService {
     }
 
     private void waitForCore(Process process, CountDownLatch ready, long deadline) throws Exception {
-        while (SystemClock.elapsedRealtime() < deadline) {
-            maybeNotifyLabRecoveryDelayed();
-            if (!desiredRunning) {
-                throw new InterruptedException("VPN stopped");
-            }
-            if (ready.await(Math.min(200, Math.max(1, deadline - SystemClock.elapsedRealtime())), TimeUnit.MILLISECONDS)) {
-                return;
-            }
-            if (!process.isAlive()) {
-                throw new Exception("MBox core завершился до запуска SOCKS");
-            }
-        }
-        throw new Exception("MBox core not ready within 30-second attempt");
+        awaitStartup(process, ready, deadline, "MBox core exited before session startup", "MBox core not ready within 30-second attempt");
     }
-
     private void waitForRemoteVerification(Process process, CountDownLatch verified, long deadline) throws Exception {
+        awaitStartup(process, verified, deadline, "MBox core exited before remote verification", "Remote MBox session not verified within 30-second attempt");
+    }
+    private void awaitStartup(Process process, CountDownLatch ready, long deadline, String exited, String timeout) throws Exception {
         while (SystemClock.elapsedRealtime() < deadline) {
             maybeNotifyLabRecoveryDelayed();
             if (!desiredRunning) throw new InterruptedException("VPN stopped");
-            if (verified.await(Math.min(200, Math.max(1, deadline - SystemClock.elapsedRealtime())), TimeUnit.MILLISECONDS)) return;
-            if (!process.isAlive()) throw new Exception("MBox core exited before remote verification");
+            if (openingGeneration != underlyingChangeGeneration.get()) throw new Exception("Underlying network changed");
+            if (ready.await(Math.min(200, Math.max(1, deadline - SystemClock.elapsedRealtime())), TimeUnit.MILLISECONDS)) return;
+            if (!process.isAlive()) throw new Exception(exited);
         }
-        throw new Exception("Remote MBox session not verified within 30-second attempt");
+        throw new Exception(timeout);
     }
 
     private void requestStop() {
         if (!stopping.compareAndSet(false, true)) return;
         desiredRunning = false;
+        maintenanceAdvice.reset(this);
         synchronized (sleepRecoveryGate) { sleepRecoveryGate.notifyAll(); }
         updateState(State.STOPPING, "");
         MBoxEventLog.event(this, "VPN_STOP_REQUESTED");
@@ -1129,9 +1142,27 @@ public class MBoxVpnService extends VpnService {
         new Thread(() -> {
             try {
                 setDesiredRunning(false);
-                Thread thread;
-                synchronized (this) { thread = supervisor; }
+                Thread thread = supervisor;
                 if (thread != null) thread.interrupt();
+                if (thread != null && thread != Thread.currentThread()) thread.join();
+                cleanupCoreTransport();
+                TrafficStore.finish();
+                if (holdTun && !released && tun == null) {
+                    try { ensureFailClosedVpnInterface(); }
+                    catch (Exception denied) { MBoxEventLog.event(this, "VPN_BLOCKING_TUN_UNAVAILABLE"); }
+                }
+                if (holdTun && !released && tun != null) {
+                    activeTransport = connectionPhase = "";
+                    MBoxEventLog.event(this, "VPN_LOCKDOWN_PAUSED");
+                    android.os.Handler main = new android.os.Handler(getMainLooper());
+                    main.post(() -> {
+                        if (released || !holdTun) { new Thread(this::cleanupAllTransport).start(); return; }
+                        ensureForeground(UiLanguage.text(this, "Paused · Lockdown blocks traffic", "Пауза · Lockdown блокирует трафик"));
+                        stopping.set(false);
+                        updateState(State.STOPPED, "");
+                    });
+                    return;
+                }
                 cleanupAllTransport();
                 updateState(State.STOPPED, "");
                 MBoxEventLog.event(this, "VPN_STOPPED");
@@ -1139,7 +1170,7 @@ public class MBoxVpnService extends VpnService {
                 stopForeground(STOP_FOREGROUND_REMOVE);
                 stopSelf();
             } catch (Throwable failure) {
-                Log.e(TAG, "VPN shutdown failed", failure);
+                Log.e(TAG, "VPN shutdown failed code=" + failure.getClass().getName());
                 MBoxEventLog.event(this, "VPN_STOP_ERROR");
                 updateState(State.FAILED, "VPN shutdown failed");
             }
@@ -1147,46 +1178,19 @@ public class MBoxVpnService extends VpnService {
     }
 
     private synchronized void ensureFailClosedVpnInterface() throws Exception {
-        if (tun != null && TProxyService.TProxyIsRunning()) {
+        if (tun != null && bridge != null && bridge.alive() && TProxyService.TProxyIsRunning()) {
             return;
         }
         if (tun == null) {
-            Builder builder = new Builder()
-                    .setSession("MBox")
-                    .setMtu(AppRuntime.MTU)
-                    .addAddress(AppRuntime.TUN_IPV4, 32)
-                    .addAddress(AppRuntime.TUN_IPV6, 128)
-                    .addRoute("0.0.0.0", 0)
-                    .addRoute("::", 0)
-                    .addDnsServer(AppRuntime.MAP_DNS);
-
-            // Do NOT exclude the application UID. Only the Cronet engine is
-            // explicitly bound to the selected underlying physical Network.
-            // An arbitrary socket created elsewhere in this app must stay in
-            // the VPN and therefore cannot silently become a bypass path.
-            tun = builder.establish();
+            tun = AppRuntime.establish(new Builder());
             if (tun == null) {
                 throw new Exception("Android не создал fail-closed VPN TUN");
             }
             MBoxEventLog.event(this, "VPN_TUN_ESTABLISHED");
         }
 
-        File hevConfig = new File(getFilesDir(), "hev.yml");
-        try (FileOutputStream out = new FileOutputStream(hevConfig, false)) {
-            out.write(AppRuntime.hevConfig(AppRuntime.socksSocket(this)).getBytes(StandardCharsets.UTF_8));
-            out.getFD().sync();
-        }
-        if (!TProxyService.TProxyIsRunning() && !TProxyService.TProxyStartService(hevConfig.getAbsolutePath(), tun.getFd())) {
-            // Keep the TUN descriptor installed on failure. With the full-route
-            // VPN still active packets are dropped/blocked rather than falling
-            // back to the physical network.
-            throw new Exception("HEV tun2socks не запустился; TUN оставлен fail-closed");
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            Log.i(TAG, "VPN MODE always_on=" + isAlwaysOn() + " lockdown=" + isLockdownEnabled());
-        } else if (android.os.Build.VERSION.SDK_INT >= 24) {
-            Log.i(TAG, "VPN MODE always_on=" + isAlwaysOn());
-        }
+        bridge = TrafficBridge.start(this, tun, bridge);
+        Log.i(TAG, "VPN MODE always_on=" + isAlwaysOn() + " lockdown=" + isLockdownEnabled());
         Log.i(TAG, "VPN FAIL_CLOSED_TUN_READY");
     }
 
@@ -1199,6 +1203,7 @@ public class MBoxVpnService extends VpnService {
             activeProtocol = "";
             Process process = mbox;
             mbox = null;
+            retiringCore = null;
             if (process != null && process.isAlive()) {
                 MBoxEventLog.event(this, "CORE_STOP_REQUESTED");
                 process.destroy();
@@ -1231,6 +1236,7 @@ public class MBoxVpnService extends VpnService {
             Log.w(TAG, "HEV stop failed code=" + error.getClass().getName());
         }
         try {
+            if (bridge != null) { bridge.close(); bridge = null; }
             if (tun != null) {
                 tun.close();
                 MBoxEventLog.event(this, "VPN_TUN_CLOSED");
@@ -1251,17 +1257,13 @@ public class MBoxVpnService extends VpnService {
 
     @Override
     public void onDestroy() {
+        released = true;
+        holdTun = false;
+        MBoxEventLog.event(this, "APP_SERVICE_DESTROYED");
         Log.i(TAG, "VPN LIFECYCLE onDestroy");
         desiredRunning = false;
-        Thread thread;
-        synchronized (this) {
-            thread = supervisor;
-        }
-        if (thread != null) {
-            thread.interrupt();
-        }
-        // Android calls onDestroy on its main thread. Cleanup stays on the
-        // same single stop worker; never join subprocesses on the UI thread.
+        Thread thread = supervisor;
+        if (thread != null) thread.interrupt();
         if (!stopping.get()) requestStop();
         if (networkMonitor != null) {
             networkMonitor.close();
@@ -1278,6 +1280,9 @@ public class MBoxVpnService extends VpnService {
 
     @Override
     public void onRevoke() {
+        released = true;
+        holdTun = false;
+        MBoxEventLog.event(this, "ANDROID_VPN_REVOKED");
         requestStop();
         super.onRevoke();
     }

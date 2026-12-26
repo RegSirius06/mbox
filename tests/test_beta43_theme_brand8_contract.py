@@ -1,4 +1,5 @@
 """Only static contract checks. Real Android Gradle/device checks are required."""
+import base64
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -42,6 +43,10 @@ def test_user_supplied_mailbox_brand_icons_bundled():
     assert icon.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
     for density in ('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'):
         assert (RES/f'mipmap-{density}/ic_launcher.png').read_bytes().startswith(b'\x89PNG')
+    # The standalone admin page embeds the same PNG for offline installations.
+    html = (ROOT/'tools/mbox-admin/index.html').read_text()
+    encoded = html.split('id="mbox-icon" rel="icon" type="image/png" href="data:image/png;base64,')[1].split('"')[0]
+    assert base64.b64decode(encoded, validate=True) == (RES/'mipmap-xxxhdpi/ic_launcher.png').read_bytes()
     root = ET.parse(RES/'mipmap-anydpi-v26/ic_launcher.xml').getroot()
     assert root.tag == 'adaptive-icon'
     assert root.find('foreground').attrib[ANDROID+'drawable'] == '@drawable/mbox_launcher_art'

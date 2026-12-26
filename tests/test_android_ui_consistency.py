@@ -10,10 +10,10 @@ def test_same_simple_ui_in_debug_and_release():
     assert 'FLAG_DEBUGGABLE) == 0' not in source
     assert 'private void showLabTools()' not in source
     assert 'this::showLabTools' not in source
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text().split('void show() {', 1)[1].split('private void showRecoveryGraceDialog()', 1)[0]
-    assert 'TransportSettings.show(a)' in diagnostics
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/MainActivity.java').read_text()
+    assert 'TransportSettings.show(this,' in diagnostics
     assert 'if (AppRuntime.udpLabEnabled(a))' not in diagnostics
-    assert 'a::runUdpProbe' in diagnostics
+    assert 'runUdpProbe' not in diagnostics
 
 def test_profile_import_failures_are_visible():
     source=SOURCE.read_text()

@@ -8,13 +8,13 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 JAVA = ROOT / 'android/app/src/main/java/io/mbox/android'
-DIAG = ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java'
+DIAG = JAVA / 'SupportDetails.java'
 
 
 def test_literal_ui_keys_have_translations():
     language = (JAVA / 'UiLanguage.java').read_text()
     keys = set(re.findall(r'\{\s*"((?:\\.|[^"\\])*)"\s*,', language))
-    for file in (JAVA / 'MainActivity.java', DIAG):
+    for file in (JAVA / 'MainActivity.java', JAVA / 'TrafficPage.java', JAVA / 'NotificationSettings.java', DIAG):
         src = file.read_text()
         used = set(re.findall(r'\bui\("((?:\\.|[^"\\])*)"\)', src))
         used.update(re.findall(r'(?:addPageAction\(content,|openPage\()\s*"([^"\n]*)"\s*,', src))
@@ -35,7 +35,7 @@ def test_dynamic_ui_and_notification_use_translation():
     service = (JAVA / 'MBoxVpnService.java').read_text()
     assert '.setContentText(UiLanguage.message(context, text))' in builder
     assert 'TextUtils.equals(UiLanguage.message(this, text),' in service
-    assert 'a.ui("Preflight RTT (last test): ")' in DIAG.read_text()
+    assert 'MBoxVpnService.pathRtt()' in DIAG.read_text()
 
 
 def test_real_language_dictionary_in_jvm(tmp_path):
@@ -95,11 +95,6 @@ public class LocalizationHarness {
     subprocess.run(['java', '-cp', str(tmp_path), 'io.mbox.android.LocalizationHarness'], check=True, timeout=10)
 
 
-def test_diagnostic_only_translation_does_not_enter_production():
-    marker = 'Read-only statistics since application process start.'
-    assert marker in DIAG.read_text()
-    shared = ROOT / 'android/app/src/main/java'
-    disabled = ROOT / 'android/app/src/noDiagnostics/java'
-    for root in (shared, disabled):
-        for file in root.rglob('*.java'):
-            assert marker not in file.read_text(), file
+def test_support_fields_stay_in_report_code():
+    owners = [p.name for p in JAVA.glob('*.java') if 'VPN notification posted=' in p.read_text()]
+    assert owners == ['SupportDetails.java']

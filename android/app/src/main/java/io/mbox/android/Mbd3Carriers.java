@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption;
 
 /** Owns only the protected gateways; the Go core owns Noise/APTCP. */
 final class Mbd3Carriers implements Closeable {
+    final Mbd3Recovery recovery = new Mbd3Recovery();
     private final Context context;
     private final String url;
     private final boolean debug, failback;

@@ -144,3 +144,50 @@ func TestReadSecretAllowsMBoxPermissions(t *testing.T) {
 		t.Fatal("symlink must fail")
 	}
 }
+
+type slotTransport func(*http.Request) (*http.Response, error)
+
+func (f slotTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestOpenStillWorksWithLongPollSlotsFull(t *testing.T) {
+	paths := originPaths{open: "/session", up: "/up/", down: "/down/", close: "/close/"}
+	target, _ := loopbackURL("http://127.0.0.1:18449")
+	var h http.Handler
+	depth := 0
+	// Nested requests hold real handler slots without sleeps or network I/O.
+	request := func(path string, size int) int {
+		r := httptest.NewRequest(http.MethodPost, "https://gateway.invalid"+path, bytes.NewReader(make([]byte, size)))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	client := &http.Client{Transport: slotTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != paths.open {
+			depth++
+			defer func() { depth-- }()
+			if depth < 14 {
+				if code := request("/down/a", 0); code != 200 {
+					t.Fatalf("poll %d returned %d", depth, code)
+				}
+			} else {
+				if code := request("/session/extra", 0); code != 404 {
+					t.Fatalf("unexpected path accepted: %d", code)
+				}
+				if code := request("/down/a", 0); code != 503 {
+					t.Fatalf("poll used the reserve: %d", code)
+				}
+				if code := request(paths.open, 4097); code != 413 {
+					t.Fatalf("large open returned %d", code)
+				}
+				if code := request(paths.open, 256); code != 200 {
+					t.Fatalf("open blocked by long polls: %d", code)
+				}
+			}
+		}
+		return &http.Response{StatusCode: 200, Body: http.NoBody, Header: make(http.Header)}, nil
+	})}
+	h = makeServerHandler(target, paths, bytes.Repeat([]byte{1}, 32), client)
+	if code := request("/down/a", 0); code != 200 {
+		t.Fatalf("outer poll returned %d", code)
+	}
+}

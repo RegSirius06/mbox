@@ -6,8 +6,22 @@ import java.util.regex.Pattern;
 
 /** A snapshot of one native process, never a network probe or a traffic log. */
 final class CoreDiagnostics {
+    static void resetRtt() { pathRttQuic = pathRttHttps = "—"; }
+    private static volatile String pathRttQuic = "—", pathRttHttps = "—";
+    static String pathRtt() { return "QUIC: " + pathRttQuic + " · HTTPS: " + pathRttHttps; }
+    static void acceptPathRtt(String line) {
+        if (line.contains("NET stage=MBD3 code=PATH_PROBE_UNAVAILABLE")) { pathRttQuic=pathRttHttps="—"; return; }
+        int pos = line.indexOf("NET stage=MBD3 code=PATH_RTT path=");
+        if (pos < 0) return;
+        String[] parts = line.substring(pos + "NET stage=MBD3 code=PATH_RTT path=".length()).split(" ms=",2);
+        if (parts.length != 2 || !parts[1].matches("-1|[0-9]{1,5}")) return;
+        String value = "-1".equals(parts[1]) ? "—" : parts[1] + " ms";
+        if ("QUIC".equals(parts[0])) pathRttQuic=value;
+        else if ("HTTPS".equals(parts[0])) pathRttHttps=value;
+    }
+
     private static final String PREFIX = "^(?:\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2} )?";
-    private static final Pattern BUILD = Pattern.compile(PREFIX + "NET stage=PROCESS code=CORE_BUILD ([A-Za-z0-9._-]{1,64})$");
+    private static final Pattern BUILD = Pattern.compile(PREFIX + "NET stage=PROCESS code=CORE_BUILD (unknown|[0-9]+\\.[0-9]+\\.[0-9]+(?:-(?:rc|beta)\\.[0-9.]+)?-(?:unknown|[0-9a-f]{6,40})(?:-dirty)?)$");
     private static final Pattern STATS = Pattern.compile(PREFIX + "NET stage=STATS code=CORE_STATS"
             + " tcp_up=(\\d{1,20}) tcp_down=(\\d{1,20}) udp_up=(\\d{1,20}) udp_down=(\\d{1,20})"
             + " udp_up_bytes=(\\d{1,20}) udp_down_bytes=(\\d{1,20}) tcp_flows=(\\d{1,6}) udp_flows=(\\d{1,6})$");

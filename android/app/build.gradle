@@ -2,9 +2,6 @@ plugins {
     id 'com.android.application'
 }
 
-// One source set is compiled; the other is absent from the APK.
-def diagnostics = providers.gradleProperty('mboxDiagnostics').orElse('false').get()
-if (!(diagnostics in ['true', 'false'])) throw new GradleException('mboxDiagnostics must be true or false')
 android {
     namespace 'io.mbox.android'
     compileSdk 36
@@ -14,8 +11,8 @@ android {
         applicationId 'io.mbox.android'
         minSdk 29
         targetSdk 36
-        versionCode 15
-        versionName '1.0.0-rc.1'
+        versionCode 18
+        versionName '1.0.0'
 
         manifestPlaceholders = [mboxProvisioningHost: providers.gradleProperty('mboxProvisioningHost').orElse('provision.invalid').get()]
 
@@ -28,7 +25,6 @@ android {
     sourceSets {
         main {
             assets.srcDir "../../THIRD_PARTY_LICENSES"
-            java.srcDir(diagnostics == 'true' ? 'src/diagnostics/java' : 'src/noDiagnostics/java')
         }
     }
     compileOptions {
@@ -60,6 +56,9 @@ android {
 }
 
 dependencies {
+    // JVM-only contract tests. Production uses the Android JSON implementation.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
     implementation files('libs/hev-socks5-tunnel.aar')
     // Chromium-derived HTTPS stack used by the Android outer transport.
     // cronet-embedded is deprecated as of 500.x; bundled is the direct artifact.

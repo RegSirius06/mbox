@@ -20,8 +20,10 @@ def test_compatibility_and_risks_in_both_languages():
                 'v1 больше не выдаются' in root)
         assert 'DATAGRAM' in root and 'STREAMS' in root
         assert 'REG.RU' in notes and ('CPU' in notes)
-        assert '1.0.0-rc.1' in notes
+        assert '1.0.0' in notes
 
-def test_historical_docs_retained():
-    for path in ('docs/BETA4_3_STATUS.md','docs/ru/BETA4_3_STATUS.md'):
-        assert (ROOT/path).is_file()
+def test_current_guide_pairs():
+    for lang in ('', 'ru/'):
+        for name in ('FIRST_SERVER', 'FIRST_CONNECTION', 'LEAN', 'PERIODS', 'COMPATIBILITY'):
+            assert (ROOT/f'docs/{lang}{name}.md').is_file()
+    assert not list((ROOT/'docs').rglob('BETA*.md'))

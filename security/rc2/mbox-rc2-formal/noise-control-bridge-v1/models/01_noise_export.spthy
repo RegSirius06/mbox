@@ -1,0 +1,193 @@
+theory MBox_RC2_Noise_Control_Export
+begin
+
+builtins: diffie-hellman, symmetric-encryption, hashing
+functions: mix/2, pskhash/2, expand/2, mac/2
+
+
+rule ProvisionOrigin:
+  [ Fr(~s) ]
+  -->
+  [ !Origin(~s), Out('g'^~s) ]
+
+rule Provision:
+  [ !Origin(s), Fr(~c), Fr(~p), Fr(~ident) ]
+  --[ Profile(~c,'g'^s,~ident) ]->
+  [ !Cred(~c,'g'^s,~p,~ident),
+    !ServerCred(~c,s,~p,~ident),
+    Out(<~c,'g'^s>), Out(~ident) ]
+
+rule RevealPSK:
+  [ !ServerCred(c,s,p,ident) ]
+  --[ RevealPSK(c) ]->
+  [ Out(p) ]
+
+rule RevealStatic:
+  [ !Origin(s) ]
+  --[ RevealStatic('g'^s) ]->
+  [ Out(s) ]
+
+/*
+ Exact structural abstraction of common/noise/noise.go at d560aff:
+ - protocol name is exactly 32 bytes, so it initializes h and ck directly;
+ - NoisePrologue is MBOX3-NOISE-CTRL2-RESUME2\\0 || clientID;
+ - mixKeyAndHash(psk) updates ck and mixes its second output into h;
+ - initiator e, es, responder e, ee update the chaining key in order;
+ - Split is represented by two distinct labelled outputs;
+ - ControlSecret is HMAC(final ck, exporter label);
+ - controlmeta.Derive is HMAC(ControlSecret, KEY label || final transcript || SID).
+
+The functions mix/pskhash/expand/mac are free symbolic constructors.
+This is an ideal Dolev-Yao abstraction, not a computational reduction.
+*/
+
+rule ClientOpen:
+  let proto = 'Noise_NKpsk0_25519_AESGCM_SHA256'
+      prologue = <'MBOX3-NOISE-CTRL2-RESUME2-NUL',c>
+      h0 = h(<proto,prologue>)
+      hpre = h(<h0,rs>)
+      ckP = mix(proto,p)
+      tempH = pskhash(proto,p)
+      hpsk = h(<hpre,tempH>)
+      xpub = 'g'^~x
+      h1 = h(<hpsk,xpub>)
+      ckE = mix(ckP,xpub)
+      es = rs^~x
+      ck1 = mix(ckE,es)
+      k1 = expand(ckE,es)
+      ct1 = senc(<<'MBD3',ident>,h1>,k1)
+      after1 = h(<h1,ct1>)
+  in
+  [ !Cred(c,rs,p,ident), Fr(~x) ]
+  --[ ClientOpenIssued(c,xpub) ]->
+  [ IState(c,~x,xpub,ck1,after1,ident), Out(<c,xpub,ct1>) ]
+
+rule ServerOpenHandshake:
+  let proto = 'Noise_NKpsk0_25519_AESGCM_SHA256'
+      prologue = <'MBOX3-NOISE-CTRL2-RESUME2-NUL',c>
+      rs = 'g'^s
+      h0 = h(<proto,prologue>)
+      hpre = h(<h0,rs>)
+      ckP = mix(proto,p)
+      tempH = pskhash(proto,p)
+      hpsk = h(<hpre,tempH>)
+      h1 = h(<hpsk,xpub>)
+      ckE = mix(ckP,xpub)
+      es = xpub^s
+      ck1 = mix(ckE,es)
+      k1 = expand(ckE,es)
+      ct1 = senc(<<'MBD3',ident>,h1>,k1)
+      after1 = h(<h1,ct1>)
+      ypub = 'g'^~y
+      h2 = h(<after1,ypub>)
+      ckY = mix(ck1,ypub)
+      ee = xpub^~y
+      ck2 = mix(ckY,ee)
+      k2 = expand(ckY,ee)
+      ct2 = senc(<<'MBD3',~sid>,h2>,k2)
+      hf = h(<h2,ct2>)
+      controlSecret = mac(ck2,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+      controlKey = mac(controlSecret,<'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',hf,~sid>)
+      upKey = expand(ck2,'split-c1')
+      downKey = expand(ck2,'split-c2')
+  in
+  [ !ServerCred(c,s,p,ident), In(<c,xpub,ct1>), Fr(~y), Fr(~sid) ]
+  --[ NoiseSplit('server',c,~sid),
+      ControlSecretExported('server',c,~sid,controlSecret),
+      ControlKeyDerived('server',c,~sid,hf,controlKey,upKey,downKey),
+      ServerNoiseHandshakeComplete(c,~sid,hf,controlKey,upKey,downKey) ]->
+  [ PendingInitialRoot(c,~sid,ypub,hf,controlKey,upKey,downKey,ident,ct2) ]
+
+rule RegisterInitialRoot:
+  [ PendingInitialRoot(c,sid,ypub,hf,controlKey,upKey,downKey,ident,ct2) ]
+  --[ ServerCandidate(c,sid,hf,controlKey,upKey,downKey) ]->
+  [ ServerRootPending(c,sid,controlKey,upKey,downKey,ident),
+    !ServerCarrierKey(c,sid,controlKey,upKey,downKey),
+    Out(<c,ypub,ct2>), Out(sid) ]
+
+rule ClientComplete:
+  let h2 = h(<after1,ypub>)
+      ckY = mix(ck1,ypub)
+      ee = ypub^x
+      ck2 = mix(ckY,ee)
+      k2 = expand(ckY,ee)
+      ct2 = senc(<<'MBD3',sid>,h2>,k2)
+      hf = h(<h2,ct2>)
+      controlSecret = mac(ck2,'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+      controlKey = mac(controlSecret,<'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL',hf,sid>)
+      upKey = expand(ck2,'split-c1')
+      downKey = expand(ck2,'split-c2')
+  in
+  [ IState(c,x,xpub,ck1,after1,ident), In(<c,ypub,ct2>) ]
+  --[ NoiseSplit('client',c,sid),
+      ControlSecretExported('client',c,sid,controlSecret),
+      ControlKeyDerived('client',c,sid,hf,controlKey,upKey,downKey),
+      ClientNoiseComplete(c,sid,hf,controlKey,upKey,downKey) ]->
+  [ ClientRootPending(c,sid,controlKey,upKey,downKey,ident),
+    !ClientCarrierKey(c,sid,controlKey,upKey,downKey) ]
+
+rule RevealCarrierControlKey:
+  [ !ServerCarrierKey(c,sid,controlKey,upKey,downKey) ]
+  --[ CarrierControlKeyRevealed(c,sid,controlKey) ]->
+  [ Out(controlKey) ]
+
+
+lemma control_secret_exported_only_after_split:
+  "All side c sid secret #i.
+    ControlSecretExported(side,c,sid,secret)@i
+    ==> NoiseSplit(side,c,sid)@i"
+
+lemma control_key_derived_from_exporter:
+  "All side c sid hf carrierKey upKey downKey #i.
+    ControlKeyDerived(side,c,sid,hf,carrierKey,upKey,downKey)@i
+    ==> (Ex secret. ControlSecretExported(side,c,sid,secret)@i)"
+
+lemma client_noise_agreement_or_credential_compromise:
+  "All c sid hf carrierKey upKey downKey #i.
+    ClientNoiseComplete(c,sid,hf,carrierKey,upKey,downKey)@i
+    ==> (Ex #j. ServerNoiseHandshakeComplete(c,sid,hf,carrierKey,upKey,downKey)@j
+         & #j < #i)
+        | (Ex pk ident #p #r #s.
+           Profile(c,pk,ident)@p
+           & RevealPSK(c)@r & RevealStatic(pk)@s
+           & #p < #i & #r < #i & #s < #i)"
+
+lemma server_noise_agreement_or_psk_compromise:
+  "All c sid hf carrierKey upKey downKey #i.
+    ServerNoiseHandshakeComplete(c,sid,hf,carrierKey,upKey,downKey)@i
+    ==> (Ex xpub #j. ClientOpenIssued(c,xpub)@j & #j < #i)
+        | (Ex pk ident #p #r.
+           Profile(c,pk,ident)@p & RevealPSK(c)@r
+           & #p < #i & #r < #i)"
+
+lemma control_key_context_injective:
+  "All side1 side2 c1 c2 sid1 sid2 hf1 hf2 carrierKey upKey downKey #i #j.
+    ControlKeyDerived(side1,c1,sid1,hf1,carrierKey,upKey,downKey)@i
+    & ControlKeyDerived(side2,c2,sid2,hf2,carrierKey,upKey,downKey)@j
+    ==> c1 = c2 & sid1 = sid2 & hf1 = hf2"
+
+lemma control_and_directional_keys_are_separated:
+  "All side c sid hf carrierKey upKey downKey #i.
+    ControlKeyDerived(side,c,sid,hf,carrierKey,upKey,downKey)@i
+    ==> not (carrierKey = upKey)
+        & not (carrierKey = downKey)
+        & not (upKey = downKey)"
+
+lemma matching_initial_control_key_secret_after_late_compromise:
+  "All c pk ident sid hf carrierKey upKey downKey #p #i #j #r #s.
+    Profile(c,pk,ident)@p
+    & ServerNoiseHandshakeComplete(c,sid,hf,carrierKey,upKey,downKey)@i
+    & ClientNoiseComplete(c,sid,hf,carrierKey,upKey,downKey)@j
+    & RevealPSK(c)@r & RevealStatic(pk)@s
+    & #p < #i & #i < #r & #j < #r & #i < #s & #j < #s
+    & not (Ex #b. CarrierControlKeyRevealed(c,sid,carrierKey)@b)
+    ==> not (Ex #k. K(carrierKey)@k)"
+
+lemma honest_noise_session_reachable:
+  exists-trace
+  "Ex c sid hf carrierKey upKey downKey #i #j.
+     ServerNoiseHandshakeComplete(c,sid,hf,carrierKey,upKey,downKey)@i
+     & ClientNoiseComplete(c,sid,hf,carrierKey,upKey,downKey)@j
+     & #i < #j"
+
+end

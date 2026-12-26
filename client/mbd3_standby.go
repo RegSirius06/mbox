@@ -72,7 +72,12 @@ func (m *mbd3PathManager) warmStandby(ctx context.Context, current *tunnel, root
 	}
 	d, err := m.descriptor()
 	now := mbd3WallNow()
-	if ctx.Err() != nil || err != nil || d.Active == nil || !*d.Active || root == "" || current == nil {
+	if ctx.Err() != nil || err != nil || current == nil {
+		m.dropStandby()
+		return
+	}
+	m.syncBurst(d, current.mbd3Path, now)
+	if d.Active == nil || !*d.Active || root == "" || m.burstPaused(now) {
 		m.dropStandby()
 		return
 	}
@@ -98,6 +103,11 @@ func (m *mbd3PathManager) warmStandby(ctx context.Context, current *tunnel, root
 			m.dropStandby()
 			m.nextStandby = mbd3WallNow().Add(mbd3StandbyRetry)
 		}
+		return
+	}
+	// Do not run a separate QUIC OPEN retry loop while preflights fail.
+	// Once QUIC responds, prepare it during the confirmation interval.
+	if m.burstGeneration != 0 && m.confirmations == 0 {
 		return
 	}
 	if now.Before(m.nextStandby) || ctx.Err() != nil {

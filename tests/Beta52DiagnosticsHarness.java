@@ -33,6 +33,17 @@ public class Beta52DiagnosticsHarness {
                 "MBD3_PATH_VERIFIED_HTTPS_GEN_2", "MBD3_SWITCH_QUIC_TO_HTTPS", "MBD3_CARRIER_LOST", "MBD3_CARRIER_RESUMED",
                 "MBD3_RECOVERY_MS_1000", "MBD3_PATH_VERIFIED_HTTPS_GEN_2", "MBD3_CARRIER_LOST", "MBD3_RECOVERY_INTERRUPTED_MS_100")));
         for (String e:events) check(e.matches("[A-Z0-9_:-]{1,96}"));
+        check("QUIC_HANDSHAKE_SMALL_OK".equals(Mbd3EventDiagnostics.quicStart(
+                "2026/12/01 23:00:00 QUIC_DIAG stage=START code=SMALL_OK")));
+        check(Mbd3EventDiagnostics.quicStart("QUIC_DIAG stage=START code=FAILED extra") == null);
+        check(Mbd3EventDiagnostics.quicStart("QUIC_DIAG stage=START code=UNKNOWN") == null);
+        events.clear();
+        for (String marker : List.of("DEADLINE", "BUILD_HTTPS", "EXCHANGE_QUIC", "HTTP_502_QUIC", "REPLY_HTTPS",
+                "HTTP_999_QUIC", "HTTP_403_UNKNOWN", "REPLY_QUIC sensitive", "DEADLINE\nextra"))
+            d.accept(p + "PREFLIGHT_" + marker, 7102);
+        check(events.equals(List.of("MBD3_PREFLIGHT_DEADLINE", "MBD3_PREFLIGHT_BUILD_HTTPS",
+                "MBD3_PREFLIGHT_EXCHANGE_QUIC", "MBD3_PREFLIGHT_HTTP_502_QUIC", "MBD3_PREFLIGHT_REPLY_HTTPS")));
+        for (String e:events) check(e.matches("[A-Z0-9_:-]{1,96}"));
         System.out.println("Beta52Diagnostics OK");
     }
 }

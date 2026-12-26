@@ -1,0 +1,18 @@
+{
+  "status": "OBSERVATIONAL_EXTENSION_CHECKED",
+  "original_rules": 17,
+  "added_action_facts": 1,
+  "added_premises": 0,
+  "added_conclusions": 0,
+  "added_restrictions": 0,
+  "original_target_unchanged": true,
+  "scope": "all original executions preserved; syntactic action-only extension; not a Lean semantics proof",
+  "proof_order": [
+    "joint_aux_authorized_received_mac",
+    "joint_aux_received_mac_origin",
+    "joint_resume_authorization_origin"
+  ],
+  "prior_base_lemmas_imported": 0,
+  "original_sha256": "a056a77791e9783873087ff1fc76a041f874c4a1a76c47487eb2c9a2cc537429",
+  "observed_sha256": "6c07ea37347775a03e0a620552c3c57247c7863428c318964f4d45e268087301"
+}

@@ -1,11 +1,25 @@
-# MBox 1.0.0-rc.1 — release checklist
+# MBox 1.0.0 · release checklist
 
-[Русский](RELEASE_CHECKLIST.ru.md) · [Status](docs/STATUS.md)
+[Русский](RELEASE_CHECKLIST.ru.md)
 
-- [ ] Final commit: `git diff --check`, `bash tools/secret-scan.sh`, `python3 tools/check-release-docs.py`, `python3 tools/check-source-layout.py`, `python3 -m pytest -q tests`, Go vet/race/E2E, native-quic and CI.
-- [ ] Coordinated client/Origin [migration](docs/RC1_MBD3_ONLY.md), [Origin operations](docs/ORIGIN_OPERATIONS.md), backup, keys/SQLite/subscriptions and explicit egress. Beta is wire-incompatible even with MBD3; prepare signed RC APKs first. Do not use fresh-install for upgrade.
-- [ ] Record physical Android and [updater](docs/RC1_UPDATER.md) evidence and scope: Lockdown, leaks, sleep, QUIC/HTTPS, UDP, battery and FastCGI. Do not mark untested items PASS; retain open tracking if deferred to stable. See [status](docs/STATUS.md).
-- [ ] Isolated security testing #61, report, blocker fixes and retest. Do not claim independent audit without one.
-- [ ] `bash tools/build-release-apk.sh`, original signer and SHA-256 checks, in-place upgrade from beta.5.2. versionCode 15, unchanged applicationId. Do not rename old APKs.
-- [ ] Only after acceptance: review, merge, CI, immutable tag `v1.0.0-rc.1`, prerelease, APK and checksum. Fill PENDING outside Git with actual hashes and verification. Never overwrite published releases.
-- [ ] Verify published update, close only verified issues. Keep Debug Tools/Event Log in RC.
+- [ ] For shared Caddy check `--shared`, the site and subscriptions on 443, the separate listener and rollback. Test actual sessions for other applications.
+- [ ] Record the exact source SHA. Check clean tree, release identity, secret scans, links and formatting.
+- [ ] Obtain green CI for that revision including Go, race, fuzz, native QUIC, AF_UNIX gateways, Python, Android and long transport. Review Lint findings.
+- [ ] Repeat Lean in the dedicated Ubuntu lab, retain axiom reports and run the Go trace comparison. Obtain independent review before making any external audit claim.
+- [ ] Sign the APK with the original certificate. Check pin, ARM64, package, versionCode 18, embedded SHA, APK contents and SHA-256. Upgrade the previous signed build preserving profiles and Keystore. Verify download with VPN on and off and denial under Lockdown.
+- [ ] Disclose DNS exposure on force-stop and partial network coverage (#65, #66). Check Samsung sleep separately.
+- [ ] Verify traffic totals, filters, clear, both private exports and CPU, latency, memory and battery against the previous build.
+- [ ] Build matched Origin, QUIC and relay. Disclose the limits of migration testing (#67). Back up before any upgrade.
+- [ ] Verify rotation status and dry run in the panel. Check issuance, refresh, quotas and recovery with a separate v2 test subscription.
+- [ ] Check bilingual notes and replace all pending fields. Attach only verified files and checksums, recording their source revision. Publish v1.0.0 only after acceptance. Never overwrite published assets.
+
+## Hosting acceptance
+
+- [x] The operator confirmed completion of the 72-hour REG.RU trial on their deployment, including HTTPS and independent QUIC checks.
+
+## Final checks
+
+- [ ] Exercise a clean install, upgrade from the previous build and backup restoration on a test VPS. Compare panel and CLI results including a refused operation. Check expiry and quotas on a test account.
+- [ ] Verify a signed update over the previous build with profiles and keys intact, repeat onboarding, sleep recovery and network changes. Measure time to first successful transfer. Repeat after loss and restoration of both paths.
+- [ ] Run local checks and CI with Unix sockets available. Repeat Go trace comparison and Lean replay on the final commit. Keep a sanitized report.
+- [ ] Review sanitized Android and panel screenshots and build the handbook. Prepare version, new versionCode, signing, hashes and release copy in a separate step after acceptance.

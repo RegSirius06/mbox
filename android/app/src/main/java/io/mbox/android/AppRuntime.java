@@ -16,7 +16,7 @@ final class AppRuntime {
     static final String MAP_NETWORK = "100.64.0.0";
     static final String MAP_NETMASK = "255.192.0.0";
 
-    // Diagnostic STUN controls remain restricted to debug builds.
+    // Only debug builds may read legacy laboratory gateway assets.
     // Release UDP forwarding uses authenticated MBox frames and is separate.
     static boolean udpLabEnabled(android.content.Context context) {
         return (context.getApplicationInfo().flags &
@@ -63,6 +63,32 @@ final class AppRuntime {
                 "\n" +
                 "misc:\n" +
                 "  log-level: warn\n";
+    }
+
+    static android.os.ParcelFileDescriptor establish(android.net.VpnService.Builder builder) {
+        builder
+                .setSession("MBox")
+                .setMtu(AppRuntime.MTU)
+                .addAddress(AppRuntime.TUN_IPV4, 32)
+                .addAddress(AppRuntime.TUN_IPV6, 128)
+                .addRoute("0.0.0.0", 0)
+                .addRoute("::", 0)
+                .addDnsServer(AppRuntime.MAP_DNS);
+
+        // Do NOT exclude the application UID. Only the Cronet engine is
+        // explicitly bound to the selected underlying physical Network.
+        // An arbitrary socket created elsewhere in this app must stay in
+        // the VPN and therefore cannot silently become a bypass path.
+        return builder.establish();
+    }
+
+    static java.io.File writeHevConfig(android.content.Context c) throws Exception {
+        java.io.File config = new java.io.File(c.getFilesDir(), "hev.yml");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(config, false)) {
+            out.write(hevConfig(socksSocket(c)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.getFD().sync();
+        }
+        return config;
     }
 
     private AppRuntime() {}

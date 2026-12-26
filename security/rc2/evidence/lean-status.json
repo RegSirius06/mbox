@@ -1,0 +1,7 @@
+{
+  "status": "VERIFIED_MSR_PROJECTION_WITH_CONCRETE_CERTIFICATE",
+  "original_sha256": "a056a77791e9783873087ff1fc76a041f874c4a1a76c47487eb2c9a2cc537429",
+  "restricted_sha256": "589cebb22920646d8503e2d904d21568660330a6628cbf62020ccff6d2ad7368",
+  "tamarin_replay_sha256": "9acd5fa5c16dc164879ec691081429882228a88009e316ce9e28b9f375587089",
+  "scope": "existential target only; abstract shared Tamarin term evaluation and DY/Fresh interface; Python source parser and Tamarin binary remain trusted"
+}

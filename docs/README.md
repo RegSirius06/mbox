@@ -1,18 +1,35 @@
-# Documentation — 1.0.0-rc.1
+# MBox handbook
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](STATUS.md).
+[Русский](ru/README.md) · [Project](../README.md) · [Android downloads](https://github.com/RegSirius06/mbox/releases)
 
-[Русский](ru/README.md) · [Home](../README.md)
+This guide follows source version 1.0.0. For an installed server use the documentation at the matching Git tag.
 
-**Current 1.0.0-rc.1 manuals:** [Origin operations](ORIGIN_OPERATIONS.md), [mboxctl command inventory](MBOXCTL_REFERENCE.md), [repository tools](TOOLS_REFERENCE.md), [security overview](../security/README.md), [formal results](../security/formal/RESULTS.md).
+## Start here
 
-- Users: [Android](GETTING_STARTED.md), [profiles](ANDROID_MULTI_SUBSCRIPTIONS.md), [release notes](../RELEASE_NOTES.md).
-- Operators: [server setup and upgrade](SERVER_QUICKSTART.md), [admin](ADMIN.md), [subscriptions](MBOX_SUBSCRIPTIONS.md), [shared hosting](REG_RU_SHARED_HOSTING.md), [routing](SINGBOX.md).
-- Technical: [architecture](ARCHITECTURE.md), [MBD3 integration](BETA52_MBD3_INTEGRATION.md), [stabilization](BETA52_STABILIZATION.md), [security](SECURITY.md), [testing](TESTING.md), [UDP](UDP.md).
-- Release: [acceptance](STATUS.md), [migration](RC1_MBD3_ONLY.md), [checklist](../RELEASE_CHECKLIST.md), [draft release body](GITHUB_RELEASE_BODY.md), [Android release engineering](ANDROID_RELEASE_ENGINEERING.md).
-- [Diagnostics](NETWORK_DIAGNOSTICS.md), [network compatibility](NETWORK_COMPATIBILITY.md), [platform roadmap](PLATFORM_ROADMAP.md).
+- [Connect my phone](FIRST_CONNECTION.md)\
+  Import a personal link and test your connection.
+- [Set up a server](FIRST_SERVER.md)\
+  Install MBox on Linux and issue a first subscription.
+- [Update a server](INSTALLER.md)\
+  Choose an installer action and prepare for rollback.
 
-Dated old-beta reports, experiments and audits remain at their original paths with historical notices. Their commands, release identities and evidence are not current deployment guidance. Use current guides and verify the actual component version before executing commands.
+[Android screens](ANDROID_SCREENS.md) · [Panel tour](ADMIN_SCREENS.md) · [Questions and support](COMMUNITY.md)
 
-[Updater acceptance](RC1_UPDATER.md) · [Historical beta.5.2](BETA52_STATUS.md).
+## Daily use
+
+| Task | Guide |
+| --- | --- |
+| Set GB and prepaid credit | [Billing periods](PERIODS.md) · [Subscription compatibility](COMPATIBILITY.md) |
+| Select a transport, adjust notifications or view traffic | [Android](GETTING_STARTED.md) |
+| Manage accounts, expiry dates and devices | [Web panel](ADMIN.md) · [CLI](MBOXCTL_REFERENCE.md) |
+| Issue or revoke a private link | [Subscriptions](MBOX_SUBSCRIPTIONS.md) |
+| Check server health and restore service | [Operations](ORIGIN_OPERATIONS.md) · [Network diagnostics](NETWORK_DIAGNOSTICS.md) |
+| Maintain relay workers or certificates | [REG.RU](REG_RU_SHARED_HOSTING.md) · [QUIC TLS](QUIC_TLS_ROTATION.md) |
+
+## Technical reference
+
+- [Architecture](ARCHITECTURE.md) · [Network compatibility](NETWORK_COMPATIBILITY.md) · [UDP](UDP.md)
+- [Lean results and verification](LEAN.md) · [Security boundaries](SECURITY.md)
+- [Build the app](../android/README.md) · [Testing](TESTING.md) · [Contribute](../CONTRIBUTING.md)
+
+[Development guide](CODE_LAYOUT.md)

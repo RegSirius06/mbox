@@ -30,7 +30,7 @@ final class ReleaseVersion {
             case 1 -> "Alpha";
             case 2 -> "Beta";
             case 3 -> "RC";
-            default -> "Stable";
+            default -> "stable";
         };
     }
     static String name(String value) { return value.startsWith("v") ? value.substring(1) : value; }

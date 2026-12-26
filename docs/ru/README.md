@@ -1,18 +1,35 @@
-# Документация — 1.0.0-rc.1
+# Руководство MBox
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — релиз-кандидат (prerelease), не стабильный выпуск.** Android versionCode 15. [Состояние приёмки](STATUS.md).
+[English](../README.md) · [Проект](../../README.ru.md) · [Скачать APK](https://github.com/RegSirius06/mbox/releases)
 
-[English](../README.md) · [Главная](../../README.ru.md)
+Руководство относится к исходникам 1.0.0. Для установленного сервера откройте документацию по тегу своей версии.
 
-**Актуальные руководства 1.0.0-rc.1:** [эксплуатация Origin](ORIGIN_OPERATIONS.md), [полный перечень команд mboxctl](MBOXCTL_REFERENCE.md), [инструменты репозитория](TOOLS_REFERENCE.md), [обзор безопасности](../../security/README.ru.md), [формальные результаты](../../security/formal/RESULTS.md).
+## С чего начать
 
-- Пользователям: [Android](GETTING_STARTED.md), [профили](ANDROID_MULTI_SUBSCRIPTIONS.md), [примечания](../../RELEASE_NOTES.ru.md).
-- Администраторам: [установка и обновление](SERVER_QUICKSTART.md), [панель](ADMIN.md), [подписки](MBOX_SUBSCRIPTIONS.md), [shared hosting](REG_RU_SHARED_HOSTING.md), [маршрутизация](SINGBOX.md).
-- Техническая часть: [архитектура](ARCHITECTURE.md), [интеграция MBD3](../BETA52_MBD3_INTEGRATION.md), [стабилизация](../BETA52_STABILIZATION.md), [безопасность](SECURITY.md), [тестирование](TESTING.md), [UDP](UDP.md).
-- Выпуск: [состояние приёмки](STATUS.md), [миграция](RC1_MBD3_ONLY.md), [чек-лист](../../RELEASE_CHECKLIST.ru.md), [черновик релиза](GITHUB_RELEASE_BODY.md), [сборка Android](ANDROID_RELEASE_ENGINEERING.md).
-- [Диагностика](NETWORK_DIAGNOSTICS.md), [совместимость сетей](NETWORK_COMPATIBILITY.md), [планы платформ](PLATFORM_ROADMAP.md).
+- [Подключить телефон](FIRST_CONNECTION.md)\
+  Импортируйте личную ссылку и проверьте подключение.
+- [Настроить сервер](FIRST_SERVER.md)\
+  Установите MBox на Linux и выдайте первую подписку.
+- [Обновить сервер](INSTALLER.md)\
+  Выберите действие в установщике и подготовьте откат.
 
-Исторические отчёты, эксперименты и аудиты старых версий сохранены на прежних путях с явной пометкой. Их команды, версии и результаты не являются актуальной инструкцией. Для эксплуатации используйте текущие руководства, проверьте версию компонента перед командами.
+[Экраны Android](ANDROID_SCREENS.md) · [Обзор панели](ADMIN_SCREENS.md) · [Вопросы и помощь](COMMUNITY.md)
 
-[Приёмка updater](RC1_UPDATER.md) · [История beta.5.2](BETA52_STATUS.md).
+## Повседневные задачи
+
+| Задача | Где искать |
+| --- | --- |
+| Назначить ГБ и предоплату | [Расчётные периоды](PERIODS.md) · [Совместимость подписок](COMPATIBILITY.md) |
+| Выбрать транспорт, настроить уведомления или посмотреть трафик | [Android](GETTING_STARTED.md) |
+| Управлять пользователями, сроками и устройствами | [Веб-панель](ADMIN.md) · [Командная строка](MBOXCTL_REFERENCE.md) |
+| Выдать или отозвать личную ссылку | [Подписки](MBOX_SUBSCRIPTIONS.md) |
+| Проверить сервер и восстановить работу | [Эксплуатация](ORIGIN_OPERATIONS.md) · [Диагностика сети](NETWORK_DIAGNOSTICS.md) |
+| Обслуживать релей или сертификаты | [REG.RU](REG_RU_SHARED_HOSTING.md) · [TLS для QUIC](QUIC_TLS_ROTATION.md) |
+
+## Техническая документация
+
+- [Архитектура](ARCHITECTURE.md) · [Совместимость сетей](NETWORK_COMPATIBILITY.md) · [UDP](UDP.md)
+- [Результаты Lean и воспроизведение](LEAN.md) · [Границы безопасности](SECURITY.md)
+- [Сборка приложения](../../android/README.ru.md) · [Тесты](TESTING.md) · [Участие в разработке](../../CONTRIBUTING.ru.md)
+
+[Руководство разработчика](CODE_LAYOUT.md)

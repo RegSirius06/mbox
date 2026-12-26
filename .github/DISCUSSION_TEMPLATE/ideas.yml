@@ -1,0 +1,21 @@
+title: "[Idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Одна идея на обсуждение. Используйте вымышленные данные.
+        Please submit one idea at a time and use fictional examples.
+  - type: textarea
+    id: need
+    attributes:
+      label: Какую задачу сейчас сложно решить? / What is difficult today?
+      placeholder: "Хочу обновить панель, сохранив активные подключения. / I want to update the panel while clients are connected."
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Как должен выглядеть результат? / What would a good outcome look like?
+      description: Приведите пример со стороны пользователя. / Give an example from a user's perspective.
+    validations:
+      required: true

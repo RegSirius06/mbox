@@ -181,6 +181,11 @@ func udpFlowSender(s *session, id uint32, f *udpFlow) {
 			return
 		case item := <-f.queued:
 			if !f.closed.Load() {
+				if !s.allowTraffic(len(item.d.Data)) {
+					releaseGlobalQueued(item.reserved)
+					closeUDPFlow(s, id, f, true)
+					return
+				}
 				if err := f.assoc.Send(item.d.Peer, item.d.Data); err != nil {
 					releaseGlobalQueued(item.reserved)
 					closeUDPFlow(s, id, f, true)
@@ -211,6 +216,10 @@ func udpFlowReceiver(s *session, id uint32, f *udpFlow) {
 			return
 		}
 		if f.closed.Load() {
+			return
+		}
+		if !s.allowTraffic(len(data)) {
+			closeUDPFlow(s, id, f, true)
 			return
 		}
 		f.touch()

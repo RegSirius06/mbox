@@ -59,8 +59,9 @@ def test_getting_started_has_exactly_five_numbered_steps_and_real_spotlights():
     for target in ('connectButton', 'homeChooseProfileTarget', 'homeProfilesTarget',
                    'homeSettingsTarget', 'profileSubscriptionsTarget',
                    'profileLocationTarget', 'profileClipboardTarget', 'profileAddTarget',
-                   'settingsMaintenanceTarget'):
+                   'settingsTransportTarget', 'settingsNotificationsTarget'):
         assert target in src
+    assert 'settingsTransportTarget = addPageAction(content, UiLanguage.text(this, "Transport", "Транспорт")' in src
     for action in ('guideBack()', 'guideNext()', 'finishGuide()'):
         assert action in src
     assert 'showGuide()' in src
@@ -71,11 +72,11 @@ def test_getting_started_has_exactly_five_numbered_steps_and_real_spotlights():
 def test_stability_prompt_does_not_enable_mode_automatically():
     src = (JAVA / 'StabilitySettings.java').read_text()
     notify = src.split('static void notifyOffer',1)[1]
-    assert '.setContentIntent(open)' in notify and '86_400_000L' in notify
+    assert '.setContentIntent(open)' in notify and '86_400_000L' not in notify
     assert '.putBoolean("active"' not in notify
     assert 'test' in notify
-    diag = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text()
-    assert 'StabilitySettings.notifyOffer(a,true)' in diag
+    assert not list((ROOT / 'android/app/src').rglob('DiagnosticsPage.java'))
+    assert 'StabilitySettings.notifyOffer(a,true)' not in (JAVA / 'MainActivity.java').read_text()
 
 def test_only_existing_preflight_for_path_measurement():
     src = (ROOT / 'client/mbd3_paths.go').read_text()

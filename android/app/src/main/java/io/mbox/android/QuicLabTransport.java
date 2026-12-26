@@ -59,27 +59,6 @@ final class QuicLabTransport implements Closeable {
         return TransportPolicy.Mode.AUTO;
     }
 
-    static TransportPolicy.Mode cycleMode(Context c) {
-        if (!AppRuntime.udpLabEnabled(c)) {
-            throw new SecurityException("Manual transport mode requires debug build");
-        }
-        TransportPolicy.Mode current = mode(c);
-        TransportPolicy.Mode next = current == TransportPolicy.Mode.AUTO ? TransportPolicy.Mode.HTTPS
-                : current == TransportPolicy.Mode.HTTPS ? TransportPolicy.Mode.QUIC
-                : TransportPolicy.Mode.AUTO;
-        // If the safe production preference was explicitly saved, the debug
-        // selector uses it too. The old debug preferences remain debug-only.
-        if (TransportSettings.mode(c) != null) {
-            TransportSettings.setMode(c, next);
-            return next;
-        }
-        if (!c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(MODE, next.name()).commit()) {
-            throw new IllegalStateException("Cannot persist transport selection");
-        }
-        return next;
-    }
-
     String unixPath() { return socketFile.getAbsolutePath(); }
     boolean isAlive() { return process.isAlive(); }
 
@@ -159,6 +138,13 @@ final class QuicLabTransport implements Closeable {
                         new java.io.InputStreamReader(loggedProcess.getInputStream()))) {
                     String line;
                     while ((line = lines.readLine()) != null) {
+                        if (!probe) {
+                            String event = Mbd3EventDiagnostics.quicStart(line);
+                            if (event != null) {
+                                MBoxEventLog.event(context, event);
+                                ConnectionSteps.transport(event, MBoxVpnService.getState(), android.os.SystemClock.elapsedRealtime());
+                            }
+                        }
                         Log.i("MBox", "QUIC: " + MBoxLogSanitizer.sanitize(line));
                     }
                 } catch (Exception ignored) { }

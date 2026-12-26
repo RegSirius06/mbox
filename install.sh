@@ -5,6 +5,44 @@ set -euo pipefail
 umask 077
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$ROOT/tools/installer-progress.sh"
+pick_site() {
+  site_name=${MBOX_SITE:-}
+  if [[ -z "$site_name" && -t 0 ]]; then
+    echo 'VPS site: nebosvod (cloud atlas), pulse (network), duet (chat), pigment (photos), takt (music)'
+    read -r -p 'Site name [-1 = your static directory, Enter = random]: ' site_name
+  fi
+  site_name=${site_name:-random}
+  case "$site_name" in
+    random|nebosvod|pulse|duet|pigment|takt) ;;
+    -1)
+       site_path=${MBOX_SITE_DIR:-}
+       if [[ -z "$site_path" && -t 0 ]]; then read -r -p 'Root-owned path, e.g. /srv/my-site: ' site_path; fi
+       python3 - "$ROOT" "$site_path" <<'VALIDATE'
+import sys,runpy
+files=runpy.run_path(sys.argv[1]+'/tools/mbox-site.py')['import_site'](sys.argv[2])
+print('Checked static files',len(files))
+VALIDATE
+       ;;
+    *) echo 'Unknown MBOX_SITE'; exit 2 ;;
+  esac
+}
+set_site() {
+  if [[ "$site_name" == -1 ]]; then
+    mboxctl site set --from-dir "$site_path"
+  else
+    mboxctl site set "$site_name"
+  fi
+}
+site_setup() {
+  [[ $EUID == 0 && -t 0 ]] || { echo 'Run interactively as root.'; exit 1; }
+  mboxctl site status
+  echo 'Existing managed public files can change immediately. For routes only, skip file installation.'
+  read -r -p 'Install or replace managed files? Type SITE: ' choice
+  if [[ "$choice" == SITE ]]; then pick_site; set_site; fi
+  python3 "$ROOT/tools/mbox-web.py"
+}
+if [[ $# == 1 && $1 == --setup-reg-ru ]]; then exec mboxctl relay setup; fi
+if [[ $# == 1 && $1 == --site-setup ]]; then site_setup; exit; fi
 # Relay-only installation is deliberately separate from origin and TLS.
 if [[ $# == 1 && $1 == --relay-only ]]; then
   exec bash "$ROOT/tools/install-relay.sh"
@@ -27,6 +65,8 @@ usage() {
 Usage: ./install.sh --check|--upgrade-origin|--with-admin|--with-subscriptions|--fresh-install|--relay-only|--experimental|--deploy-relay|--restore-backup
   --experimental    Separate Origin in /opt/mbox-lab (or custom staging root); no production changes.
   --relay-only      Build/test/install local Relay and CLI; no services restarted, no REG.RU upload.
+  --setup-reg-ru    Check and configure REG.RU for an installed Origin.
+  --site-setup      Install or replace the VPS site or integrate an existing HTTPS host.
   --deploy-relay    Deploy local relay to REG.RU after preview and confirmation; no Origin restart.
   --restore-backup  Restore Origin software from a local installer backup; preserve current state.
   --check           Read-only: source and toolchain prerequisites, no changes.
@@ -54,6 +94,8 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
   printf '  7) Install isolated experimental Origin (separate lab, not production)\n'
   printf '  8) Deploy relay to REG.RU (preview + explicit confirmation)\n'
   printf '  9) Restore Origin software backup (keeps current users/config; restarts VPN)\n'
+  printf ' 10) Install or replace website / integrate existing HTTPS host\n'
+  printf ' 11) REG.RU setup and checks (SSH, HTTPS, sites, monitoring, rotation)\n'
   printf '  0) Exit without changes\n'
   read -r -p 'Choose [0]: ' choice
   case "${choice:-0}" in
@@ -69,6 +111,8 @@ if (( $# == 0 )) && [[ -t 0 && -t 1 ]]; then
     7) set -- --experimental ;;
     8) exec bash "$ROOT/tools/relay-setup.sh" --saved-or-new ;;
     9) exec python3 "$ROOT/tools/restore-origin.py" ;;
+    10) site_setup; exit ;;
+    11) exec mboxctl relay setup ;;
     0) echo 'No changes.'; exit 0 ;;
     *) echo 'Unknown selection. Nothing changed.' >&2; exit 2 ;;
   esac
@@ -109,25 +153,44 @@ need() { command -v "$1" >/dev/null 2>&1; }
 say() { printf '\n==> %s\n' "$*"; }
 # Never install a mixed client/server release by mistake.
 source_version=$(cat "$ROOT/VERSION")
-[[ "$source_version" == "1.0.0-rc.1" ]] || {
-  echo "Expected MBox 1.0.0-rc.1; found: $source_version" >&2; exit 1;
+[[ "$source_version" == "1.0.0" ]] || {
+  echo "Expected MBox 1.0.0; found: $source_version" >&2; exit 1;
 }
 grep -Fq "mboxctl $source_version" "$ROOT/tools/mboxctl/mboxctl.py" || {
   echo "CLI version differs from VERSION; refusing mixed release" >&2; exit 1;
 }
 
-for path in server client relay tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer; do
+for path in server client relay deploy/systemd/mbox-access-origin.conf deploy/systemd/mbox-access-issuer.conf tools/mbox-web.py tools/install-sites.sh tools/mbox-site.py tools/mbox-subscription/caddy_route.py deploy/five-sites.zip tools/mboxctl/mboxctl.py tools/mbox-key tools/mbox-link native-quic/go.mod deploy/mbox-server.service tools/mbox-admin/mbox_admin.py tools/mbox-admin/config_ui.py tools/mbox-admin/index.html deploy/systemd/mbox-admin.service tools/mbox-subscription/mbox_subscription.py deploy/systemd/mbox-subscription.service tools/quic-cert-renew.sh deploy/systemd/mbox-quic-renew.service deploy/systemd/mbox-quic-renew.timer tools/mbox-relay-rotation.py tools/setup-rotation-key.py tools/mbox-relay-setup.py tools/mbox-admin/setup-relay-monitor.py tools/mbox-admin/relay_monitor_remote.py deploy/systemd/mbox-relay-rotation.service deploy/systemd/mbox-relay-rotation.timer; do
   [[ -e "$ROOT/$path" ]] || { echo "Missing repository component: $path" >&2; exit 1; }
 done
 
-required=(go python3 openssl curl tar systemctl getent groupadd useradd)
+# Check build inputs and files copied late in the Origin installation up front.
+if (( CHECK_ONLY || FRESH_INSTALL || UPGRADE_ORIGIN )); then
+  # sudo may omit a standalone Go installation from PATH.
+  if ! need go && [[ -x /usr/local/go/bin/go ]]; then
+    export PATH="/usr/local/go/bin:$PATH"
+  fi
+  for path in go.mod tools/build-relay.sh common/originauth/auth.go relay/origin_auth.go \
+              deploy/regru/site/{index,404}.html THIRD_PARTY_LICENSES/ptcp_go-Apache-2.0.txt; do
+    [[ -s "$ROOT/$path" ]] || { echo "Missing or empty repository component: $path" >&2; exit 1; }
+  done
+fi
+check_origin_python() {
+  python3 -B -c 'import sqlite3, ssl, zlib, zipfile' || {
+    echo 'Origin requires Python 3 with sqlite3, ssl, zlib and zipfile.' >&2
+    exit 1
+  }
+}
+required=(go python3 openssl curl tar gzip awk systemctl getent groupadd useradd
+          mktemp install sha256sum tee mv chmod mkdir rm date id sleep tail)
 missing=()
 for c in "${required[@]}"; do need "$c" || missing+=("$c"); done
 if (( CHECK_ONLY )); then
   echo "MBox source: $ROOT"
   echo "Version: $(cat "$ROOT/VERSION")"
   if ((${#missing[@]})); then printf 'Missing tools: %s\n' "${missing[*]}"; exit 1; fi
-  go version
+  check_origin_python
+  GOTOOLCHAIN=local go version
   echo "Native QUIC module requires Go $(awk '$1 == "go" { print $2; exit }' "$ROOT/native-quic/go.mod")"
   echo 'CHECK ONLY: no files modified; no processes restarted; no toolchain download.'
   exit 0
@@ -152,6 +215,55 @@ if (( FRESH_INSTALL && existing )); then
   echo 'REFUSED: existing MBox installation found; use --upgrade-origin explicitly.' >&2
   exit 1
 fi
+# Bootstrap only an explicit first installation on Ubuntu/Debian.
+# Never install packages during a check, an upgrade, or a panel-only action.
+if (( FRESH_INSTALL )); then
+  if [[ -e /var/lib/mbox/users.db || -e /etc/mbox/server.key || -e /etc/mbox/server.pub ]]; then
+    echo 'REFUSED: existing MBox database or keys found; inspect the installation first.' >&2
+    exit 1
+  fi
+  if [[ ! -d /run/systemd/system ]]; then
+    echo 'REFUSED: a running systemd host is required.' >&2
+    exit 1
+  fi
+  pick_site
+  echo 'Server cover starts enabled on new production installations. Disable with mboxctl cover disable.'
+  if [[ -r /etc/os-release ]]; then
+    os_id=$( . /etc/os-release; printf '%s' "$ID" )
+    if [[ "$os_id" == ubuntu || "$os_id" == debian ]]; then
+      say 'Checking Ubuntu/Debian build and runtime dependencies'
+      packages=(ca-certificates curl openssl python3 tar gzip iproute2 passwd libc-bin coreutils git build-essential)
+      if ! need go; then packages+=(golang-go); fi
+      apt_missing=()
+      for pkg in "${packages[@]}"; do
+        if [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null || true) != installed ]]; then
+          apt_missing+=("$pkg")
+        fi
+      done
+      if ((${#apt_missing[@]})); then
+        printf 'Installing required packages: %s\n' "${apt_missing[*]}"
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${apt_missing[@]}"
+        hash -r
+      else
+        echo 'Required APT packages already installed.'
+      fi
+    fi
+  fi
+  missing=()
+  for c in "${required[@]}"; do need "$c" || missing+=("$c"); done
+  if ((${#missing[@]})); then
+    printf 'Missing tools after dependency preparation: %s\n' "${missing[*]}" >&2
+    exit 1
+  fi
+  # The distribution Go is a bootstrap compiler. Go verifies and selects the
+  # newer toolchain required by each module. This affects this installer only.
+  export GOTOOLCHAIN=auto
+  say 'Preparing Go toolchains before installing MBox files'
+  (cd "$ROOT" && go version)
+  (cd "$ROOT/native-quic" && go version)
+fi
+
 if (( WITH_SUBSCRIPTIONS )); then
   (( existing )) || { echo 'REFUSED: subscription deployment needs existing MBox.' >&2; exit 1; }
   [[ -s /var/lib/mbox/users.db && -s /etc/mbox/mbox.conf ]] || {
@@ -223,6 +335,11 @@ PYBACKUP
   install -m 0755 "$ROOT/tools/mbox-subscription/mbox_subscription.py" /usr/local/bin/mbox-subscription
   install -m 0644 "$ROOT/deploy/systemd/mbox-subscription.service" /etc/systemd/system/mbox-subscription.service
   install -m 0644 "$ROOT/deploy/systemd/mbox-admin.service" /etc/systemd/system/mbox-admin.service
+  install -d -m 0755 /usr/local/lib/mbox
+  install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+  install -m 0755 "$ROOT/tools/setup-rotation-key.py" /usr/local/lib/mbox/setup-rotation-key.py
+  install -m 0644 "$ROOT/tools/mbox-relay-setup.py" "$ROOT/tools/mbox-admin/setup-relay-monitor.py" "$ROOT/tools/mbox-admin/relay_monitor_remote.py" /usr/local/lib/mbox/
+  install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
   install -m 0755 "$ROOT/tools/mbox-admin/mbox_admin.py" /usr/local/lib/mbox-admin/mbox_admin.py
   install -m 0644 "$ROOT/tools/mbox-admin/config_ui.py" /usr/local/lib/mbox-admin/config_ui.py
   install -m 0644 "$ROOT/tools/mbox-admin/index.html" /usr/local/lib/mbox-admin/index.html
@@ -258,7 +375,8 @@ if (( WITH_ADMIN )); then
   stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$
   backup="/root/mbox-admin-preinstall-$stamp"
   install -d -m 0700 "$backup"
-  for f in /usr/local/bin/mboxctl /etc/systemd/system/mbox-admin.service \
+  for f in /usr/local/bin/mboxctl /usr/local/lib/mbox/mbox-relay-rotation.py \
+           /etc/systemd/system/mbox-relay-rotation.{service,timer} /etc/systemd/system/mbox-admin.service \
            /usr/local/lib/mbox-admin/mbox_admin.py /usr/local/lib/mbox-admin/config_ui.py /usr/local/lib/mbox-admin/index.html; do
     if [[ -f "$f" ]]; then
       install -d -m 0700 "$backup/$(dirname "${f#/}")"
@@ -275,8 +393,14 @@ if (( WITH_ADMIN )); then
   if [[ ! -f /etc/mbox-admin/password.json ]]; then
     python3 "$ROOT/tools/mbox-admin/mbox_admin.py" init
   fi
+  bash "$ROOT/tools/install-sites.sh"
   install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" "/usr/local/bin/.mboxctl.new.$$"
   mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
+  install -d -m 0755 /usr/local/lib/mbox
+  install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+  install -m 0755 "$ROOT/tools/setup-rotation-key.py" /usr/local/lib/mbox/setup-rotation-key.py
+  install -m 0644 "$ROOT/tools/mbox-relay-setup.py" "$ROOT/tools/mbox-admin/setup-relay-monitor.py" "$ROOT/tools/mbox-admin/relay_monitor_remote.py" /usr/local/lib/mbox/
+  install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
   install -m 0755 "$ROOT/tools/mbox-admin/mbox_admin.py" /usr/local/lib/mbox-admin/mbox_admin.py
   install -m 0644 "$ROOT/tools/mbox-admin/config_ui.py" /usr/local/lib/mbox-admin/config_ui.py
   install -m 0644 "$ROOT/tools/mbox-admin/index.html" /usr/local/lib/mbox-admin/index.html
@@ -298,6 +422,7 @@ if ((${#missing[@]})); then
   echo 'Install required tools separately; installer will not run apt on production.' >&2
   exit 1
 fi
+check_origin_python
 # Go's native-quic module requires Go 1.26+. With GOTOOLCHAIN=auto the go tool
 # can obtain the required toolchain. If that fails, do not partially install.
 installer_begin production-origin "$((10 + FRESH_INSTALL))"
@@ -342,16 +467,18 @@ PY
   chmod 0600 "$BACKUP/users.db"
 fi
 items=()
-for p in /etc/mbox /var/lib/mbox /etc/systemd/system/mbox-server.service \
+for p in /etc/mbox /var/lib/mbox /var/lib/mbox-access /etc/systemd/system/mbox-{server,subscription}.service.d /etc/systemd/system/mbox-server.service \
    /etc/systemd/system/mbox-native-quic.service /etc/systemd/system/mbox-admin.service \
    /etc/systemd/system/mbox-quic.service /etc/systemd/system/mbox-quic-staging.service \
    /etc/systemd/system/mbox-quic-caddy-sync.service /etc/systemd/system/mbox-quic-caddy-sync.timer \
    /usr/local/lib/mbox-admin /etc/mbox-admin \
    /etc/systemd/system/mbox-quic-renew.service /etc/systemd/system/mbox-quic-renew.timer \
+   /etc/systemd/system/mbox-relay-rotation.service /etc/systemd/system/mbox-relay-rotation.timer \
    /usr/local/libexec/mbox-quic-cert-renew \
    /usr/local/bin/mbox-server /usr/local/bin/mbox-client /usr/local/bin/mboxctl \
    /usr/local/bin/mbox-key /usr/local/bin/mbox-link /usr/local/bin/mbox-native-quic \
    /usr/local/bin/mbox-native-quic-staging /usr/local/sbin/mbox-quic-caddy-sync \
+   /srv/mbox-site /var/lib/mbox-sites /usr/local/share/mbox/five-sites.zip \
    /etc/mbox/quic-caddy /usr/local/lib/mbox /usr/local/share/mbox/regru-site; do
   [[ -e "$p" ]] && items+=("${p#/}")
 done
@@ -384,9 +511,15 @@ for n in "${origin_bins[@]}"; do
   install -m 0755 "$BUILD_DIR/$n" "/usr/local/bin/.$n.new.$$"
   mv -f -- "/usr/local/bin/.$n.new.$$" "/usr/local/bin/$n"
 done
+bash "$ROOT/tools/install-sites.sh"
 install -m 0755 "$ROOT/tools/mboxctl/mboxctl.py" "/usr/local/bin/.mboxctl.new.$$"
 mv -f -- "/usr/local/bin/.mboxctl.new.$$" /usr/local/bin/mboxctl
 install -m 0755 "$BUILD_DIR/relay.fcgi" /usr/local/lib/mbox/relay.fcgi
+# Existing explicit schedules take precedence over defaults.
+install -m 0755 "$ROOT/tools/mbox-relay-rotation.py" /usr/local/lib/mbox/mbox-relay-rotation.py
+install -m 0755 "$ROOT/tools/setup-rotation-key.py" /usr/local/lib/mbox/setup-rotation-key.py
+install -m 0644 "$ROOT/tools/mbox-relay-setup.py" "$ROOT/tools/mbox-admin/setup-relay-monitor.py" "$ROOT/tools/mbox-admin/relay_monitor_remote.py" /usr/local/lib/mbox/
+install -m 0644 "$ROOT"/deploy/systemd/mbox-relay-rotation.{service,timer} /etc/systemd/system/
 install -m 0644 "$ROOT/deploy/regru/site/index.html" /usr/local/share/mbox/regru-site/index.html
 install -m 0644 "$ROOT/deploy/regru/site/404.html" /usr/local/share/mbox/regru-site/404.html
 # Keep the operator's current systemd unit and DATAGRAM ACL hooks on upgrades.
@@ -394,6 +527,10 @@ install -m 0644 "$ROOT/deploy/regru/site/404.html" /usr/local/share/mbox/regru-s
 if (( FRESH_INSTALL )); then
   install -m 0644 "$ROOT/deploy/mbox-server.service" /etc/systemd/system/mbox-server.service
 fi
+# Keep operator units intact. StateDirectory is writable under ProtectSystem=strict.
+install -d -m 0755 /etc/systemd/system/mbox-{server,subscription}.service.d
+install -m 0644 "$ROOT/deploy/systemd/mbox-access-origin.conf" /etc/systemd/system/mbox-server.service.d/30-mbox-access.conf
+install -m 0644 "$ROOT/deploy/systemd/mbox-access-issuer.conf" /etc/systemd/system/mbox-subscription.service.d/30-mbox-access.conf
 # Stage renewal tooling, but never enable it without an authenticated CA migration.
 install -d -m 0755 /usr/local/libexec
 install -m 0755 "$ROOT/tools/quic-cert-renew.sh" /usr/local/libexec/mbox-quic-cert-renew
@@ -414,6 +551,11 @@ elif [[ -s /etc/mbox/server.json ]]; then
 else
   echo 'Fresh install: configure public HTTPS frontend, origin URL and first user.'
   mboxctl init
+  set_site
+  mboxctl relay bundle >/dev/null
+  echo 'VPS files installed. For an existing origin domain use mboxctl site caddy, then mboxctl site caddy --apply.'
+  echo 'For a new Caddyfile see mboxctl origin caddy.'
+  # Web integration follows successful Origin startup.
 fi
 installer_ok
 installer_step "Sync config and restart production origin"
@@ -428,6 +570,8 @@ installer_ok
 installer_step "Verify server health and describe next steps"
 say 'Self-check'
 mboxctl doctor
+python3 /usr/local/lib/mbox/mbox-relay-rotation.py --origin-updated ||
+  echo 'WARNING: daily relay rotation not confirmed. Check SSH and mboxctl relay rotation status.' >&2
 echo 'Origin installed; existing QUIC services were not modified.'
 echo 'REG.RU FastCGI and Caddy/sing-box require separate operator deployment.'
 echo 'TLS renewal is NOT auto-enabled; existing QUIC services remain untouched.'
@@ -438,10 +582,11 @@ if (( FRESH_INSTALL )); then
   installer_ok
   installer_step "Optional REG.RU setup (interactive)"
   if [[ -t 0 ]]; then
+  python3 "$ROOT/tools/mbox-web.py" || echo "Check web integration with --site-setup." >&2
   printf '\nREG.RU shared-host FastCGI relay is optional.\n'
   read -r -p 'Configure and deploy relay now? [y/N] ' relay_answer
   case "${relay_answer,,}" in
-    y|yes) bash "$ROOT/tools/relay-setup.sh" ;;
+    y|yes) mboxctl relay setup ;;
     *) echo 'Relay deployment skipped; origin installation complete.' ;;
   esac
   fi

@@ -22,12 +22,13 @@ def test_public_advanced_settings_do_not_expose_debug_tools():
     assert 'this::showLanguagePage' in settings
     assert 'Page.ADVANCED' in advanced
     assert 'this::exportEventLogs' in advanced
-    for token in ('TransportSettings.', 'showDiagnostics', 'showLabTools', 'runUdpProbe', 'UpdateTest.', 'MBoxEventLog.clear'):
+    for token in ('showUdpMode', 'showDiagnostics', 'showLabTools', 'runUdpProbe', 'UpdateTest.', 'cycleMode'):
         assert token not in settings + advanced
-    diagnostics = (ROOT / 'android/app/src/diagnostics/java/io/mbox/android/DiagnosticsPage.java').read_text().split('void show() {', 1)[1].split('private void showRecoveryGraceDialog()', 1)[0]
-    assert 'TransportSettings.show(a)' in diagnostics
+    diagnostics = (ROOT / 'android/app/src/main/java/io/mbox/android/MainActivity.java').read_text()
+    assert 'TransportSettings.show(this,' in diagnostics
     assert 'if (AppRuntime.udpLabEnabled(a))' not in diagnostics
-    assert 'a::runUdpProbe' in diagnostics
+    assert 'runUdpProbe' not in diagnostics
+    assert 'TransportSettings.show(' in settings and 'MBoxEventLog.clear' in advanced
     assert 'this::showLabTools' not in MAIN
 
 def test_local_delete_requires_stopped_tunnel_and_checkbox():

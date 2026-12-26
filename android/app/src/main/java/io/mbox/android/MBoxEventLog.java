@@ -21,13 +21,16 @@ final class MBoxEventLog {
     private static final int MAX_FILE = 512 * 1024;
     private static final Object DISK = new Object();
     private static volatile boolean unavailable;
+    private static long sequence;
+    private static final java.util.concurrent.atomic.AtomicLong lost = new java.util.concurrent.atomic.AtomicLong();
+    private static long reported;
     static String status() { return unavailable ? "unavailable (disk error)" : "enabled (max 2 x 512 KiB)"; }
     private static final ThreadPoolExecutor WRITER = new ThreadPoolExecutor(1, 1, 0L,
             TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(256), r -> {
                 Thread t = new Thread(r, "MBox-event-journal");
                 t.setDaemon(true);
                 return t;
-            }, new ThreadPoolExecutor.DiscardPolicy());
+            }, (task, executor) -> lost.incrementAndGet());
 
     private static File directory(Context c) { return new File(c.getFilesDir(), "event-journal"); }
     private static File current(Context c) { return new File(directory(c), "current.log"); }
@@ -35,11 +38,14 @@ final class MBoxEventLog {
     private static File dayFile(Context c) { return new File(directory(c), "current-day.txt"); }
 
     /** Only explicit stable event labels are accepted: never persist arbitrary exception text. */
-    static void event(Context context, String label) {
-        if (label == null || !label.matches("[A-Z0-9_:-]{1,96}")) return;
+    static synchronized void event(Context context, String label) {
         Context app = context.getApplicationContext();
-        String stamp = Instant.now().toString();
-        String date = LocalDate.now(ZoneOffset.UTC).toString();
+        Instant stamp = Instant.now();
+        long before = lost.get();
+        String record = JournalRecord.format(label, stamp, android.os.SystemClock.elapsedRealtime(),
+                ++sequence, before - reported);
+        if (record == null) return;
+        String date = stamp.atZone(ZoneOffset.UTC).toLocalDate().toString();
         WRITER.execute(() -> {
             synchronized (DISK) {
                 try {
@@ -47,7 +53,7 @@ final class MBoxEventLog {
                     if (!dir.isDirectory() && !dir.mkdirs()) return;
                     File active = current(app), prev = previous(app), day = dayFile(app);
                     String priorDay = day.isFile() ? new String(Files.readAllBytes(day.toPath()), StandardCharsets.UTF_8).trim() : date;
-                    byte[] line = (stamp + " " + label + "\n").getBytes(StandardCharsets.UTF_8);
+                    byte[] line = record.getBytes(StandardCharsets.UTF_8);
                     if (!date.equals(priorDay) || active.length() + line.length > MAX_FILE) {
                         if (active.isFile()) Files.move(active.toPath(), prev.toPath(),
                                 StandardCopyOption.REPLACE_EXISTING);
@@ -64,11 +70,23 @@ final class MBoxEventLog {
                 }
             }
         });
+        if (lost.get() == before) reported = before;
     }
+
+    // Wait behind pending writes only on the export/clear worker.
+    private static void drain() throws InterruptedException {
+        java.util.concurrent.CountDownLatch barrier = new java.util.concurrent.CountDownLatch(1);
+        WRITER.prestartCoreThread();
+        if (!WRITER.getQueue().offer(barrier::countDown, 5, TimeUnit.SECONDS)
+                || !barrier.await(5, TimeUnit.SECONDS)) throw new InterruptedException();
+    }
+
     static void export(Context context, Uri target, Handler ui, Runnable success, Runnable failure) {
         Context app = context.getApplicationContext();
         new Thread(() -> {
             try {
+                drain();
+                byte[] header = JournalSnapshot.capture(app, lost.get()).getBytes(StandardCharsets.UTF_8);
                 byte[] snapshot;
                 synchronized (DISK) {
                     byte[] old = previous(app).isFile() ? Files.readAllBytes(previous(app).toPath()) : new byte[0];
@@ -77,8 +95,9 @@ final class MBoxEventLog {
                     System.arraycopy(old, 0, snapshot, 0, old.length);
                     System.arraycopy(now, 0, snapshot, old.length, now.length);
                 }
-                try (OutputStream out = app.getContentResolver().openOutputStream(target, "w")) {
+                try (OutputStream out = app.getContentResolver().openOutputStream(target, "wt")) {
                     if (out == null) throw new java.io.IOException("Export unavailable");
+                    out.write(header);
                     out.write(snapshot);
                     out.flush();
                 }
@@ -89,6 +108,7 @@ final class MBoxEventLog {
     static void clear(Context context, Handler ui, Runnable done) {
         Context app = context.getApplicationContext();
         new Thread(() -> {
+            try { drain(); } catch (InterruptedException interrupted) { return; }
             synchronized (DISK) {
                 current(app).delete();
                 previous(app).delete();

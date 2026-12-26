@@ -1,4 +1,8 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](../docs/README.md) and [RC2 acceptance status](../docs/STATUS.md).
+
 # RC.1 local IPC hardening candidate
+
+
 
 Base: `99660389e227c60f277a368313694c6633b45a66`. This changes no Noise,
 MBD3 wire encoding, cryptographic derivation, or Lean/Tamarin theory.

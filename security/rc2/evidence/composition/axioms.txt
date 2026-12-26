@@ -1,0 +1,1 @@
+'MBoxJointComposition.final_from_contracts' does not depend on any axioms

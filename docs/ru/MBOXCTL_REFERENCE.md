@@ -1,8 +1,15 @@
-# Справочник команд mboxctl — 1.0.0-rc.1
+# Справочник команд mboxctl — MBox 1.0.0
 
 [English](../MBOXCTL_REFERENCE.md) · [Эксплуатация Origin](ORIGIN_OPERATIONS.md) · [Реализация](../../tools/mboxctl/mboxctl.py)
 
-Установленный `mboxctl` — административный CLI, не клиент туннеля. Выполняйте команды на нужном Origin с соответствующими правами. Перечень сверён с парсером аргументов RC.1. Точный синтаксис: `mboxctl GROUP COMMAND --help`; не переносите параметры между подкомандами автоматически. `ID`, `PATH`, `KEY`, `VALUE` и другие обозначения прописными буквами заменяются фактическими значениями. Перед изменениями делайте диагностику и проверенные копии; не публикуйте секретный вывод.
+Установленный `mboxctl` — административный CLI, не клиент туннеля. Выполняйте команды на нужном Origin с соответствующими правами. Точный синтаксис: `mboxctl GROUP COMMAND --help`; не переносите параметры между подкомандами автоматически. `ID`, `PATH`, `KEY`, `VALUE` и другие обозначения прописными буквами заменяются фактическими значениями. Перед изменениями делайте диагностику и проверенные копии; не публикуйте секретный вывод. Команда `mboxctl version` выводит идентификатор сборки CLI; для проверки происхождения сравните бинарник с ревизией исходников выпуска и build manifest.
+
+[Где найти команды в панели](ADMIN.md)
+
+В панели можно повторить `cover simulate --hours 24 --seed 1`, `logs --lines 80` и `user expiry ID --days 30`. Последняя команда заменяет срок, отсчитывая 30 суток от текущего момента. Для продления используйте `user renew`.
+
+Для `relay bench` доступны 1–500 запросов, 1–20 запросов в секунду, 1–16 потоков и ожидание 1–15 секунд. Дополнительно CLI ограничивает параллельность удвоенным числом слотов релея. В панели частота должна позволять отправить запросы за 210 секунд. Служба остановит операцию через 240 секунд. Начните с короткого замера на своей установке.
+
 
 ## Общие команды и управление службой
 
@@ -34,11 +41,16 @@
 | `mboxctl config validate` | Проверка настроек |
 | `mboxctl origin paths` | Информация о путях Origin |
 | `mboxctl origin caddy` | Конфигурация для Caddy; проверить до применения |
+| `mboxctl site set [тема]` / `status` / `rollback` | Установить сайт на VPS, проверить выбор или вернуть предыдущие файлы |
+| `mboxctl site caddy [--apply]` | Проверить или добавить маршрут на домене Origin |
+| `mboxctl site caddy --shared [--apply / --undo]` | Проверить общий Caddy с импортами, применить либо удалить блок сайта. Флаги взаимоисключающие. |
+| `mboxctl site verify origin` / `relay` | Сверить опубликованный сайт по HTTPS |
+| `mboxctl site relay [тема] [--apply]` / `relay-rollback [--apply]` | Проверка, публикация и откат по сохранённому SSH-профилю |
 | `mboxctl cover status` / `test` | Просмотр/проверка необязательного cover |
 | `mboxctl cover enable` / `disable` | Изменение настройки cover с перезапуском Origin |
 | `mboxctl cover simulate --hours 24 --seed 1` | Симуляция расписания cover, не развёртывание и не доказательство |
 
-У `init` также есть `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Не переинициализируйте сервер ради перехода на RC.1. У `migrate legacy` есть необязательные переопределения public/Origin URL. Исходная конфигурация и runtime JSON различны; используйте штатные операции CLI вместо ручной правки сгенерированного JSON. После изменения проверьте настройки и требования конкретной операции к reload/restart; не перезапускайте все службы автоматически.
+У `init` также есть `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Не переинициализируйте сервер ради перехода на 1.0.0. У `migrate legacy` есть необязательные переопределения public/Origin URL. Исходная конфигурация и runtime JSON различны; используйте штатные операции CLI вместо ручной правки сгенерированного JSON. После изменения проверьте настройки и требования конкретной операции к reload/restart; не перезапускайте все службы автоматически.
 
 ### Параметры конфигурации и ограничения
 
@@ -51,7 +63,7 @@
 | `quic` | `enabled` (по умолчанию false), `url`, `server_name`, `ca_file` |
 | `auth` | `require_authenticated_control` — обязательно true; старые legacy-параметры не включают прежний протокол |
 | `camouflage` | `open_path`, `up_path`, `down_path`, `close_path`, `content_type`, `down_max_bytes`, `up_max_bytes`, `padding_classes`, `padding_extra_class_percent`, `padding_random_max_bytes`, `batch_min_bytes`, `noise_chunk_min_bytes`, `noise_chunk_max_bytes`, `idle_min_ms`, `idle_max_ms`, `wake_min_ms`, `wake_max_ms`, `active_jitter_percent`, `active_min_ms`, `active_max_ms`, `active_backoff_max_ms`, `failure_timeout_ms`, `retry_min_ms`, `retry_max_ms` |
-| `cover` | `enabled` (false), `path`, `status_file`, `idle_after_ms`, `start_grace_min_ms`, `start_grace_max_ms`, `max_rps`, `max_requests_per_hour`, `request_timeout_ms`, `quiet_weight`, `casual_weight`, `active_weight`, `burst_weight` |
+| `cover` | `enabled` (true для нового production Origin, прежний выбор сохраняется), `path`, `status_file`, `idle_after_ms`, `start_grace_min_ms`, `start_grace_max_ms`, `max_rps`, `max_requests_per_hour`, `request_timeout_ms`, `quiet_weight`, `casual_weight`, `active_weight`, `burst_weight` |
 
 `server.aptcp_buffer_bytes`: 65536–5242880 (по умолчанию 5242880). URL должны быть HTTPS, `public_url` должен завершаться `base_path`; `base_path` начинается с `/` и не заканчивается `/`. Пути credential должны быть абсолютными. Не меняйте ключи сервера и маршруты без отдельного плана миграции.
 
@@ -83,6 +95,8 @@
 | `enable ID`, `disable ID`, `revoke ID` | Изменение доступа; проверить эффект для текущих сессий |
 | `rotate ID [--print-link] [--name NAME]` | Ротация PSK, включает пользователя и снимает отзыв; старые credentials не подходят для новых соединений |
 | `limit ID N`, `devices ID N` | Лимит параллельных сессий; или `--unlimited` |
+| `limits ID` | Установки, трафик и расписание. Для числа установок используйте `--devices`. Команда `user devices` меняет лимит сессий |
+| `periods --period-days N` | Предпросмотр массового изменения. Проверьте результат перед применением с `--apply HASH`. См. [Периоды](PERIODS.md) |
 | `expiry ID --days N` / `--at DATE` / `--clear` | Установить/снять срок действия |
 | `renew ID DAYS` | Продлить срок |
 | `delete ID [ID ...]` | Удалить пользователей; без подтверждения только при явном `--yes` |
@@ -111,6 +125,9 @@ mboxctl user link alice --egress-id exit1
 
 | Команда после `mboxctl relay` | Назначение |
 |---|---|
+| `setup` | Проверяет HTTPS и доступ к REG.RU. Автоматически настраивает недостающие или неисправные ключи через SSH. Публикация сайта выполняется отдельно. |
+| `setup --check` | Проверяет доступ без установки ключей или изменения профиля |
+| `setup --refresh sites` | Повторно устанавливает правила публикации после обновления тем или домена. Доступны также `checks`, `monitor`, `rotation`. |
 | `bundle [--output PATH]` | Формирование пакета relay |
 | `paths` | Локальные пути relay |
 | `configure --ssh HOST --remote-dir DIR --remote-private-dir DIR` | Настройка цели развёртывания |
@@ -122,7 +139,7 @@ mboxctl user link alice --egress-id exit1
 | `stats` | Слоты и рабочие процессы |
 | `bench --requests 12 --concurrency 1 --rps 1 --timeout 5 --confirm` | Небольшой разрешённый замер, не нагрузочный тест production |
 
-Параметры deploy: `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--site`, `--skip-health-check`. Предпочитайте аутентифицированный SSH, сохраняйте frontend и копии, оставляйте health check включённым. `--site` меняет файлы сайта; обычный FTP создаёт риск раскрытия credentials. `--skip-health-check` отключает автоматическую проверку/откат и не подходит для штатной эксплуатации. Несовпадение хешей само по себе не означает дефект: удалённая сборка могла быть намеренно сохранена.
+Параметры deploy: `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--skip-health-check`. Предпочитайте аутентифицированный SSH, сохраняйте frontend и копии, оставляйте health check включённым. Для обновления файлов сайта используйте `mboxctl site relay`. Обычный FTP создаёт риск раскрытия credentials. `--skip-health-check` отключает автоматическую проверку/откат и не подходит для штатной эксплуатации. Несовпадение хешей само по себе не означает дефект: удалённая сборка могла быть намеренно сохранена.
 
 ## Резервирование и прочие операции
 
@@ -136,3 +153,5 @@ mboxctl user link alice --egress-id exit1
 | `mboxctl android assetlinks --sha256-cert SHA256 [--output PATH]` | Данные Android App Links для сертификата издателя |
 
 `backup create` сохраняет весь текущий каталог `MBOX_ETC` (обычно `/etc/mbox`) как `etc-mbox` и онлайн-снимок SQLite `users.db`, режим архива 0600. Не включает весь `/var/lib/mbox`, бинарники, unit-файлы или внешние ключи/данные. Сохраняйте недостающие компоненты отдельно. Общей подкоманды `mboxctl backup restore` в этом парсере нет. Используйте [процедуру отката](ORIGIN_OPERATIONS.md) и проверяйте состав архива, подписки, ключи и конфигурацию служб перед восстановлением. Не заменяйте открытую SQLite. Храните отдельно доверенный отпечаток сертификата издателя: SHA-256 файла APK и отпечаток сертификата — разные величины.
+
+[Квоты и расчётные периоды](PERIODS.md) · [Совместимость API](COMPATIBILITY.md)

@@ -63,3 +63,22 @@ func TestMBD3ProtectedDescriptorRejectsDirectDial(t *testing.T) {
 		c.http.CloseIdleConnections()
 	}
 }
+
+func TestMBD3NoLateOrCanceledCarrier(t *testing.T) {
+	cs := []mbd3Candidate{{path: "QUIC", http: &http.Client{}}}
+	late := func(ctx context.Context, _ mbd3Candidate) error {
+		<-ctx.Done()
+		return nil
+	}
+	if got, err := selectCarrier(context.Background(), cs, late, "", 5*time.Millisecond); err == nil || got.http != nil {
+		t.Fatal("late preflight accepted")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	stop := func(context.Context, mbd3Candidate) error {
+		cancel()
+		return nil
+	}
+	if got, err := selectCarrier(ctx, cs, stop, "", time.Second); err != context.Canceled || got.http != nil {
+		t.Fatal("canceled preflight accepted")
+	}
+}

@@ -1,0 +1,3999 @@
+theory MBox_RC2_Joint_Noise_Bind_Resume_V1
+
+begin
+
+// Function signature and definition of the equational theory E
+
+builtins: diffie-hellman
+functions: expand/2, fst/1, h/1, mac/2, mix/2, pair/2, pskhash/2, sdec/2,
+           senc/2, snd/1
+equations:
+    fst(<x.1, x.2>) = x.1,
+    sdec(senc(x.1, x.2), x.2) = x.1,
+    snd(<x.1, x.2>) = x.2
+
+rule (modulo E) ProvisionOrigin:
+   [ Fr( ~s ) ] --> [ !Origin( ~s ), Out( 'g'^~s ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Provision:
+   [ !Origin( s ), Fr( ~c ), Fr( ~p ), Fr( ~ident ) ]
+  --[ Profile( ~c, 'g'^s, ~ident ) ]->
+   [
+   !Cred( ~c, 'g'^s, ~p, ~ident ), !ServerCred( ~c, s, ~p, ~ident ),
+   Out( <~c, 'g'^s> ), Out( ~ident )
+   ]
+
+  /*
+  rule (modulo AC) Provision:
+     [ !Origin( s ), Fr( ~c ), Fr( ~p ), Fr( ~ident ) ]
+    --[ Profile( ~c, z, ~ident ) ]->
+     [
+     !Cred( ~c, z, ~p, ~ident ), !ServerCred( ~c, s, ~p, ~ident ),
+     Out( <~c, z> ), Out( ~ident )
+     ]
+    variants (modulo AC)
+    1. s     = s.6
+       z     = 'g'^s.6
+    
+    2. s     = one
+       z     = 'g'
+  */
+
+rule (modulo E) RevealPSK:
+   [ !ServerCred( c, s, p, ident ) ] --[ RevealPSK( c ) ]-> [ Out( p ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RevealStatic:
+   [ !Origin( s ) ] --[ RevealStatic( 'g'^s ) ]-> [ Out( s ) ]
+
+  /*
+  rule (modulo AC) RevealStatic:
+     [ !Origin( s ) ] --[ RevealStatic( z ) ]-> [ Out( s ) ]
+    variants (modulo AC)
+    1. s     = s.3
+       z     = 'g'^s.3
+    
+    2. s     = one
+       z     = 'g'
+  */
+
+rule (modulo E) ClientOpen:
+   [ !Cred( c, rs, p, ident ), Fr( ~x ) ]
+  --[ ClientOpenIssued( c, 'g'^~x ) ]->
+   [
+   IState( c, ~x, 'g'^~x,
+           mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~x), rs^~x),
+           h(<
+              h(<
+                 h(<
+                    h(<
+                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                         >), 
+                       rs>), 
+                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                 'g'^~x>), 
+              senc(<<'MBD3', ident>, 
+                    h(<
+                       h(<
+                          h(<
+                             h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                               >), 
+                             rs>), 
+                          pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                       'g'^~x>)
+                   >,
+                   expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~x), rs^~x))
+             >),
+           ident
+   ),
+   Out( <c, 'g'^~x, 
+         senc(<<'MBD3', ident>, 
+               h(<
+                  h(<
+                     h(<
+                        h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                          >), 
+                        rs>), 
+                     pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                  'g'^~x>)
+              >,
+              expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~x), rs^~x))
+        >
+   )
+   ]
+
+  /*
+  rule (modulo AC) ClientOpen:
+     [ !Cred( c, rs, p, ident ), Fr( ~x ) ]
+    --[ ClientOpenIssued( c, 'g'^~x ) ]->
+     [
+     IState( c, ~x, 'g'^~x,
+             mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~x), z),
+             h(<
+                h(<
+                   h(<
+                      h(<
+                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                           >), 
+                         rs>), 
+                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                   'g'^~x>), 
+                senc(<<'MBD3', ident>, 
+                      h(<
+                         h(<
+                            h(<
+                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                                 >), 
+                               rs>), 
+                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                         'g'^~x>)
+                     >,
+                     expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~x), z))
+               >),
+             ident
+     ),
+     Out( <c, 'g'^~x, 
+           senc(<<'MBD3', ident>, 
+                 h(<
+                    h(<
+                       h(<
+                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                            >), 
+                          rs>), 
+                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                    'g'^~x>)
+                >,
+                expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~x), z))
+          >
+     )
+     ]
+    variants (modulo AC)
+    1. ~x    = ~x.14
+       rs    = rs.18
+       z     = rs.18^~x.14
+    
+    2. ~x    = ~x.83
+       rs    = x.163^x.164
+       z     = x.163^(~x.83*x.164)
+    
+    3. rs    = DH_neutral
+       z     = DH_neutral
+  */
+
+rule (modulo E) ServerOpenHandshake:
+   [
+   !ServerCred( c, s, p, ident ),
+   In( <c, xpub, 
+        senc(<<'MBD3', ident>, 
+              h(<
+                 h(<
+                    h(<
+                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                         >), 
+                       'g'^s>), 
+                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                 xpub>)
+             >,
+             expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+       >
+   )[no_precomp],
+   Fr( ~y ), Fr( ~sid )
+   ]
+  --[
+  NoiseSplit( 'server', c, ~sid ),
+  ControlSecretExported( 'server', c, ~sid,
+                         mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                         xpub^s),
+                                     'g'^~y),
+                                 xpub^~y),
+                             'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+  ),
+  ControlKeyDerived( 'server', c, ~sid,
+                     h(<
+                        h(<
+                           h(<
+                              h(<
+                                 h(<
+                                    h(<
+                                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                          'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                       'g'^s>), 
+                                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                 xpub>), 
+                              senc(<<'MBD3', ident>, 
+                                    h(<
+                                       h(<
+                                          h(<
+                                             h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                             'g'^s>), 
+                                          pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                       xpub>)
+                                   >,
+                                   expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                             >), 
+                           'g'^~y>), 
+                        senc(<<'MBD3', ~sid>, 
+                              h(<
+                                 h(<
+                                    h(<
+                                       h(<
+                                          h(<
+                                             h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                             'g'^s>), 
+                                          pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                       xpub>), 
+                                    senc(<<'MBD3', ident>, 
+                                          h(<
+                                             h(<
+                                                h(<
+                                                   h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                      'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                   'g'^s>), 
+                                                pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                             xpub>)
+                                         >,
+                                         expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                xpub^s))
+                                   >), 
+                                 'g'^~y>)
+                             >,
+                             expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                            xpub^s),
+                                        'g'^~y),
+                                    xpub^~y))
+                       >),
+                     mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                             xpub),
+                                         xpub^s),
+                                     'g'^~y),
+                                 xpub^~y),
+                             'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                         <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                          h(<
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                               'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                            'g'^s>), 
+                                         pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                      xpub>), 
+                                   senc(<<'MBD3', ident>, 
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                     'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                  'g'^s>), 
+                                               pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                            xpub>)
+                                        >,
+                                        expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                                  >), 
+                                'g'^~y>), 
+                             senc(<<'MBD3', ~sid>, 
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                     'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                  'g'^s>), 
+                                               pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                            xpub>), 
+                                         senc(<<'MBD3', ident>, 
+                                               h(<
+                                                  h(<
+                                                     h(<
+                                                        h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                           'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                        'g'^s>), 
+                                                     pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                  xpub>)
+                                              >,
+                                              expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                     xpub^s))
+                                        >), 
+                                      'g'^~y>)
+                                  >,
+                                  expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                 xpub^s),
+                                             'g'^~y),
+                                         xpub^~y))
+                            >), 
+                          ~sid>),
+                     expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                        xpub^s),
+                                    'g'^~y),
+                                xpub^~y),
+                            'split-c1'),
+                     expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                        xpub^s),
+                                    'g'^~y),
+                                xpub^~y),
+                            'split-c2')
+  ),
+  ServerNoiseHandshakeComplete( c, ~sid,
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                     'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                  'g'^s>), 
+                                               pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                            xpub>), 
+                                         senc(<<'MBD3', ident>, 
+                                               h(<
+                                                  h(<
+                                                     h(<
+                                                        h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                           'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                        'g'^s>), 
+                                                     pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                  xpub>)
+                                              >,
+                                              expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                     xpub^s))
+                                        >), 
+                                      'g'^~y>), 
+                                   senc(<<'MBD3', ~sid>, 
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<
+                                                     h(<
+                                                        h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                           'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                        'g'^s>), 
+                                                     pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                  xpub>), 
+                                               senc(<<'MBD3', ident>, 
+                                                     h(<
+                                                        h(<
+                                                           h(<
+                                                              h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                              'g'^s>), 
+                                                           pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                        xpub>)
+                                                    >,
+                                                    expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                               xpub),
+                                                           xpub^s))
+                                              >), 
+                                            'g'^~y>)
+                                        >,
+                                        expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                       xpub^s),
+                                                   'g'^~y),
+                                               xpub^~y))
+                                  >),
+                                mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                        xpub),
+                                                    xpub^s),
+                                                'g'^~y),
+                                            xpub^~y),
+                                        'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                                    <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<
+                                                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                          'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                       'g'^s>), 
+                                                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                 xpub>), 
+                                              senc(<<'MBD3', ident>, 
+                                                    h(<
+                                                       h(<
+                                                          h(<
+                                                             h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                             'g'^s>), 
+                                                          pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                       xpub>)
+                                                   >,
+                                                   expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                              xpub),
+                                                          xpub^s))
+                                             >), 
+                                           'g'^~y>), 
+                                        senc(<<'MBD3', ~sid>, 
+                                              h(<
+                                                 h(<
+                                                    h(<
+                                                       h(<
+                                                          h(<
+                                                             h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                             'g'^s>), 
+                                                          pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                       xpub>), 
+                                                    senc(<<'MBD3', ident>, 
+                                                          h(<
+                                                             h(<
+                                                                h(<
+                                                                   h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                      'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                                   'g'^s>), 
+                                                                pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)
+                                                               >), 
+                                                             xpub>)
+                                                         >,
+                                                         expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256',
+                                                                        p),
+                                                                    xpub),
+                                                                xpub^s))
+                                                   >), 
+                                                 'g'^~y>)
+                                             >,
+                                             expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                xpub),
+                                                            xpub^s),
+                                                        'g'^~y),
+                                                    xpub^~y))
+                                       >), 
+                                     ~sid>),
+                                expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                   xpub^s),
+                                               'g'^~y),
+                                           xpub^~y),
+                                       'split-c1'),
+                                expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                   xpub^s),
+                                               'g'^~y),
+                                           xpub^~y),
+                                       'split-c2')
+  )
+  ]->
+   [
+   PendingInitialRoot( c, ~sid, 'g'^~y,
+                       h(<
+                          h(<
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                            'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                         'g'^s>), 
+                                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                   xpub>), 
+                                senc(<<'MBD3', ident>, 
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               'g'^s>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>)
+                                     >,
+                                     expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                               >), 
+                             'g'^~y>), 
+                          senc(<<'MBD3', ~sid>, 
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               'g'^s>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>), 
+                                      senc(<<'MBD3', ident>, 
+                                            h(<
+                                               h(<
+                                                  h(<
+                                                     h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                        'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                     'g'^s>), 
+                                                  pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                               xpub>)
+                                           >,
+                                           expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                  xpub^s))
+                                     >), 
+                                   'g'^~y>)
+                               >,
+                               expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                              xpub^s),
+                                          'g'^~y),
+                                      xpub^~y))
+                         >),
+                       mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                               xpub),
+                                           xpub^s),
+                                       'g'^~y),
+                                   xpub^~y),
+                               'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                           <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                            h(<
+                               h(<
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                              'g'^s>), 
+                                           pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                        xpub>), 
+                                     senc(<<'MBD3', ident>, 
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                    'g'^s>), 
+                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                              xpub>)
+                                          >,
+                                          expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                 xpub^s))
+                                    >), 
+                                  'g'^~y>), 
+                               senc(<<'MBD3', ~sid>, 
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                    'g'^s>), 
+                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                              xpub>), 
+                                           senc(<<'MBD3', ident>, 
+                                                 h(<
+                                                    h(<
+                                                       h(<
+                                                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                             'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                          'g'^s>), 
+                                                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                    xpub>)
+                                                >,
+                                                expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                       xpub^s))
+                                          >), 
+                                        'g'^~y>)
+                                    >,
+                                    expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                   xpub^s),
+                                               'g'^~y),
+                                           xpub^~y))
+                              >), 
+                            ~sid>),
+                       expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                          xpub^s),
+                                      'g'^~y),
+                                  xpub^~y),
+                              'split-c1'),
+                       expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                          xpub^s),
+                                      'g'^~y),
+                                  xpub^~y),
+                              'split-c2'),
+                       ident,
+                       senc(<<'MBD3', ~sid>, 
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                               'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                            'g'^s>), 
+                                         pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                      xpub>), 
+                                   senc(<<'MBD3', ident>, 
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                     'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                  'g'^s>), 
+                                               pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                            xpub>)
+                                        >,
+                                        expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                                  >), 
+                                'g'^~y>)
+                            >,
+                            expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                           xpub^s),
+                                       'g'^~y),
+                                   xpub^~y))
+   )
+   ]
+
+  /*
+  rule (modulo AC) ServerOpenHandshake:
+     [
+     !ServerCred( c, s, p, ident ),
+     In( <c, xpub, 
+          senc(<<'MBD3', ident>, 
+                h(<
+                   h(<
+                      h(<
+                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                           >), 
+                         z>), 
+                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                   xpub>)
+               >,
+               expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+         >
+     )[no_precomp],
+     Fr( ~y ), Fr( ~sid )
+     ]
+    --[
+    NoiseSplit( 'server', c, ~sid ),
+    ControlSecretExported( 'server', c, ~sid,
+                           mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                           z.1),
+                                       'g'^~y),
+                                   z.2),
+                               'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+    ),
+    ControlKeyDerived( 'server', c, ~sid,
+                       h(<
+                          h(<
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                            'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                         z>), 
+                                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                   xpub>), 
+                                senc(<<'MBD3', ident>, 
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               z>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>)
+                                     >,
+                                     expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                               >), 
+                             'g'^~y>), 
+                          senc(<<'MBD3', ~sid>, 
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               z>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>), 
+                                      senc(<<'MBD3', ident>, 
+                                            h(<
+                                               h(<
+                                                  h(<
+                                                     h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                        'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                     z>), 
+                                                  pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                               xpub>)
+                                           >,
+                                           expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                                     >), 
+                                   'g'^~y>)
+                               >,
+                               expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                              z.1),
+                                          'g'^~y),
+                                      z.2))
+                         >),
+                       mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                               xpub),
+                                           z.1),
+                                       'g'^~y),
+                                   z.2),
+                               'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                           <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                            h(<
+                               h(<
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                              z>), 
+                                           pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                        xpub>), 
+                                     senc(<<'MBD3', ident>, 
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                    z>), 
+                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                              xpub>)
+                                          >,
+                                          expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                                    >), 
+                                  'g'^~y>), 
+                               senc(<<'MBD3', ~sid>, 
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                    z>), 
+                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                              xpub>), 
+                                           senc(<<'MBD3', ident>, 
+                                                 h(<
+                                                    h(<
+                                                       h(<
+                                                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                             'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                          z>), 
+                                                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                    xpub>)
+                                                >,
+                                                expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                       z.1))
+                                          >), 
+                                        'g'^~y>)
+                                    >,
+                                    expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                   z.1),
+                                               'g'^~y),
+                                           z.2))
+                              >), 
+                            ~sid>),
+                       expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                          z.1),
+                                      'g'^~y),
+                                  z.2),
+                              'split-c1'),
+                       expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                          z.1),
+                                      'g'^~y),
+                                  z.2),
+                              'split-c2')
+    ),
+    ServerNoiseHandshakeComplete( c, ~sid,
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                    z>), 
+                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                              xpub>), 
+                                           senc(<<'MBD3', ident>, 
+                                                 h(<
+                                                    h(<
+                                                       h(<
+                                                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                             'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                          z>), 
+                                                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                    xpub>)
+                                                >,
+                                                expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                       z.1))
+                                          >), 
+                                        'g'^~y>), 
+                                     senc(<<'MBD3', ~sid>, 
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<
+                                                       h(<
+                                                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                             'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                          z>), 
+                                                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                    xpub>), 
+                                                 senc(<<'MBD3', ident>, 
+                                                       h(<
+                                                          h(<
+                                                             h(<
+                                                                h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                   'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                                z>), 
+                                                             pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)
+                                                            >), 
+                                                          xpub>)
+                                                      >,
+                                                      expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                 xpub),
+                                                             z.1))
+                                                >), 
+                                              'g'^~y>)
+                                          >,
+                                          expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                             xpub),
+                                                         z.1),
+                                                     'g'^~y),
+                                                 z.2))
+                                    >),
+                                  mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                          xpub),
+                                                      z.1),
+                                                  'g'^~y),
+                                              z.2),
+                                          'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                                      <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                                       h(<
+                                          h(<
+                                             h(<
+                                                h(<
+                                                   h(<
+                                                      h(<
+                                                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                            'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                         z>), 
+                                                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                   xpub>), 
+                                                senc(<<'MBD3', ident>, 
+                                                      h(<
+                                                         h(<
+                                                            h(<
+                                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                               z>), 
+                                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                         xpub>)
+                                                     >,
+                                                     expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                xpub),
+                                                            z.1))
+                                               >), 
+                                             'g'^~y>), 
+                                          senc(<<'MBD3', ~sid>, 
+                                                h(<
+                                                   h(<
+                                                      h(<
+                                                         h(<
+                                                            h(<
+                                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                               z>), 
+                                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                         xpub>), 
+                                                      senc(<<'MBD3', ident>, 
+                                                            h(<
+                                                               h(<
+                                                                  h(<
+                                                                     h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                        'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                                     z>), 
+                                                                  pskhash('Noise_NKpsk0_25519_AESGCM_SHA256',
+                                                                          p)
+                                                                 >), 
+                                                               xpub>)
+                                                           >,
+                                                           expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256',
+                                                                          p),
+                                                                      xpub),
+                                                                  z.1))
+                                                     >), 
+                                                   'g'^~y>)
+                                               >,
+                                               expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                  xpub),
+                                                              z.1),
+                                                          'g'^~y),
+                                                      z.2))
+                                         >), 
+                                       ~sid>),
+                                  expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                     z.1),
+                                                 'g'^~y),
+                                             z.2),
+                                         'split-c1'),
+                                  expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                     z.1),
+                                                 'g'^~y),
+                                             z.2),
+                                         'split-c2')
+    )
+    ]->
+     [
+     PendingInitialRoot( c, ~sid, 'g'^~y,
+                         h(<
+                            h(<
+                               h(<
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                              'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                           z>), 
+                                        pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                     xpub>), 
+                                  senc(<<'MBD3', ident>, 
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                    'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                 z>), 
+                                              pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                           xpub>)
+                                       >,
+                                       expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                                 >), 
+                               'g'^~y>), 
+                            senc(<<'MBD3', ~sid>, 
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                    'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                 z>), 
+                                              pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                           xpub>), 
+                                        senc(<<'MBD3', ident>, 
+                                              h(<
+                                                 h(<
+                                                    h(<
+                                                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                          'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                       z>), 
+                                                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                 xpub>)
+                                             >,
+                                             expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                    z.1))
+                                       >), 
+                                     'g'^~y>)
+                                 >,
+                                 expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                z.1),
+                                            'g'^~y),
+                                        z.2))
+                           >),
+                         mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                 xpub),
+                                             z.1),
+                                         'g'^~y),
+                                     z.2),
+                                 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                             <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                              h(<
+                                 h(<
+                                    h(<
+                                       h(<
+                                          h(<
+                                             h(<
+                                                h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                   'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                z>), 
+                                             pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                          xpub>), 
+                                       senc(<<'MBD3', ident>, 
+                                             h(<
+                                                h(<
+                                                   h(<
+                                                      h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                         'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                      z>), 
+                                                   pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                xpub>)
+                                            >,
+                                            expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                   z.1))
+                                      >), 
+                                    'g'^~y>), 
+                                 senc(<<'MBD3', ~sid>, 
+                                       h(<
+                                          h(<
+                                             h(<
+                                                h(<
+                                                   h(<
+                                                      h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                         'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                      z>), 
+                                                   pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                xpub>), 
+                                             senc(<<'MBD3', ident>, 
+                                                   h(<
+                                                      h(<
+                                                         h(<
+                                                            h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                               'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                            z>), 
+                                                         pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                      xpub>)
+                                                  >,
+                                                  expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                             xpub),
+                                                         z.1))
+                                            >), 
+                                          'g'^~y>)
+                                      >,
+                                      expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                     z.1),
+                                                 'g'^~y),
+                                             z.2))
+                                >), 
+                              ~sid>),
+                         expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                            z.1),
+                                        'g'^~y),
+                                    z.2),
+                                'split-c1'),
+                         expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                            z.1),
+                                        'g'^~y),
+                                    z.2),
+                                'split-c2'),
+                         ident,
+                         senc(<<'MBD3', ~sid>, 
+                               h(<
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                              z>), 
+                                           pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                        xpub>), 
+                                     senc(<<'MBD3', ident>, 
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                    z>), 
+                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                              xpub>)
+                                          >,
+                                          expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                                    >), 
+                                  'g'^~y>)
+                              >,
+                              expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                             z.1),
+                                         'g'^~y),
+                                     z.2))
+     )
+     ]
+    variants (modulo AC)
+     1. ~y    = ~y.21
+        s     = s.25
+        xpub  = xpub.26
+        z     = 'g'^s.25
+        z.1   = xpub.26^s.25
+        z.2   = xpub.26^~y.21
+    
+     2. ~y    = ~y.21
+        s     = one
+        xpub  = xpub.26
+        z     = 'g'
+        z.1   = xpub.26
+        z.2   = xpub.26^~y.21
+    
+     3. ~y    = ~y.26
+        s     = s.30
+        xpub  = z.36^inv(s.30)
+        z     = 'g'^s.30
+        z.1   = z.36
+        z.2   = z.36^(~y.26*inv(s.30))
+    
+     4. ~y    = ~y.231
+        s     = inv(x.459)
+        xpub  = z.241^x.459
+        z     = 'g'^inv(x.459)
+        z.1   = z.241
+        z.2   = z.241^(~y.231*x.459)
+    
+     5. ~y    = ~y.232
+        s     = s.236
+        xpub  = x.460^x.461
+        z     = 'g'^s.236
+        z.1   = x.460^(s.236*x.461)
+        z.2   = x.460^(~y.232*x.461)
+    
+     6. ~y    = ~y.232
+        s     = one
+        xpub  = x.460^x.461
+        z     = 'g'
+        z.1   = x.460^x.461
+        z.2   = x.460^(~y.232*x.461)
+    
+     7. ~y    = ~y.232
+        s     = (x.460*inv(x.461))
+        xpub  = z.242^(x.461*inv(x.460))
+        z     = 'g'^(x.460*inv(x.461))
+        z.1   = z.242
+        z.2   = z.242^(~y.232*x.461*inv(x.460))
+    
+     8. ~y    = ~y.233
+        s     = s.237
+        xpub  = x.462^inv((s.237*x.463))
+        z     = 'g'^s.237
+        z.1   = x.462^inv(x.463)
+        z.2   = x.462^(~y.233*inv((s.237*x.463)))
+    
+     9. ~y    = ~y.233
+        s     = s.237
+        xpub  = x.462^(x.463*inv(s.237))
+        z     = 'g'^s.237
+        z.1   = x.462^x.463
+        z.2   = x.462^(~y.233*x.463*inv(s.237))
+    
+    10. ~y    = ~y.233
+        s     = inv(x.461)
+        xpub  = x.462^inv(x.463)
+        z     = 'g'^inv(x.461)
+        z.1   = x.462^inv((x.461*x.463))
+        z.2   = x.462^(~y.233*inv(x.463))
+    
+    11. ~y    = ~y.233
+        s     = inv(x.461)
+        xpub  = x.462^(x.461*x.463)
+        z     = 'g'^inv(x.461)
+        z.1   = x.462^x.463
+        z.2   = x.462^(~y.233*x.461*x.463)
+    
+    12. ~y    = ~y.233
+        s     = inv((x.461*x.462))
+        xpub  = x.463^x.462
+        z     = 'g'^inv((x.461*x.462))
+        z.1   = x.463^inv(x.461)
+        z.2   = x.463^(~y.233*x.462)
+    
+    13. ~y    = ~y.233
+        s     = (x.461*x.462)
+        xpub  = x.463^inv(x.461)
+        z     = 'g'^(x.461*x.462)
+        z.1   = x.463^x.462
+        z.2   = x.463^(~y.233*inv(x.461))
+    
+    14. ~y    = ~y.233
+        s     = (x.461*inv(x.462))
+        xpub  = x.463^x.462
+        z     = 'g'^(x.461*inv(x.462))
+        z.1   = x.463^x.461
+        z.2   = x.463^(~y.233*x.462)
+    
+    15. ~y    = ~y.234
+        s     = s.238
+        xpub  = x.463^(x.464*inv((s.238*x.465)))
+        z     = 'g'^s.238
+        z.1   = x.463^(x.464*inv(x.465))
+        z.2   = x.463^(~y.234*x.464*inv((s.238*x.465)))
+    
+    16. ~y    = ~y.234
+        s     = inv(x.462)
+        xpub  = x.463^(x.464*inv(x.465))
+        z     = 'g'^inv(x.462)
+        z.1   = x.463^(x.464*inv((x.462*x.465)))
+        z.2   = x.463^(~y.234*x.464*inv(x.465))
+    
+    17. ~y    = ~y.234
+        s     = inv((x.462*x.463))
+        xpub  = x.464^(x.462*x.465)
+        z     = 'g'^inv((x.462*x.463))
+        z.1   = x.464^(x.465*inv(x.463))
+        z.2   = x.464^(~y.234*x.462*x.465)
+    
+    18. ~y    = ~y.234
+        s     = inv((x.462*x.463))
+        xpub  = x.464^(x.462*inv(x.465))
+        z     = 'g'^inv((x.462*x.463))
+        z.1   = x.464^inv((x.463*x.465))
+        z.2   = x.464^(~y.234*x.462*inv(x.465))
+    
+    19. ~y    = ~y.234
+        s     = (x.462*x.463)
+        xpub  = x.464^inv((x.462*x.465))
+        z     = 'g'^(x.462*x.463)
+        z.1   = x.464^(x.463*inv(x.465))
+        z.2   = x.464^(~y.234*inv((x.462*x.465)))
+    
+    20. ~y    = ~y.234
+        s     = (x.462*x.463)
+        xpub  = x.464^(x.465*inv(x.462))
+        z     = 'g'^(x.462*x.463)
+        z.1   = x.464^(x.463*x.465)
+        z.2   = x.464^(~y.234*x.465*inv(x.462))
+    
+    21. ~y    = ~y.234
+        s     = (x.462*x.463*inv(x.464))
+        xpub  = x.465^(x.464*inv(x.462))
+        z     = 'g'^(x.462*x.463*inv(x.464))
+        z.1   = x.465^x.463
+        z.2   = x.465^(~y.234*x.464*inv(x.462))
+    
+    22. ~y    = ~y.234
+        s     = (x.462*inv(x.463))
+        xpub  = x.464^inv(x.465)
+        z     = 'g'^(x.462*inv(x.463))
+        z.1   = x.464^(x.462*inv((x.463*x.465)))
+        z.2   = x.464^(~y.234*inv(x.465))
+    
+    23. ~y    = ~y.234
+        s     = (x.462*inv(x.463))
+        xpub  = x.464^inv((x.462*x.465))
+        z     = 'g'^(x.462*inv(x.463))
+        z.1   = x.464^inv((x.463*x.465))
+        z.2   = x.464^(~y.234*inv((x.462*x.465)))
+    
+    24. ~y    = ~y.234
+        s     = (x.462*inv(x.463))
+        xpub  = x.464^(x.463*x.465)
+        z     = 'g'^(x.462*inv(x.463))
+        z.1   = x.464^(x.462*x.465)
+        z.2   = x.464^(~y.234*x.463*x.465)
+    
+    25. ~y    = ~y.234
+        s     = (x.462*inv(x.463))
+        xpub  = x.464^(x.463*x.465*inv(x.462))
+        z     = 'g'^(x.462*inv(x.463))
+        z.1   = x.464^x.465
+        z.2   = x.464^(~y.234*x.463*x.465*inv(x.462))
+    
+    26. ~y    = ~y.234
+        s     = (x.462*inv(x.463))
+        xpub  = x.464^(x.463*inv((x.462*x.465)))
+        z     = 'g'^(x.462*inv(x.463))
+        z.1   = x.464^inv(x.465)
+        z.2   = x.464^(~y.234*x.463*inv((x.462*x.465)))
+    
+    27. ~y    = ~y.234
+        s     = (x.462*inv((x.463*x.464)))
+        xpub  = x.465^x.464
+        z     = 'g'^(x.462*inv((x.463*x.464)))
+        z.1   = x.465^(x.462*inv(x.463))
+        z.2   = x.465^(~y.234*x.464)
+    
+    28. ~y    = ~y.234
+        s     = (x.462*inv((x.463*x.464)))
+        xpub  = x.465^(x.464*inv(x.462))
+        z     = 'g'^(x.462*inv((x.463*x.464)))
+        z.1   = x.465^inv(x.463)
+        z.2   = x.465^(~y.234*x.464*inv(x.462))
+    
+    29. ~y    = ~y.235
+        s     = inv((x.463*x.464))
+        xpub  = x.465^(x.463*x.466*inv(x.467))
+        z     = 'g'^inv((x.463*x.464))
+        z.1   = x.465^(x.466*inv((x.464*x.467)))
+        z.2   = x.465^(~y.235*x.463*x.466*inv(x.467))
+    
+    30. ~y    = ~y.235
+        s     = (x.463*x.464)
+        xpub  = x.465^(x.466*inv((x.463*x.467)))
+        z     = 'g'^(x.463*x.464)
+        z.1   = x.465^(x.464*x.466*inv(x.467))
+        z.2   = x.465^(~y.235*x.466*inv((x.463*x.467)))
+    
+    31. ~y    = ~y.235
+        s     = (x.463*x.464*inv(x.465))
+        xpub  = x.466^inv((x.464*x.467))
+        z     = 'g'^(x.463*x.464*inv(x.465))
+        z.1   = x.466^(x.463*inv((x.465*x.467)))
+        z.2   = x.466^(~y.235*inv((x.464*x.467)))
+    
+    32. ~y    = ~y.235
+        s     = (x.463*x.464*inv(x.465))
+        xpub  = x.466^(x.465*x.467*inv(x.463))
+        z     = 'g'^(x.463*x.464*inv(x.465))
+        z.1   = x.466^(x.464*x.467)
+        z.2   = x.466^(~y.235*x.465*x.467*inv(x.463))
+    
+    33. ~y    = ~y.235
+        s     = (x.463*x.464*inv(x.465))
+        xpub  = x.466^(x.465*inv((x.463*x.467)))
+        z     = 'g'^(x.463*x.464*inv(x.465))
+        z.1   = x.466^(x.464*inv(x.467))
+        z.2   = x.466^(~y.235*x.465*inv((x.463*x.467)))
+    
+    34. ~y    = ~y.235
+        s     = (x.463*x.464*inv((x.465*x.466)))
+        xpub  = x.467^(x.466*inv(x.464))
+        z     = 'g'^(x.463*x.464*inv((x.465*x.466)))
+        z.1   = x.467^(x.463*inv(x.465))
+        z.2   = x.467^(~y.235*x.466*inv(x.464))
+    
+    35. ~y    = ~y.235
+        s     = (x.463*inv(x.464))
+        xpub  = x.465^(x.464*x.466*inv((x.463*x.467)))
+        z     = 'g'^(x.463*inv(x.464))
+        z.1   = x.465^(x.466*inv(x.467))
+        z.2   = x.465^(~y.235*x.464*x.466*inv((x.463*x.467)))
+    
+    36. ~y    = ~y.235
+        s     = (x.463*inv(x.464))
+        xpub  = x.465^(x.466*inv(x.467))
+        z     = 'g'^(x.463*inv(x.464))
+        z.1   = x.465^(x.463*x.466*inv((x.464*x.467)))
+        z.2   = x.465^(~y.235*x.466*inv(x.467))
+    
+    37. ~y    = ~y.235
+        s     = (x.463*inv(x.464))
+        xpub  = x.465^(x.466*inv((x.463*x.467)))
+        z     = 'g'^(x.463*inv(x.464))
+        z.1   = x.465^(x.466*inv((x.464*x.467)))
+        z.2   = x.465^(~y.235*x.466*inv((x.463*x.467)))
+    
+    38. ~y    = ~y.235
+        s     = (x.463*inv((x.464*x.465)))
+        xpub  = x.466^(x.464*x.467)
+        z     = 'g'^(x.463*inv((x.464*x.465)))
+        z.1   = x.466^(x.463*x.467*inv(x.465))
+        z.2   = x.466^(~y.235*x.464*x.467)
+    
+    39. ~y    = ~y.235
+        s     = (x.463*inv((x.464*x.465)))
+        xpub  = x.466^(x.464*x.467*inv(x.463))
+        z     = 'g'^(x.463*inv((x.464*x.465)))
+        z.1   = x.466^(x.467*inv(x.465))
+        z.2   = x.466^(~y.235*x.464*x.467*inv(x.463))
+    
+    40. ~y    = ~y.235
+        s     = (x.463*inv((x.464*x.465)))
+        xpub  = x.466^(x.464*inv(x.467))
+        z     = 'g'^(x.463*inv((x.464*x.465)))
+        z.1   = x.466^(x.463*inv((x.465*x.467)))
+        z.2   = x.466^(~y.235*x.464*inv(x.467))
+    
+    41. ~y    = ~y.235
+        s     = (x.463*inv((x.464*x.465)))
+        xpub  = x.466^(x.464*inv((x.463*x.467)))
+        z     = 'g'^(x.463*inv((x.464*x.465)))
+        z.1   = x.466^inv((x.465*x.467))
+        z.2   = x.466^(~y.235*x.464*inv((x.463*x.467)))
+    
+    42. ~y    = ~y.236
+        s     = (x.464*x.465*inv(x.466))
+        xpub  = x.467^(x.466*x.468*inv((x.464*x.469)))
+        z     = 'g'^(x.464*x.465*inv(x.466))
+        z.1   = x.467^(x.465*x.468*inv(x.469))
+        z.2   = x.467^(~y.236*x.466*x.468*inv((x.464*x.469)))
+    
+    43. ~y    = ~y.236
+        s     = (x.464*x.465*inv(x.466))
+        xpub  = x.467^(x.468*inv((x.464*x.469)))
+        z     = 'g'^(x.464*x.465*inv(x.466))
+        z.1   = x.467^(x.465*x.468*inv((x.466*x.469)))
+        z.2   = x.467^(~y.236*x.468*inv((x.464*x.469)))
+    
+    44. ~y    = ~y.236
+        s     = (x.464*x.465*inv((x.466*x.467)))
+        xpub  = x.468^(x.466*x.469*inv(x.464))
+        z     = 'g'^(x.464*x.465*inv((x.466*x.467)))
+        z.1   = x.468^(x.465*x.469*inv(x.467))
+        z.2   = x.468^(~y.236*x.466*x.469*inv(x.464))
+    
+    45. ~y    = ~y.236
+        s     = (x.464*x.465*inv((x.466*x.467)))
+        xpub  = x.468^(x.466*inv((x.464*x.469)))
+        z     = 'g'^(x.464*x.465*inv((x.466*x.467)))
+        z.1   = x.468^(x.465*inv((x.467*x.469)))
+        z.2   = x.468^(~y.236*x.466*inv((x.464*x.469)))
+    
+    46. ~y    = ~y.236
+        s     = (x.464*inv((x.465*x.466)))
+        xpub  = x.467^(x.465*x.468*inv(x.469))
+        z     = 'g'^(x.464*inv((x.465*x.466)))
+        z.1   = x.467^(x.464*x.468*inv((x.466*x.469)))
+        z.2   = x.467^(~y.236*x.465*x.468*inv(x.469))
+    
+    47. ~y    = ~y.236
+        s     = (x.464*inv((x.465*x.466)))
+        xpub  = x.467^(x.465*x.468*inv((x.464*x.469)))
+        z     = 'g'^(x.464*inv((x.465*x.466)))
+        z.1   = x.467^(x.468*inv((x.466*x.469)))
+        z.2   = x.467^(~y.236*x.465*x.468*inv((x.464*x.469)))
+    
+    48. ~y    = ~y.237
+        s     = (x.465*x.466*inv((x.467*x.468)))
+        xpub  = x.469^(x.467*x.470*inv((x.465*x.471)))
+        z     = 'g'^(x.465*x.466*inv((x.467*x.468)))
+        z.1   = x.469^(x.466*x.470*inv((x.468*x.471)))
+        z.2   = x.469^(~y.237*x.467*x.470*inv((x.465*x.471)))
+    
+    49. s     = s.16
+        xpub  = DH_neutral
+        z     = 'g'^s.16
+        z.1   = DH_neutral
+        z.2   = DH_neutral
+    
+    50. s     = one
+        xpub  = DH_neutral
+        z     = 'g'
+        z.1   = DH_neutral
+        z.2   = DH_neutral
+  */
+
+rule (modulo E) RegisterInitialRoot:
+   [
+   PendingInitialRoot( c, sid, ypub, hf, controlKey, upKey, downKey, ident,
+                       ct2
+   )
+   ]
+  --[
+  ServerCandidate( c, sid, hf, controlKey, upKey, downKey ),
+  JointRegistered( c, sid, sid, hf, controlKey, upKey, downKey )
+  ]->
+   [
+   ServerRootPending( c, sid, controlKey, upKey, downKey, ident ),
+   !ServerCarrierKey( c, sid, controlKey, upKey, downKey ),
+   Out( <c, ypub, ct2> ), Out( sid )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) ClientComplete:
+   [
+   IState( c, x, xpub, ck1, after1, ident ),
+   In( <c, ypub, 
+        senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))>
+   )[no_precomp]
+   ]
+  --[
+  NoiseSplit( 'client', c, sid ),
+  ControlSecretExported( 'client', c, sid,
+                         mac(mix(mix(ck1, ypub), ypub^x), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+  ),
+  ControlKeyDerived( 'client', c, sid,
+                     h(<h(<after1, ypub>), 
+                        senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))
+                       >),
+                     mac(mac(mix(mix(ck1, ypub), ypub^x), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                         <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                          h(<h(<after1, ypub>), 
+                             senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))
+                            >), 
+                          sid>),
+                     expand(mix(mix(ck1, ypub), ypub^x), 'split-c1'),
+                     expand(mix(mix(ck1, ypub), ypub^x), 'split-c2')
+  ),
+  ClientNoiseComplete( c, sid,
+                       h(<h(<after1, ypub>), 
+                          senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))
+                         >),
+                       mac(mac(mix(mix(ck1, ypub), ypub^x), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                           <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                            h(<h(<after1, ypub>), 
+                               senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))
+                              >), 
+                            sid>),
+                       expand(mix(mix(ck1, ypub), ypub^x), 'split-c1'),
+                       expand(mix(mix(ck1, ypub), ypub^x), 'split-c2')
+  ),
+  JointCompleted( c, sid, sid,
+                  h(<h(<after1, ypub>), 
+                     senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))
+                    >),
+                  mac(mac(mix(mix(ck1, ypub), ypub^x), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                      <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                       h(<h(<after1, ypub>), 
+                          senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))
+                         >), 
+                       sid>),
+                  expand(mix(mix(ck1, ypub), ypub^x), 'split-c1'),
+                  expand(mix(mix(ck1, ypub), ypub^x), 'split-c2')
+  )
+  ]->
+   [
+   ClientRootPending( c, sid,
+                      mac(mac(mix(mix(ck1, ypub), ypub^x), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                          <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                           h(<h(<after1, ypub>), 
+                              senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))
+                             >), 
+                           sid>),
+                      expand(mix(mix(ck1, ypub), ypub^x), 'split-c1'),
+                      expand(mix(mix(ck1, ypub), ypub^x), 'split-c2'), ident
+   ),
+   !ClientCarrierKey( c, sid,
+                      mac(mac(mix(mix(ck1, ypub), ypub^x), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                          <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                           h(<h(<after1, ypub>), 
+                              senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), ypub^x))
+                             >), 
+                           sid>),
+                      expand(mix(mix(ck1, ypub), ypub^x), 'split-c1'),
+                      expand(mix(mix(ck1, ypub), ypub^x), 'split-c2')
+   )
+   ]
+
+  /*
+  rule (modulo AC) ClientComplete:
+     [
+     IState( c, x, xpub, ck1, after1, ident ),
+     In( <c, ypub, 
+          senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>
+     )[no_precomp]
+     ]
+    --[
+    NoiseSplit( 'client', c, sid ),
+    ControlSecretExported( 'client', c, sid,
+                           mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+    ),
+    ControlKeyDerived( 'client', c, sid,
+                       h(<h(<after1, ypub>), 
+                          senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>),
+                       mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                           <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                            h(<h(<after1, ypub>), 
+                               senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                            sid>),
+                       expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                       expand(mix(mix(ck1, ypub), z), 'split-c2')
+    ),
+    ClientNoiseComplete( c, sid,
+                         h(<h(<after1, ypub>), 
+                            senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>),
+                         mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                             <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                              h(<h(<after1, ypub>), 
+                                 senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                              sid>),
+                         expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                         expand(mix(mix(ck1, ypub), z), 'split-c2')
+    ),
+    JointCompleted( c, sid, sid,
+                    h(<h(<after1, ypub>), 
+                       senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>),
+                    mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                        <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                         h(<h(<after1, ypub>), 
+                            senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                         sid>),
+                    expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                    expand(mix(mix(ck1, ypub), z), 'split-c2')
+    )
+    ]->
+     [
+     ClientRootPending( c, sid,
+                        mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                            <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                             h(<h(<after1, ypub>), 
+                                senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                             sid>),
+                        expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                        expand(mix(mix(ck1, ypub), z), 'split-c2'), ident
+     ),
+     !ClientCarrierKey( c, sid,
+                        mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                            <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                             h(<h(<after1, ypub>), 
+                                senc(<<'MBD3', sid>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                             sid>),
+                        expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                        expand(mix(mix(ck1, ypub), z), 'split-c2')
+     )
+     ]
+    variants (modulo AC)
+     1. x     = x.14
+        ypub  = ypub.16
+        z     = ypub.16^x.14
+    
+     2. x     = x.16
+        ypub  = z.20^inv(x.16)
+        z     = z.20
+    
+     3. x     = x.63
+        ypub  = x.118^x.119
+        z     = x.118^(x.63*x.119)
+    
+     4. x     = x.65
+        ypub  = x.122^inv((x.65*x.123))
+        z     = x.122^inv(x.123)
+    
+     5. x     = x.65
+        ypub  = x.122^(x.123*inv(x.65))
+        z     = x.122^x.123
+    
+     6. x     = x.66
+        ypub  = x.123^(x.124*inv((x.66*x.125)))
+        z     = x.123^(x.124*inv(x.125))
+    
+     7. x     = inv(x.15)
+        ypub  = x.17^inv(x.18)
+        z     = x.17^inv((x.15*x.18))
+    
+     8. x     = inv(x.15)
+        ypub  = x.17^(x.15*x.18)
+        z     = x.17^x.18
+    
+     9. x     = inv(x.16)
+        ypub  = x.18^(x.19*inv(x.20))
+        z     = x.18^(x.19*inv((x.16*x.20)))
+    
+    10. x     = inv(x.73)
+        ypub  = z.42^x.73
+        z     = z.42
+    
+    11. x     = inv((x.15*x.16))
+        ypub  = x.18^x.16
+        z     = x.18^inv(x.15)
+    
+    12. x     = inv((x.16*x.17))
+        ypub  = x.19^(x.16*x.20)
+        z     = x.19^(x.20*inv(x.17))
+    
+    13. x     = inv((x.16*x.17))
+        ypub  = x.19^(x.16*inv(x.20))
+        z     = x.19^inv((x.17*x.20))
+    
+    14. x     = inv((x.17*x.18))
+        ypub  = x.20^(x.17*x.21*inv(x.22))
+        z     = x.20^(x.21*inv((x.18*x.22)))
+    
+    15. x     = one
+        ypub  = ypub.12
+        z     = ypub.12
+    
+    16. x     = (x.15*x.16)
+        ypub  = x.18^inv(x.15)
+        z     = x.18^x.16
+    
+    17. x     = (x.15*inv(x.16))
+        ypub  = x.18^x.16
+        z     = x.18^x.15
+    
+    18. x     = (x.16*x.17)
+        ypub  = x.19^inv((x.16*x.20))
+        z     = x.19^(x.17*inv(x.20))
+    
+    19. x     = (x.16*x.17)
+        ypub  = x.19^(x.20*inv(x.16))
+        z     = x.19^(x.17*x.20)
+    
+    20. x     = (x.16*x.17*inv(x.18))
+        ypub  = x.20^(x.18*inv(x.16))
+        z     = x.20^x.17
+    
+    21. x     = (x.16*inv(x.17))
+        ypub  = x.19^inv(x.20)
+        z     = x.19^(x.16*inv((x.17*x.20)))
+    
+    22. x     = (x.16*inv(x.17))
+        ypub  = x.19^inv((x.16*x.20))
+        z     = x.19^inv((x.17*x.20))
+    
+    23. x     = (x.16*inv(x.17))
+        ypub  = x.19^(x.17*x.20)
+        z     = x.19^(x.16*x.20)
+    
+    24. x     = (x.16*inv(x.17))
+        ypub  = x.19^(x.17*x.20*inv(x.16))
+        z     = x.19^x.20
+    
+    25. x     = (x.16*inv(x.17))
+        ypub  = x.19^(x.17*inv((x.16*x.20)))
+        z     = x.19^inv(x.20)
+    
+    26. x     = (x.16*inv((x.17*x.18)))
+        ypub  = x.20^x.18
+        z     = x.20^(x.16*inv(x.17))
+    
+    27. x     = (x.16*inv((x.17*x.18)))
+        ypub  = x.20^(x.18*inv(x.16))
+        z     = x.20^inv(x.17)
+    
+    28. x     = (x.17*x.18)
+        ypub  = x.20^(x.21*inv((x.17*x.22)))
+        z     = x.20^(x.18*x.21*inv(x.22))
+    
+    29. x     = (x.17*x.18*inv(x.19))
+        ypub  = x.21^inv((x.18*x.22))
+        z     = x.21^(x.17*inv((x.19*x.22)))
+    
+    30. x     = (x.17*x.18*inv(x.19))
+        ypub  = x.21^(x.19*x.22*inv(x.17))
+        z     = x.21^(x.18*x.22)
+    
+    31. x     = (x.17*x.18*inv(x.19))
+        ypub  = x.21^(x.19*inv((x.17*x.22)))
+        z     = x.21^(x.18*inv(x.22))
+    
+    32. x     = (x.17*x.18*inv((x.19*x.20)))
+        ypub  = x.22^(x.20*inv(x.18))
+        z     = x.22^(x.17*inv(x.19))
+    
+    33. x     = (x.17*inv(x.18))
+        ypub  = x.20^(x.18*x.21*inv((x.17*x.22)))
+        z     = x.20^(x.21*inv(x.22))
+    
+    34. x     = (x.17*inv(x.18))
+        ypub  = x.20^(x.21*inv(x.22))
+        z     = x.20^(x.17*x.21*inv((x.18*x.22)))
+    
+    35. x     = (x.17*inv(x.18))
+        ypub  = x.20^(x.21*inv((x.17*x.22)))
+        z     = x.20^(x.21*inv((x.18*x.22)))
+    
+    36. x     = (x.17*inv((x.18*x.19)))
+        ypub  = x.21^(x.18*x.22)
+        z     = x.21^(x.17*x.22*inv(x.19))
+    
+    37. x     = (x.17*inv((x.18*x.19)))
+        ypub  = x.21^(x.18*x.22*inv(x.17))
+        z     = x.21^(x.22*inv(x.19))
+    
+    38. x     = (x.17*inv((x.18*x.19)))
+        ypub  = x.21^(x.18*inv(x.22))
+        z     = x.21^(x.17*inv((x.19*x.22)))
+    
+    39. x     = (x.17*inv((x.18*x.19)))
+        ypub  = x.21^(x.18*inv((x.17*x.22)))
+        z     = x.21^inv((x.19*x.22))
+    
+    40. x     = (x.18*x.19*inv(x.20))
+        ypub  = x.22^(x.20*x.23*inv((x.18*x.24)))
+        z     = x.22^(x.19*x.23*inv(x.24))
+    
+    41. x     = (x.18*x.19*inv(x.20))
+        ypub  = x.22^(x.23*inv((x.18*x.24)))
+        z     = x.22^(x.19*x.23*inv((x.20*x.24)))
+    
+    42. x     = (x.18*x.19*inv((x.20*x.21)))
+        ypub  = x.23^(x.20*x.24*inv(x.18))
+        z     = x.23^(x.19*x.24*inv(x.21))
+    
+    43. x     = (x.18*x.19*inv((x.20*x.21)))
+        ypub  = x.23^(x.20*inv((x.18*x.24)))
+        z     = x.23^(x.19*inv((x.21*x.24)))
+    
+    44. x     = (x.18*inv((x.19*x.20)))
+        ypub  = x.22^(x.19*x.23*inv(x.24))
+        z     = x.22^(x.18*x.23*inv((x.20*x.24)))
+    
+    45. x     = (x.18*inv((x.19*x.20)))
+        ypub  = x.22^(x.19*x.23*inv((x.18*x.24)))
+        z     = x.22^(x.23*inv((x.20*x.24)))
+    
+    46. x     = (x.19*x.20*inv((x.21*x.22)))
+        ypub  = x.24^(x.21*x.25*inv((x.19*x.26)))
+        z     = x.24^(x.20*x.25*inv((x.22*x.26)))
+    
+    47. x     = (x.74*inv(x.75))
+        ypub  = z.43^(x.75*inv(x.74))
+        z     = z.43
+    
+    48. ypub  = DH_neutral
+        z     = DH_neutral
+  */
+
+rule (modulo E) RevealCarrierControlKey:
+   [ !ServerCarrierKey( c, sid, controlKey, upKey, downKey )[no_precomp] ]
+  --[ CarrierControlKeyRevealed( c, sid, controlKey ) ]->
+   [ Out( controlKey ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) ClientBindProof:
+   [
+   ClientRootPending( c, root, rootKey, upKey, downKey, ident )[no_precomp],
+   Fr( ~aptcpSID )
+   ]
+  --[ ClientBindProofIssued( c, root, ~aptcpSID, rootKey ) ]->
+   [
+   ClientBindSent( c, root, rootKey, upKey, downKey, ident, ~aptcpSID ),
+   Out( <root, ~aptcpSID, 
+         mac(rootKey,
+             <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'client', 'NUL', ~aptcpSID>)
+        >
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) ServerBindProof:
+   [
+   ServerRootPending( c, root, rootKey, upKey, downKey, ident )[no_precomp],
+   In( <root, aptcpSID, 
+        mac(rootKey,
+            <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'client', 'NUL', aptcpSID>)
+       >
+   )[no_precomp]
+   ]
+  --[
+  ServerBindAccepted( c, root, aptcpSID, rootKey ),
+  RootBound( c, root, rootKey, aptcpSID )
+  ]->
+   [
+   !ServerRootBound( c, root, rootKey, upKey, downKey, ident, aptcpSID ),
+   Out( <root, aptcpSID, 
+         mac(rootKey,
+             <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'server', 'NUL', aptcpSID>)
+        >
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) ClientBindAccept:
+   [
+   ClientBindSent( c, root, rootKey, upKey, downKey, ident, aptcpSID
+   )[no_precomp],
+   In( <root, aptcpSID, 
+        mac(rootKey,
+            <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'server', 'NUL', aptcpSID>)
+       >
+   )[no_precomp]
+   ]
+  --[ ClientAPTBound( c, root, aptcpSID, rootKey ) ]->
+   [ !ClientRootBound( c, root, rootKey, upKey, downKey, ident, aptcpSID ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) ClientResumeOpen:
+   [
+   !Cred( c, rs, p, ident ),
+   !ClientRootBound( c, root, rootKey, upRoot, downRoot, ident, aptcpSID
+   )[no_precomp],
+   Fr( ~rx )
+   ]
+  --[
+  ResumeProofIssued( c, root, 'g'^~rx, rootKey ),
+  ResumeIssued( c, root, 'g'^~rx )
+  ]->
+   [
+   IResume( c, root, ~rx, 'g'^~rx,
+            mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~rx), rs^~rx),
+            h(<
+               h(<
+                  h(<
+                     h(<
+                        h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                          >), 
+                        rs>), 
+                     pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                  'g'^~rx>), 
+               senc(<
+                     <'MBD3', ident, root, 
+                      mac(rootKey,
+                          <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'carrier-resume-v2', 'NUL', root, 
+                           'g'^~rx>)
+                     >, 
+                     h(<
+                        h(<
+                           h(<
+                              h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                                >), 
+                              rs>), 
+                           pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                        'g'^~rx>)
+                    >,
+                    expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~rx), rs^~rx))
+              >),
+            ident
+   ),
+   Out( <c, 'g'^~rx, 
+         senc(<
+               <'MBD3', ident, root, 
+                mac(rootKey,
+                    <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'carrier-resume-v2', 'NUL', root, 
+                     'g'^~rx>)
+               >, 
+               h(<
+                  h(<
+                     h(<
+                        h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                          >), 
+                        rs>), 
+                     pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                  'g'^~rx>)
+              >,
+              expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~rx), rs^~rx))
+        >
+   )
+   ]
+
+  /*
+  rule (modulo AC) ClientResumeOpen:
+     [
+     !Cred( c, rs, p, ident ),
+     !ClientRootBound( c, root, rootKey, upRoot, downRoot, ident, aptcpSID
+     )[no_precomp],
+     Fr( ~rx )
+     ]
+    --[
+    ResumeProofIssued( c, root, 'g'^~rx, rootKey ),
+    ResumeIssued( c, root, 'g'^~rx )
+    ]->
+     [
+     IResume( c, root, ~rx, 'g'^~rx,
+              mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~rx), z),
+              h(<
+                 h(<
+                    h(<
+                       h(<
+                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                            >), 
+                          rs>), 
+                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                    'g'^~rx>), 
+                 senc(<
+                       <'MBD3', ident, root, 
+                        mac(rootKey,
+                            <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'carrier-resume-v2', 'NUL', root, 
+                             'g'^~rx>)
+                       >, 
+                       h(<
+                          h(<
+                             h(<
+                                h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                                  >), 
+                                rs>), 
+                             pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                          'g'^~rx>)
+                      >,
+                      expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~rx), z))
+                >),
+              ident
+     ),
+     Out( <c, 'g'^~rx, 
+           senc(<
+                 <'MBD3', ident, root, 
+                  mac(rootKey,
+                      <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'carrier-resume-v2', 'NUL', root, 
+                       'g'^~rx>)
+                 >, 
+                 h(<
+                    h(<
+                       h(<
+                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                            >), 
+                          rs>), 
+                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                    'g'^~rx>)
+                >,
+                expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), 'g'^~rx), z))
+          >
+     )
+     ]
+    variants (modulo AC)
+    1. ~rx   = ~rx.23
+       rs    = rs.31
+       z     = rs.31^~rx.23
+    
+    2. ~rx   = ~rx.193
+       rs    = x.383^x.384
+       z     = x.383^(~rx.193*x.384)
+    
+    3. rs    = DH_neutral
+       z     = DH_neutral
+  */
+
+rule (modulo E) ServerResumeHandshake:
+   [
+   !ServerCred( c, s, p, ident ),
+   In( <c, xpub, 
+        senc(<<'MBD3', ident, root, proof>, 
+              h(<
+                 h(<
+                    h(<
+                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                         >), 
+                       'g'^s>), 
+                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                 xpub>)
+             >,
+             expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+       >
+   )[no_precomp],
+   Fr( ~ry ), Fr( ~sid2 )
+   ]
+  --[
+  NoiseSplit( 'server', c, ~sid2 ),
+  ControlSecretExported( 'server', c, ~sid2,
+                         mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                         xpub^s),
+                                     'g'^~ry),
+                                 xpub^~ry),
+                             'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+  ),
+  ControlKeyDerived( 'server', c, ~sid2,
+                     h(<
+                        h(<
+                           h(<
+                              h(<
+                                 h(<
+                                    h(<
+                                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                          'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                       'g'^s>), 
+                                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                 xpub>), 
+                              senc(<<'MBD3', ident, root, proof>, 
+                                    h(<
+                                       h(<
+                                          h(<
+                                             h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                             'g'^s>), 
+                                          pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                       xpub>)
+                                   >,
+                                   expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                             >), 
+                           'g'^~ry>), 
+                        senc(<<'MBD3', ~sid2>, 
+                              h(<
+                                 h(<
+                                    h(<
+                                       h(<
+                                          h(<
+                                             h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                             'g'^s>), 
+                                          pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                       xpub>), 
+                                    senc(<<'MBD3', ident, root, proof>, 
+                                          h(<
+                                             h(<
+                                                h(<
+                                                   h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                      'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                   'g'^s>), 
+                                                pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                             xpub>)
+                                         >,
+                                         expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                xpub^s))
+                                   >), 
+                                 'g'^~ry>)
+                             >,
+                             expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                            xpub^s),
+                                        'g'^~ry),
+                                    xpub^~ry))
+                       >),
+                     mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                             xpub),
+                                         xpub^s),
+                                     'g'^~ry),
+                                 xpub^~ry),
+                             'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                         <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                          h(<
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                               'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                            'g'^s>), 
+                                         pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                      xpub>), 
+                                   senc(<<'MBD3', ident, root, proof>, 
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                     'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                  'g'^s>), 
+                                               pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                            xpub>)
+                                        >,
+                                        expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                                  >), 
+                                'g'^~ry>), 
+                             senc(<<'MBD3', ~sid2>, 
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                     'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                  'g'^s>), 
+                                               pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                            xpub>), 
+                                         senc(<<'MBD3', ident, root, proof>, 
+                                               h(<
+                                                  h(<
+                                                     h(<
+                                                        h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                           'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                        'g'^s>), 
+                                                     pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                  xpub>)
+                                              >,
+                                              expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                     xpub^s))
+                                        >), 
+                                      'g'^~ry>)
+                                  >,
+                                  expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                 xpub^s),
+                                             'g'^~ry),
+                                         xpub^~ry))
+                            >), 
+                          ~sid2>),
+                     expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                        xpub^s),
+                                    'g'^~ry),
+                                xpub^~ry),
+                            'split-c1'),
+                     expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                        xpub^s),
+                                    'g'^~ry),
+                                xpub^~ry),
+                            'split-c2')
+  ),
+  ServerResumeHandshakeComplete( c, root, ~sid2, xpub,
+                                 h(<
+                                    h(<
+                                       h(<
+                                          h(<
+                                             h(<
+                                                h(<
+                                                   h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                      'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                   'g'^s>), 
+                                                pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                             xpub>), 
+                                          senc(<<'MBD3', ident, root, proof>, 
+                                                h(<
+                                                   h(<
+                                                      h(<
+                                                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                            'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                         'g'^s>), 
+                                                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                   xpub>)
+                                               >,
+                                               expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                      xpub^s))
+                                         >), 
+                                       'g'^~ry>), 
+                                    senc(<<'MBD3', ~sid2>, 
+                                          h(<
+                                             h(<
+                                                h(<
+                                                   h(<
+                                                      h(<
+                                                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                            'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                         'g'^s>), 
+                                                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                   xpub>), 
+                                                senc(<<'MBD3', ident, root, proof>, 
+                                                      h(<
+                                                         h(<
+                                                            h(<
+                                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                               'g'^s>), 
+                                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                         xpub>)
+                                                     >,
+                                                     expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                xpub),
+                                                            xpub^s))
+                                               >), 
+                                             'g'^~ry>)
+                                         >,
+                                         expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                        xpub^s),
+                                                    'g'^~ry),
+                                                xpub^~ry))
+                                   >),
+                                 mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                         xpub),
+                                                     xpub^s),
+                                                 'g'^~ry),
+                                             xpub^~ry),
+                                         'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                                     <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<
+                                                     h(<
+                                                        h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                           'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                        'g'^s>), 
+                                                     pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                  xpub>), 
+                                               senc(<<'MBD3', ident, root, proof>, 
+                                                     h(<
+                                                        h(<
+                                                           h(<
+                                                              h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                              'g'^s>), 
+                                                           pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                        xpub>)
+                                                    >,
+                                                    expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                               xpub),
+                                                           xpub^s))
+                                              >), 
+                                            'g'^~ry>), 
+                                         senc(<<'MBD3', ~sid2>, 
+                                               h(<
+                                                  h(<
+                                                     h(<
+                                                        h(<
+                                                           h(<
+                                                              h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                              'g'^s>), 
+                                                           pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                        xpub>), 
+                                                     senc(<<'MBD3', ident, root, proof>, 
+                                                           h(<
+                                                              h(<
+                                                                 h(<
+                                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                                    'g'^s>), 
+                                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256',
+                                                                         p)
+                                                                >), 
+                                                              xpub>)
+                                                          >,
+                                                          expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256',
+                                                                         p),
+                                                                     xpub),
+                                                                 xpub^s))
+                                                    >), 
+                                                  'g'^~ry>)
+                                              >,
+                                              expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                 xpub),
+                                                             xpub^s),
+                                                         'g'^~ry),
+                                                     xpub^~ry))
+                                        >), 
+                                      ~sid2>),
+                                 expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                    xpub^s),
+                                                'g'^~ry),
+                                            xpub^~ry),
+                                        'split-c1'),
+                                 expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                    xpub^s),
+                                                'g'^~ry),
+                                            xpub^~ry),
+                                        'split-c2')
+  )
+  ]->
+   [
+   PendingResume( c, root, xpub, proof, ident, ~sid2, 'g'^~ry,
+                  h(<
+                     h(<
+                        h(<
+                           h(<
+                              h(<
+                                 h(<
+                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                                      >), 
+                                    'g'^s>), 
+                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                              xpub>), 
+                           senc(<<'MBD3', ident, root, proof>, 
+                                 h(<
+                                    h(<
+                                       h(<
+                                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                             'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                          'g'^s>), 
+                                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                    xpub>)
+                                >,
+                                expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                          >), 
+                        'g'^~ry>), 
+                     senc(<<'MBD3', ~sid2>, 
+                           h(<
+                              h(<
+                                 h(<
+                                    h(<
+                                       h(<
+                                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                             'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                          'g'^s>), 
+                                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                    xpub>), 
+                                 senc(<<'MBD3', ident, root, proof>, 
+                                       h(<
+                                          h(<
+                                             h(<
+                                                h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                   'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                'g'^s>), 
+                                             pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                          xpub>)
+                                      >,
+                                      expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                                >), 
+                              'g'^~ry>)
+                          >,
+                          expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                         xpub^s),
+                                     'g'^~ry),
+                                 xpub^~ry))
+                    >),
+                  mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                          xpub),
+                                      xpub^s),
+                                  'g'^~ry),
+                              xpub^~ry),
+                          'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                      <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                       h(<
+                          h(<
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                            'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                         'g'^s>), 
+                                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                   xpub>), 
+                                senc(<<'MBD3', ident, root, proof>, 
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               'g'^s>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>)
+                                     >,
+                                     expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                               >), 
+                             'g'^~ry>), 
+                          senc(<<'MBD3', ~sid2>, 
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               'g'^s>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>), 
+                                      senc(<<'MBD3', ident, root, proof>, 
+                                            h(<
+                                               h(<
+                                                  h(<
+                                                     h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                        'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                     'g'^s>), 
+                                                  pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                               xpub>)
+                                           >,
+                                           expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                  xpub^s))
+                                     >), 
+                                   'g'^~ry>)
+                               >,
+                               expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                              xpub^s),
+                                          'g'^~ry),
+                                      xpub^~ry))
+                         >), 
+                       ~sid2>),
+                  expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                     xpub^s),
+                                 'g'^~ry),
+                             xpub^~ry),
+                         'split-c1'),
+                  expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                     xpub^s),
+                                 'g'^~ry),
+                             xpub^~ry),
+                         'split-c2'),
+                  senc(<<'MBD3', ~sid2>, 
+                        h(<
+                           h(<
+                              h(<
+                                 h(<
+                                    h(<
+                                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                          'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                       'g'^s>), 
+                                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                 xpub>), 
+                              senc(<<'MBD3', ident, root, proof>, 
+                                    h(<
+                                       h(<
+                                          h(<
+                                             h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                             'g'^s>), 
+                                          pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                       xpub>)
+                                   >,
+                                   expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), xpub^s))
+                             >), 
+                           'g'^~ry>)
+                       >,
+                       expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                      xpub^s),
+                                  'g'^~ry),
+                              xpub^~ry))
+   )
+   ]
+
+  /*
+  rule (modulo AC) ServerResumeHandshake:
+     [
+     !ServerCred( c, s, p, ident ),
+     In( <c, xpub, 
+          senc(<<'MBD3', ident, root, proof>, 
+                h(<
+                   h(<
+                      h(<
+                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                           >), 
+                         z>), 
+                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                   xpub>)
+               >,
+               expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+         >
+     )[no_precomp],
+     Fr( ~ry ), Fr( ~sid2 )
+     ]
+    --[
+    NoiseSplit( 'server', c, ~sid2 ),
+    ControlSecretExported( 'server', c, ~sid2,
+                           mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                           z.1),
+                                       'g'^~ry),
+                                   z.2),
+                               'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+    ),
+    ControlKeyDerived( 'server', c, ~sid2,
+                       h(<
+                          h(<
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                            'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                         z>), 
+                                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                   xpub>), 
+                                senc(<<'MBD3', ident, root, proof>, 
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               z>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>)
+                                     >,
+                                     expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                               >), 
+                             'g'^~ry>), 
+                          senc(<<'MBD3', ~sid2>, 
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               z>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>), 
+                                      senc(<<'MBD3', ident, root, proof>, 
+                                            h(<
+                                               h(<
+                                                  h(<
+                                                     h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                        'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                     z>), 
+                                                  pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                               xpub>)
+                                           >,
+                                           expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                                     >), 
+                                   'g'^~ry>)
+                               >,
+                               expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                              z.1),
+                                          'g'^~ry),
+                                      z.2))
+                         >),
+                       mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                               xpub),
+                                           z.1),
+                                       'g'^~ry),
+                                   z.2),
+                               'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                           <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                            h(<
+                               h(<
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                 'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                              z>), 
+                                           pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                        xpub>), 
+                                     senc(<<'MBD3', ident, root, proof>, 
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                    z>), 
+                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                              xpub>)
+                                          >,
+                                          expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                                    >), 
+                                  'g'^~ry>), 
+                               senc(<<'MBD3', ~sid2>, 
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                       'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                    z>), 
+                                                 pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                              xpub>), 
+                                           senc(<<'MBD3', ident, root, proof>, 
+                                                 h(<
+                                                    h(<
+                                                       h(<
+                                                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                             'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                          z>), 
+                                                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                    xpub>)
+                                                >,
+                                                expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                       z.1))
+                                          >), 
+                                        'g'^~ry>)
+                                    >,
+                                    expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                   z.1),
+                                               'g'^~ry),
+                                           z.2))
+                              >), 
+                            ~sid2>),
+                       expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                          z.1),
+                                      'g'^~ry),
+                                  z.2),
+                              'split-c1'),
+                       expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                          z.1),
+                                      'g'^~ry),
+                                  z.2),
+                              'split-c2')
+    ),
+    ServerResumeHandshakeComplete( c, root, ~sid2, xpub,
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<
+                                                     h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                        'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                     z>), 
+                                                  pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                               xpub>), 
+                                            senc(<<'MBD3', ident, root, proof>, 
+                                                  h(<
+                                                     h(<
+                                                        h(<
+                                                           h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                              'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                           z>), 
+                                                        pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                     xpub>)
+                                                 >,
+                                                 expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                        z.1))
+                                           >), 
+                                         'g'^~ry>), 
+                                      senc(<<'MBD3', ~sid2>, 
+                                            h(<
+                                               h(<
+                                                  h(<
+                                                     h(<
+                                                        h(<
+                                                           h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                              'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                           z>), 
+                                                        pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                     xpub>), 
+                                                  senc(<<'MBD3', ident, root, proof>, 
+                                                        h(<
+                                                           h(<
+                                                              h(<
+                                                                 h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                    'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                                 z>), 
+                                                              pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)
+                                                             >), 
+                                                           xpub>)
+                                                       >,
+                                                       expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                  xpub),
+                                                              z.1))
+                                                 >), 
+                                               'g'^~ry>)
+                                           >,
+                                           expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                              xpub),
+                                                          z.1),
+                                                      'g'^~ry),
+                                                  z.2))
+                                     >),
+                                   mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                           xpub),
+                                                       z.1),
+                                                   'g'^~ry),
+                                               z.2),
+                                           'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                                       <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<
+                                                    h(<
+                                                       h(<
+                                                          h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                             'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                          z>), 
+                                                       pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                    xpub>), 
+                                                 senc(<<'MBD3', ident, root, proof>, 
+                                                       h(<
+                                                          h(<
+                                                             h(<
+                                                                h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                   'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                                z>), 
+                                                             pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)
+                                                            >), 
+                                                          xpub>)
+                                                      >,
+                                                      expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                 xpub),
+                                                             z.1))
+                                                >), 
+                                              'g'^~ry>), 
+                                           senc(<<'MBD3', ~sid2>, 
+                                                 h(<
+                                                    h(<
+                                                       h(<
+                                                          h(<
+                                                             h(<
+                                                                h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                   'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                                z>), 
+                                                             pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)
+                                                            >), 
+                                                          xpub>), 
+                                                       senc(<<'MBD3', ident, root, proof>, 
+                                                             h(<
+                                                                h(<
+                                                                   h(<
+                                                                      h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                                         'MBOX3-NOISE-CTRL2-RESUME2-NUL', c
+                                                                        >), 
+                                                                      z>), 
+                                                                   pskhash('Noise_NKpsk0_25519_AESGCM_SHA256',
+                                                                           p)
+                                                                  >), 
+                                                                xpub>)
+                                                            >,
+                                                            expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256',
+                                                                           p),
+                                                                       xpub),
+                                                                   z.1))
+                                                      >), 
+                                                    'g'^~ry>)
+                                                >,
+                                                expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                                                   xpub),
+                                                               z.1),
+                                                           'g'^~ry),
+                                                       z.2))
+                                          >), 
+                                        ~sid2>),
+                                   expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                      z.1),
+                                                  'g'^~ry),
+                                              z.2),
+                                          'split-c1'),
+                                   expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                      z.1),
+                                                  'g'^~ry),
+                                              z.2),
+                                          'split-c2')
+    )
+    ]->
+     [
+     PendingResume( c, root, xpub, proof, ident, ~sid2, 'g'^~ry,
+                    h(<
+                       h(<
+                          h(<
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 'MBOX3-NOISE-CTRL2-RESUME2-NUL', 
+                                         c>), 
+                                      z>), 
+                                   pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                xpub>), 
+                             senc(<<'MBD3', ident, root, proof>, 
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                               'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                            z>), 
+                                         pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                      xpub>)
+                                  >,
+                                  expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                            >), 
+                          'g'^~ry>), 
+                       senc(<<'MBD3', ~sid2>, 
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<
+                                            h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                               'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                            z>), 
+                                         pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                      xpub>), 
+                                   senc(<<'MBD3', ident, root, proof>, 
+                                         h(<
+                                            h(<
+                                               h(<
+                                                  h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                     'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                  z>), 
+                                               pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                            xpub>)
+                                        >,
+                                        expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                                  >), 
+                                'g'^~ry>)
+                            >,
+                            expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                           z.1),
+                                       'g'^~ry),
+                                   z.2))
+                      >),
+                    mac(mac(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p),
+                                            xpub),
+                                        z.1),
+                                    'g'^~ry),
+                                z.2),
+                            'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                        <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                         h(<
+                            h(<
+                               h(<
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                              'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                           z>), 
+                                        pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                     xpub>), 
+                                  senc(<<'MBD3', ident, root, proof>, 
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                    'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                 z>), 
+                                              pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                           xpub>)
+                                       >,
+                                       expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                                 >), 
+                               'g'^~ry>), 
+                            senc(<<'MBD3', ~sid2>, 
+                                  h(<
+                                     h(<
+                                        h(<
+                                           h(<
+                                              h(<
+                                                 h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                    'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                 z>), 
+                                              pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                           xpub>), 
+                                        senc(<<'MBD3', ident, root, proof>, 
+                                              h(<
+                                                 h(<
+                                                    h(<
+                                                       h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                          'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                                       z>), 
+                                                    pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                                 xpub>)
+                                             >,
+                                             expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                    z.1))
+                                       >), 
+                                     'g'^~ry>)
+                                 >,
+                                 expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                                z.1),
+                                            'g'^~ry),
+                                        z.2))
+                           >), 
+                         ~sid2>),
+                    expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                       z.1),
+                                   'g'^~ry),
+                               z.2),
+                           'split-c1'),
+                    expand(mix(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                       z.1),
+                                   'g'^~ry),
+                               z.2),
+                           'split-c2'),
+                    senc(<<'MBD3', ~sid2>, 
+                          h(<
+                             h(<
+                                h(<
+                                   h(<
+                                      h(<
+                                         h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                            'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                         z>), 
+                                      pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                   xpub>), 
+                                senc(<<'MBD3', ident, root, proof>, 
+                                      h(<
+                                         h(<
+                                            h(<
+                                               h(<'Noise_NKpsk0_25519_AESGCM_SHA256', 
+                                                  'MBOX3-NOISE-CTRL2-RESUME2-NUL', c>), 
+                                               z>), 
+                                            pskhash('Noise_NKpsk0_25519_AESGCM_SHA256', p)>), 
+                                         xpub>)
+                                     >,
+                                     expand(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub), z.1))
+                               >), 
+                             'g'^~ry>)
+                         >,
+                         expand(mix(mix(mix(mix('Noise_NKpsk0_25519_AESGCM_SHA256', p), xpub),
+                                        z.1),
+                                    'g'^~ry),
+                                z.2))
+     )
+     ]
+    variants (modulo AC)
+     1. ~ry   = ~ry.26
+        s     = s.33
+        xpub  = xpub.34
+        z     = 'g'^s.33
+        z.1   = xpub.34^s.33
+        z.2   = xpub.34^~ry.26
+    
+     2. ~ry   = ~ry.26
+        s     = one
+        xpub  = xpub.34
+        z     = 'g'
+        z.1   = xpub.34
+        z.2   = xpub.34^~ry.26
+    
+     3. ~ry   = ~ry.31
+        s     = s.38
+        xpub  = z.44^inv(s.38)
+        z     = 'g'^s.38
+        z.1   = z.44
+        z.2   = z.44^(~ry.31*inv(s.38))
+    
+     4. ~ry   = ~ry.266
+        s     = inv(x.530)
+        xpub  = z.279^x.530
+        z     = 'g'^inv(x.530)
+        z.1   = z.279
+        z.2   = z.279^(~ry.266*x.530)
+    
+     5. ~ry   = ~ry.267
+        s     = s.274
+        xpub  = x.531^x.532
+        z     = 'g'^s.274
+        z.1   = x.531^(s.274*x.532)
+        z.2   = x.531^(~ry.267*x.532)
+    
+     6. ~ry   = ~ry.267
+        s     = one
+        xpub  = x.531^x.532
+        z     = 'g'
+        z.1   = x.531^x.532
+        z.2   = x.531^(~ry.267*x.532)
+    
+     7. ~ry   = ~ry.267
+        s     = (x.531*inv(x.532))
+        xpub  = z.280^(x.532*inv(x.531))
+        z     = 'g'^(x.531*inv(x.532))
+        z.1   = z.280
+        z.2   = z.280^(~ry.267*x.532*inv(x.531))
+    
+     8. ~ry   = ~ry.268
+        s     = s.275
+        xpub  = x.533^inv((s.275*x.534))
+        z     = 'g'^s.275
+        z.1   = x.533^inv(x.534)
+        z.2   = x.533^(~ry.268*inv((s.275*x.534)))
+    
+     9. ~ry   = ~ry.268
+        s     = s.275
+        xpub  = x.533^(x.534*inv(s.275))
+        z     = 'g'^s.275
+        z.1   = x.533^x.534
+        z.2   = x.533^(~ry.268*x.534*inv(s.275))
+    
+    10. ~ry   = ~ry.268
+        s     = inv(x.532)
+        xpub  = x.533^inv(x.534)
+        z     = 'g'^inv(x.532)
+        z.1   = x.533^inv((x.532*x.534))
+        z.2   = x.533^(~ry.268*inv(x.534))
+    
+    11. ~ry   = ~ry.268
+        s     = inv(x.532)
+        xpub  = x.533^(x.532*x.534)
+        z     = 'g'^inv(x.532)
+        z.1   = x.533^x.534
+        z.2   = x.533^(~ry.268*x.532*x.534)
+    
+    12. ~ry   = ~ry.268
+        s     = inv((x.532*x.533))
+        xpub  = x.534^x.533
+        z     = 'g'^inv((x.532*x.533))
+        z.1   = x.534^inv(x.532)
+        z.2   = x.534^(~ry.268*x.533)
+    
+    13. ~ry   = ~ry.268
+        s     = (x.532*x.533)
+        xpub  = x.534^inv(x.532)
+        z     = 'g'^(x.532*x.533)
+        z.1   = x.534^x.533
+        z.2   = x.534^(~ry.268*inv(x.532))
+    
+    14. ~ry   = ~ry.268
+        s     = (x.532*inv(x.533))
+        xpub  = x.534^x.533
+        z     = 'g'^(x.532*inv(x.533))
+        z.1   = x.534^x.532
+        z.2   = x.534^(~ry.268*x.533)
+    
+    15. ~ry   = ~ry.269
+        s     = s.276
+        xpub  = x.534^(x.535*inv((s.276*x.536)))
+        z     = 'g'^s.276
+        z.1   = x.534^(x.535*inv(x.536))
+        z.2   = x.534^(~ry.269*x.535*inv((s.276*x.536)))
+    
+    16. ~ry   = ~ry.269
+        s     = inv(x.533)
+        xpub  = x.534^(x.535*inv(x.536))
+        z     = 'g'^inv(x.533)
+        z.1   = x.534^(x.535*inv((x.533*x.536)))
+        z.2   = x.534^(~ry.269*x.535*inv(x.536))
+    
+    17. ~ry   = ~ry.269
+        s     = inv((x.533*x.534))
+        xpub  = x.535^(x.533*x.536)
+        z     = 'g'^inv((x.533*x.534))
+        z.1   = x.535^(x.536*inv(x.534))
+        z.2   = x.535^(~ry.269*x.533*x.536)
+    
+    18. ~ry   = ~ry.269
+        s     = inv((x.533*x.534))
+        xpub  = x.535^(x.533*inv(x.536))
+        z     = 'g'^inv((x.533*x.534))
+        z.1   = x.535^inv((x.534*x.536))
+        z.2   = x.535^(~ry.269*x.533*inv(x.536))
+    
+    19. ~ry   = ~ry.269
+        s     = (x.533*x.534)
+        xpub  = x.535^inv((x.533*x.536))
+        z     = 'g'^(x.533*x.534)
+        z.1   = x.535^(x.534*inv(x.536))
+        z.2   = x.535^(~ry.269*inv((x.533*x.536)))
+    
+    20. ~ry   = ~ry.269
+        s     = (x.533*x.534)
+        xpub  = x.535^(x.536*inv(x.533))
+        z     = 'g'^(x.533*x.534)
+        z.1   = x.535^(x.534*x.536)
+        z.2   = x.535^(~ry.269*x.536*inv(x.533))
+    
+    21. ~ry   = ~ry.269
+        s     = (x.533*x.534*inv(x.535))
+        xpub  = x.536^(x.535*inv(x.533))
+        z     = 'g'^(x.533*x.534*inv(x.535))
+        z.1   = x.536^x.534
+        z.2   = x.536^(~ry.269*x.535*inv(x.533))
+    
+    22. ~ry   = ~ry.269
+        s     = (x.533*inv(x.534))
+        xpub  = x.535^inv(x.536)
+        z     = 'g'^(x.533*inv(x.534))
+        z.1   = x.535^(x.533*inv((x.534*x.536)))
+        z.2   = x.535^(~ry.269*inv(x.536))
+    
+    23. ~ry   = ~ry.269
+        s     = (x.533*inv(x.534))
+        xpub  = x.535^inv((x.533*x.536))
+        z     = 'g'^(x.533*inv(x.534))
+        z.1   = x.535^inv((x.534*x.536))
+        z.2   = x.535^(~ry.269*inv((x.533*x.536)))
+    
+    24. ~ry   = ~ry.269
+        s     = (x.533*inv(x.534))
+        xpub  = x.535^(x.534*x.536)
+        z     = 'g'^(x.533*inv(x.534))
+        z.1   = x.535^(x.533*x.536)
+        z.2   = x.535^(~ry.269*x.534*x.536)
+    
+    25. ~ry   = ~ry.269
+        s     = (x.533*inv(x.534))
+        xpub  = x.535^(x.534*x.536*inv(x.533))
+        z     = 'g'^(x.533*inv(x.534))
+        z.1   = x.535^x.536
+        z.2   = x.535^(~ry.269*x.534*x.536*inv(x.533))
+    
+    26. ~ry   = ~ry.269
+        s     = (x.533*inv(x.534))
+        xpub  = x.535^(x.534*inv((x.533*x.536)))
+        z     = 'g'^(x.533*inv(x.534))
+        z.1   = x.535^inv(x.536)
+        z.2   = x.535^(~ry.269*x.534*inv((x.533*x.536)))
+    
+    27. ~ry   = ~ry.269
+        s     = (x.533*inv((x.534*x.535)))
+        xpub  = x.536^x.535
+        z     = 'g'^(x.533*inv((x.534*x.535)))
+        z.1   = x.536^(x.533*inv(x.534))
+        z.2   = x.536^(~ry.269*x.535)
+    
+    28. ~ry   = ~ry.269
+        s     = (x.533*inv((x.534*x.535)))
+        xpub  = x.536^(x.535*inv(x.533))
+        z     = 'g'^(x.533*inv((x.534*x.535)))
+        z.1   = x.536^inv(x.534)
+        z.2   = x.536^(~ry.269*x.535*inv(x.533))
+    
+    29. ~ry   = ~ry.270
+        s     = inv((x.534*x.535))
+        xpub  = x.536^(x.534*x.537*inv(x.538))
+        z     = 'g'^inv((x.534*x.535))
+        z.1   = x.536^(x.537*inv((x.535*x.538)))
+        z.2   = x.536^(~ry.270*x.534*x.537*inv(x.538))
+    
+    30. ~ry   = ~ry.270
+        s     = (x.534*x.535)
+        xpub  = x.536^(x.537*inv((x.534*x.538)))
+        z     = 'g'^(x.534*x.535)
+        z.1   = x.536^(x.535*x.537*inv(x.538))
+        z.2   = x.536^(~ry.270*x.537*inv((x.534*x.538)))
+    
+    31. ~ry   = ~ry.270
+        s     = (x.534*x.535*inv(x.536))
+        xpub  = x.537^inv((x.535*x.538))
+        z     = 'g'^(x.534*x.535*inv(x.536))
+        z.1   = x.537^(x.534*inv((x.536*x.538)))
+        z.2   = x.537^(~ry.270*inv((x.535*x.538)))
+    
+    32. ~ry   = ~ry.270
+        s     = (x.534*x.535*inv(x.536))
+        xpub  = x.537^(x.536*x.538*inv(x.534))
+        z     = 'g'^(x.534*x.535*inv(x.536))
+        z.1   = x.537^(x.535*x.538)
+        z.2   = x.537^(~ry.270*x.536*x.538*inv(x.534))
+    
+    33. ~ry   = ~ry.270
+        s     = (x.534*x.535*inv(x.536))
+        xpub  = x.537^(x.536*inv((x.534*x.538)))
+        z     = 'g'^(x.534*x.535*inv(x.536))
+        z.1   = x.537^(x.535*inv(x.538))
+        z.2   = x.537^(~ry.270*x.536*inv((x.534*x.538)))
+    
+    34. ~ry   = ~ry.270
+        s     = (x.534*x.535*inv((x.536*x.537)))
+        xpub  = x.538^(x.537*inv(x.535))
+        z     = 'g'^(x.534*x.535*inv((x.536*x.537)))
+        z.1   = x.538^(x.534*inv(x.536))
+        z.2   = x.538^(~ry.270*x.537*inv(x.535))
+    
+    35. ~ry   = ~ry.270
+        s     = (x.534*inv(x.535))
+        xpub  = x.536^(x.535*x.537*inv((x.534*x.538)))
+        z     = 'g'^(x.534*inv(x.535))
+        z.1   = x.536^(x.537*inv(x.538))
+        z.2   = x.536^(~ry.270*x.535*x.537*inv((x.534*x.538)))
+    
+    36. ~ry   = ~ry.270
+        s     = (x.534*inv(x.535))
+        xpub  = x.536^(x.537*inv(x.538))
+        z     = 'g'^(x.534*inv(x.535))
+        z.1   = x.536^(x.534*x.537*inv((x.535*x.538)))
+        z.2   = x.536^(~ry.270*x.537*inv(x.538))
+    
+    37. ~ry   = ~ry.270
+        s     = (x.534*inv(x.535))
+        xpub  = x.536^(x.537*inv((x.534*x.538)))
+        z     = 'g'^(x.534*inv(x.535))
+        z.1   = x.536^(x.537*inv((x.535*x.538)))
+        z.2   = x.536^(~ry.270*x.537*inv((x.534*x.538)))
+    
+    38. ~ry   = ~ry.270
+        s     = (x.534*inv((x.535*x.536)))
+        xpub  = x.537^(x.535*x.538)
+        z     = 'g'^(x.534*inv((x.535*x.536)))
+        z.1   = x.537^(x.534*x.538*inv(x.536))
+        z.2   = x.537^(~ry.270*x.535*x.538)
+    
+    39. ~ry   = ~ry.270
+        s     = (x.534*inv((x.535*x.536)))
+        xpub  = x.537^(x.535*x.538*inv(x.534))
+        z     = 'g'^(x.534*inv((x.535*x.536)))
+        z.1   = x.537^(x.538*inv(x.536))
+        z.2   = x.537^(~ry.270*x.535*x.538*inv(x.534))
+    
+    40. ~ry   = ~ry.270
+        s     = (x.534*inv((x.535*x.536)))
+        xpub  = x.537^(x.535*inv(x.538))
+        z     = 'g'^(x.534*inv((x.535*x.536)))
+        z.1   = x.537^(x.534*inv((x.536*x.538)))
+        z.2   = x.537^(~ry.270*x.535*inv(x.538))
+    
+    41. ~ry   = ~ry.270
+        s     = (x.534*inv((x.535*x.536)))
+        xpub  = x.537^(x.535*inv((x.534*x.538)))
+        z     = 'g'^(x.534*inv((x.535*x.536)))
+        z.1   = x.537^inv((x.536*x.538))
+        z.2   = x.537^(~ry.270*x.535*inv((x.534*x.538)))
+    
+    42. ~ry   = ~ry.271
+        s     = (x.535*x.536*inv(x.537))
+        xpub  = x.538^(x.537*x.539*inv((x.535*x.540)))
+        z     = 'g'^(x.535*x.536*inv(x.537))
+        z.1   = x.538^(x.536*x.539*inv(x.540))
+        z.2   = x.538^(~ry.271*x.537*x.539*inv((x.535*x.540)))
+    
+    43. ~ry   = ~ry.271
+        s     = (x.535*x.536*inv(x.537))
+        xpub  = x.538^(x.539*inv((x.535*x.540)))
+        z     = 'g'^(x.535*x.536*inv(x.537))
+        z.1   = x.538^(x.536*x.539*inv((x.537*x.540)))
+        z.2   = x.538^(~ry.271*x.539*inv((x.535*x.540)))
+    
+    44. ~ry   = ~ry.271
+        s     = (x.535*x.536*inv((x.537*x.538)))
+        xpub  = x.539^(x.537*x.540*inv(x.535))
+        z     = 'g'^(x.535*x.536*inv((x.537*x.538)))
+        z.1   = x.539^(x.536*x.540*inv(x.538))
+        z.2   = x.539^(~ry.271*x.537*x.540*inv(x.535))
+    
+    45. ~ry   = ~ry.271
+        s     = (x.535*x.536*inv((x.537*x.538)))
+        xpub  = x.539^(x.537*inv((x.535*x.540)))
+        z     = 'g'^(x.535*x.536*inv((x.537*x.538)))
+        z.1   = x.539^(x.536*inv((x.538*x.540)))
+        z.2   = x.539^(~ry.271*x.537*inv((x.535*x.540)))
+    
+    46. ~ry   = ~ry.271
+        s     = (x.535*inv((x.536*x.537)))
+        xpub  = x.538^(x.536*x.539*inv(x.540))
+        z     = 'g'^(x.535*inv((x.536*x.537)))
+        z.1   = x.538^(x.535*x.539*inv((x.537*x.540)))
+        z.2   = x.538^(~ry.271*x.536*x.539*inv(x.540))
+    
+    47. ~ry   = ~ry.271
+        s     = (x.535*inv((x.536*x.537)))
+        xpub  = x.538^(x.536*x.539*inv((x.535*x.540)))
+        z     = 'g'^(x.535*inv((x.536*x.537)))
+        z.1   = x.538^(x.539*inv((x.537*x.540)))
+        z.2   = x.538^(~ry.271*x.536*x.539*inv((x.535*x.540)))
+    
+    48. ~ry   = ~ry.272
+        s     = (x.536*x.537*inv((x.538*x.539)))
+        xpub  = x.540^(x.538*x.541*inv((x.536*x.542)))
+        z     = 'g'^(x.536*x.537*inv((x.538*x.539)))
+        z.1   = x.540^(x.537*x.541*inv((x.539*x.542)))
+        z.2   = x.540^(~ry.272*x.538*x.541*inv((x.536*x.542)))
+    
+    49. s     = s.18
+        xpub  = DH_neutral
+        z     = 'g'^s.18
+        z.1   = DH_neutral
+        z.2   = DH_neutral
+    
+    50. s     = one
+        xpub  = DH_neutral
+        z     = 'g'
+        z.1   = DH_neutral
+        z.2   = DH_neutral
+  */
+
+rule (modulo E) ServerAuthorizeResume:
+   [
+   PendingResume( c, root, xpub,
+                  mac(rootKey,
+                      <'MBOX/MBD3/LOCAL-BINDING/v1-NUL', 'carrier-resume-v2', 'NUL', root, xpub
+                      >),
+                  ident, sid2, ypub, hf2, carrierKey2, upKey2, downKey2, ct2
+   )[no_precomp],
+   !ServerRootBound( c, root, rootKey, upRoot, downRoot, ident, aptcpSID
+   )[no_precomp]
+   ]
+  --[ ResumeAuthorized( c, root, xpub, rootKey ) ]->
+   [
+   AuthorizedResume( c, root, xpub, rootKey, ident, sid2, ypub, hf2,
+                     carrierKey2, upKey2, downKey2, ct2
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) RegisterResumeCandidate:
+   [
+   AuthorizedResume( c, root, xpub, rootKey, ident, sid2, ypub, hf2,
+                     carrierKey2, upKey2, downKey2, ct2
+   )
+   ]
+  --[
+  ResumeCandidate( c, root, sid2, xpub, ypub, hf2, rootKey, carrierKey2,
+                   upKey2, downKey2
+  ),
+  JointRegistered( c, root, sid2, hf2, carrierKey2, upKey2, downKey2 )
+  ]->
+   [
+   !ServerCarrierKey( c, sid2, carrierKey2, upKey2, downKey2 ),
+   Out( <c, ypub, ct2> ), Out( sid2 )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) ClientResumeComplete:
+   [
+   IResume( c, root, rx, xpub, ck1, after1, ident ),
+   In( <c, ypub, 
+        senc(<<'MBD3', sid2>, h(<after1, ypub>)>,
+             expand(mix(ck1, ypub), ypub^rx))
+       >
+   )[no_precomp]
+   ]
+  --[
+  NoiseSplit( 'client', c, sid2 ),
+  ControlSecretExported( 'client', c, sid2,
+                         mac(mix(mix(ck1, ypub), ypub^rx), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+  ),
+  ControlKeyDerived( 'client', c, sid2,
+                     h(<h(<after1, ypub>), 
+                        senc(<<'MBD3', sid2>, h(<after1, ypub>)>,
+                             expand(mix(ck1, ypub), ypub^rx))
+                       >),
+                     mac(mac(mix(mix(ck1, ypub), ypub^rx),
+                             'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                         <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                          h(<h(<after1, ypub>), 
+                             senc(<<'MBD3', sid2>, h(<after1, ypub>)>,
+                                  expand(mix(ck1, ypub), ypub^rx))
+                            >), 
+                          sid2>),
+                     expand(mix(mix(ck1, ypub), ypub^rx), 'split-c1'),
+                     expand(mix(mix(ck1, ypub), ypub^rx), 'split-c2')
+  ),
+  ClientResumeComplete( c, root, sid2, xpub, ypub,
+                        h(<h(<after1, ypub>), 
+                           senc(<<'MBD3', sid2>, h(<after1, ypub>)>,
+                                expand(mix(ck1, ypub), ypub^rx))
+                          >),
+                        mac(mac(mix(mix(ck1, ypub), ypub^rx),
+                                'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                            <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                             h(<h(<after1, ypub>), 
+                                senc(<<'MBD3', sid2>, h(<after1, ypub>)>,
+                                     expand(mix(ck1, ypub), ypub^rx))
+                               >), 
+                             sid2>),
+                        expand(mix(mix(ck1, ypub), ypub^rx), 'split-c1'),
+                        expand(mix(mix(ck1, ypub), ypub^rx), 'split-c2')
+  ),
+  JointCompleted( c, root, sid2,
+                  h(<h(<after1, ypub>), 
+                     senc(<<'MBD3', sid2>, h(<after1, ypub>)>,
+                          expand(mix(ck1, ypub), ypub^rx))
+                    >),
+                  mac(mac(mix(mix(ck1, ypub), ypub^rx),
+                          'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                      <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                       h(<h(<after1, ypub>), 
+                          senc(<<'MBD3', sid2>, h(<after1, ypub>)>,
+                               expand(mix(ck1, ypub), ypub^rx))
+                         >), 
+                       sid2>),
+                  expand(mix(mix(ck1, ypub), ypub^rx), 'split-c1'),
+                  expand(mix(mix(ck1, ypub), ypub^rx), 'split-c2')
+  )
+  ]->
+   [
+   !ClientCarrierKey( c, sid2,
+                      mac(mac(mix(mix(ck1, ypub), ypub^rx),
+                              'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                          <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                           h(<h(<after1, ypub>), 
+                              senc(<<'MBD3', sid2>, h(<after1, ypub>)>,
+                                   expand(mix(ck1, ypub), ypub^rx))
+                             >), 
+                           sid2>),
+                      expand(mix(mix(ck1, ypub), ypub^rx), 'split-c1'),
+                      expand(mix(mix(ck1, ypub), ypub^rx), 'split-c2')
+   )
+   ]
+
+  /*
+  rule (modulo AC) ClientResumeComplete:
+     [
+     IResume( c, root, rx, xpub, ck1, after1, ident ),
+     In( <c, ypub, 
+          senc(<<'MBD3', sid2>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>
+     )[no_precomp]
+     ]
+    --[
+    NoiseSplit( 'client', c, sid2 ),
+    ControlSecretExported( 'client', c, sid2,
+                           mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL')
+    ),
+    ControlKeyDerived( 'client', c, sid2,
+                       h(<h(<after1, ypub>), 
+                          senc(<<'MBD3', sid2>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>),
+                       mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                           <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                            h(<h(<after1, ypub>), 
+                               senc(<<'MBD3', sid2>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                            sid2>),
+                       expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                       expand(mix(mix(ck1, ypub), z), 'split-c2')
+    ),
+    ClientResumeComplete( c, root, sid2, xpub, ypub,
+                          h(<h(<after1, ypub>), 
+                             senc(<<'MBD3', sid2>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>),
+                          mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                              <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                               h(<h(<after1, ypub>), 
+                                  senc(<<'MBD3', sid2>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                               sid2>),
+                          expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                          expand(mix(mix(ck1, ypub), z), 'split-c2')
+    ),
+    JointCompleted( c, root, sid2,
+                    h(<h(<after1, ypub>), 
+                       senc(<<'MBD3', sid2>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>),
+                    mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                        <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                         h(<h(<after1, ypub>), 
+                            senc(<<'MBD3', sid2>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                         sid2>),
+                    expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                    expand(mix(mix(ck1, ypub), z), 'split-c2')
+    )
+    ]->
+     [
+     !ClientCarrierKey( c, sid2,
+                        mac(mac(mix(mix(ck1, ypub), z), 'MBOX-NOISE-CONTROL-EXPORT-V1-NUL'),
+                            <'MBOX-HTTP-CONTROL-V2-NUL-KEY-NUL', 
+                             h(<h(<after1, ypub>), 
+                                senc(<<'MBD3', sid2>, h(<after1, ypub>)>, expand(mix(ck1, ypub), z))>), 
+                             sid2>),
+                        expand(mix(mix(ck1, ypub), z), 'split-c1'),
+                        expand(mix(mix(ck1, ypub), z), 'split-c2')
+     )
+     ]
+    variants (modulo AC)
+     1. rx    = rx.16
+        ypub  = ypub.19
+        z     = ypub.19^rx.16
+    
+     2. rx    = rx.18
+        ypub  = z.23^inv(rx.18)
+        z     = z.23
+    
+     3. rx    = rx.69
+        ypub  = x.130^x.131
+        z     = x.130^(rx.69*x.131)
+    
+     4. rx    = rx.72
+        ypub  = x.136^inv((rx.72*x.137))
+        z     = x.136^inv(x.137)
+    
+     5. rx    = rx.72
+        ypub  = x.136^(x.137*inv(rx.72))
+        z     = x.136^x.137
+    
+     6. rx    = rx.73
+        ypub  = x.137^(x.138*inv((rx.73*x.139)))
+        z     = x.137^(x.138*inv(x.139))
+    
+     7. rx    = inv(x.17)
+        ypub  = x.20^inv(x.21)
+        z     = x.20^inv((x.17*x.21))
+    
+     8. rx    = inv(x.17)
+        ypub  = x.20^(x.17*x.21)
+        z     = x.20^x.21
+    
+     9. rx    = inv(x.18)
+        ypub  = x.21^(x.22*inv(x.23))
+        z     = x.21^(x.22*inv((x.18*x.23)))
+    
+    10. rx    = inv(x.74)
+        ypub  = z.43^x.74
+        z     = z.43
+    
+    11. rx    = inv((x.17*x.18))
+        ypub  = x.21^x.18
+        z     = x.21^inv(x.17)
+    
+    12. rx    = inv((x.18*x.19))
+        ypub  = x.22^(x.18*x.23)
+        z     = x.22^(x.23*inv(x.19))
+    
+    13. rx    = inv((x.18*x.19))
+        ypub  = x.22^(x.18*inv(x.23))
+        z     = x.22^inv((x.19*x.23))
+    
+    14. rx    = inv((x.19*x.20))
+        ypub  = x.23^(x.19*x.24*inv(x.25))
+        z     = x.23^(x.24*inv((x.20*x.25)))
+    
+    15. rx    = one
+        ypub  = ypub.13
+        z     = ypub.13
+    
+    16. rx    = (x.17*x.18)
+        ypub  = x.21^inv(x.17)
+        z     = x.21^x.18
+    
+    17. rx    = (x.17*inv(x.18))
+        ypub  = x.21^x.18
+        z     = x.21^x.17
+    
+    18. rx    = (x.18*x.19)
+        ypub  = x.22^inv((x.18*x.23))
+        z     = x.22^(x.19*inv(x.23))
+    
+    19. rx    = (x.18*x.19)
+        ypub  = x.22^(x.23*inv(x.18))
+        z     = x.22^(x.19*x.23)
+    
+    20. rx    = (x.18*x.19*inv(x.20))
+        ypub  = x.23^(x.20*inv(x.18))
+        z     = x.23^x.19
+    
+    21. rx    = (x.18*inv(x.19))
+        ypub  = x.22^inv(x.23)
+        z     = x.22^(x.18*inv((x.19*x.23)))
+    
+    22. rx    = (x.18*inv(x.19))
+        ypub  = x.22^inv((x.18*x.23))
+        z     = x.22^inv((x.19*x.23))
+    
+    23. rx    = (x.18*inv(x.19))
+        ypub  = x.22^(x.19*x.23)
+        z     = x.22^(x.18*x.23)
+    
+    24. rx    = (x.18*inv(x.19))
+        ypub  = x.22^(x.19*x.23*inv(x.18))
+        z     = x.22^x.23
+    
+    25. rx    = (x.18*inv(x.19))
+        ypub  = x.22^(x.19*inv((x.18*x.23)))
+        z     = x.22^inv(x.23)
+    
+    26. rx    = (x.18*inv((x.19*x.20)))
+        ypub  = x.23^x.20
+        z     = x.23^(x.18*inv(x.19))
+    
+    27. rx    = (x.18*inv((x.19*x.20)))
+        ypub  = x.23^(x.20*inv(x.18))
+        z     = x.23^inv(x.19)
+    
+    28. rx    = (x.19*x.20)
+        ypub  = x.23^(x.24*inv((x.19*x.25)))
+        z     = x.23^(x.20*x.24*inv(x.25))
+    
+    29. rx    = (x.19*x.20*inv(x.21))
+        ypub  = x.24^inv((x.20*x.25))
+        z     = x.24^(x.19*inv((x.21*x.25)))
+    
+    30. rx    = (x.19*x.20*inv(x.21))
+        ypub  = x.24^(x.21*x.25*inv(x.19))
+        z     = x.24^(x.20*x.25)
+    
+    31. rx    = (x.19*x.20*inv(x.21))
+        ypub  = x.24^(x.21*inv((x.19*x.25)))
+        z     = x.24^(x.20*inv(x.25))
+    
+    32. rx    = (x.19*x.20*inv((x.21*x.22)))
+        ypub  = x.25^(x.22*inv(x.20))
+        z     = x.25^(x.19*inv(x.21))
+    
+    33. rx    = (x.19*inv(x.20))
+        ypub  = x.23^(x.20*x.24*inv((x.19*x.25)))
+        z     = x.23^(x.24*inv(x.25))
+    
+    34. rx    = (x.19*inv(x.20))
+        ypub  = x.23^(x.24*inv(x.25))
+        z     = x.23^(x.19*x.24*inv((x.20*x.25)))
+    
+    35. rx    = (x.19*inv(x.20))
+        ypub  = x.23^(x.24*inv((x.19*x.25)))
+        z     = x.23^(x.24*inv((x.20*x.25)))
+    
+    36. rx    = (x.19*inv((x.20*x.21)))
+        ypub  = x.24^(x.20*x.25)
+        z     = x.24^(x.19*x.25*inv(x.21))
+    
+    37. rx    = (x.19*inv((x.20*x.21)))
+        ypub  = x.24^(x.20*x.25*inv(x.19))
+        z     = x.24^(x.25*inv(x.21))
+    
+    38. rx    = (x.19*inv((x.20*x.21)))
+        ypub  = x.24^(x.20*inv(x.25))
+        z     = x.24^(x.19*inv((x.21*x.25)))
+    
+    39. rx    = (x.19*inv((x.20*x.21)))
+        ypub  = x.24^(x.20*inv((x.19*x.25)))
+        z     = x.24^inv((x.21*x.25))
+    
+    40. rx    = (x.20*x.21*inv(x.22))
+        ypub  = x.25^(x.22*x.26*inv((x.20*x.27)))
+        z     = x.25^(x.21*x.26*inv(x.27))
+    
+    41. rx    = (x.20*x.21*inv(x.22))
+        ypub  = x.25^(x.26*inv((x.20*x.27)))
+        z     = x.25^(x.21*x.26*inv((x.22*x.27)))
+    
+    42. rx    = (x.20*x.21*inv((x.22*x.23)))
+        ypub  = x.26^(x.22*x.27*inv(x.20))
+        z     = x.26^(x.21*x.27*inv(x.23))
+    
+    43. rx    = (x.20*x.21*inv((x.22*x.23)))
+        ypub  = x.26^(x.22*inv((x.20*x.27)))
+        z     = x.26^(x.21*inv((x.23*x.27)))
+    
+    44. rx    = (x.20*inv((x.21*x.22)))
+        ypub  = x.25^(x.21*x.26*inv(x.27))
+        z     = x.25^(x.20*x.26*inv((x.22*x.27)))
+    
+    45. rx    = (x.20*inv((x.21*x.22)))
+        ypub  = x.25^(x.21*x.26*inv((x.20*x.27)))
+        z     = x.25^(x.26*inv((x.22*x.27)))
+    
+    46. rx    = (x.21*x.22*inv((x.23*x.24)))
+        ypub  = x.27^(x.23*x.28*inv((x.21*x.29)))
+        z     = x.27^(x.22*x.28*inv((x.24*x.29)))
+    
+    47. rx    = (x.75*inv(x.76))
+        ypub  = z.44^(x.76*inv(x.75))
+        z     = z.44
+    
+    48. ypub  = DH_neutral
+        z     = DH_neutral
+  */
+
+lemma joint_server_root_chain [reuse]:
+  all-traces
+  "∀ c root sid ep yp hf rk ck uk dk #i.
+    (ResumeCandidate( c, root, sid, ep, yp, hf, rk, ck, uk, dk ) @ #i) ⇒
+    (∃ a rhf ru rd #p #b #h #z.
+      (((((((ServerCandidate( c, root, rhf, rk, ru, rd ) @ #p) ∧
+            (ServerBindAccepted( c, root, a, rk ) @ #b)) ∧
+           (ServerResumeHandshakeComplete( c, root, sid, ep, hf, ck, uk, dk
+            ) @ #h)) ∧
+          (ResumeAuthorized( c, root, ep, rk ) @ #z)) ∧
+         (#p < #b)) ∧
+        (#b < #z)) ∧
+       (#h < #z)) ∧
+      (#z < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c root sid ep yp hf rk ck uk dk #i.
+  (ResumeCandidate( c, root, sid, ep, yp, hf, rk, ck, uk, dk ) @ #i)
+ ∧
+  ∀ a rhf ru rd #p #b #h #z.
+   (ServerCandidate( c, root, rhf, rk, ru, rd ) @ #p) ∧
+   (ServerBindAccepted( c, root, a, rk ) @ #b) ∧
+   (ServerResumeHandshakeComplete( c, root, sid, ep, hf, ck, uk, dk
+    ) @ #h) ∧
+   (ResumeAuthorized( c, root, ep, rk ) @ #z)
+  ⇒
+   ((¬(#p < #b)) ∨ (¬(#b < #z)) ∨ (¬(#h < #z)) ∨ (¬(#z < #i)))"
+*/
+by sorry
+
+lemma joint_client_root_chain [reuse]:
+  all-traces
+  "∀ c root ep rk #i.
+    (ResumeProofIssued( c, root, ep, rk ) @ #i) ⇒
+    (∃ a hf uk dk #n #b.
+      (((ClientNoiseComplete( c, root, hf, rk, uk, dk ) @ #n) ∧
+        (ClientAPTBound( c, root, a, rk ) @ #b)) ∧
+       (#n < #b)) ∧
+      (#b < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c root ep rk #i.
+  (ResumeProofIssued( c, root, ep, rk ) @ #i)
+ ∧
+  ∀ a hf uk dk #n #b.
+   (ClientNoiseComplete( c, root, hf, rk, uk, dk ) @ #n) ∧
+   (ClientAPTBound( c, root, a, rk ) @ #b)
+  ⇒
+   ((¬(#n < #b)) ∨ (¬(#b < #i)))"
+*/
+simplify
+solve( !Cred( c, rs, p, ident ) ▶₀ #i )
+  case Provision
+  solve( !ClientRootBound( ~c, root, rk, upRoot, downRoot, ~ident, aptcpSID
+         )[no_precomp] ▶₁ #i )
+    case ClientBindAccept
+    by contradiction /* from formulas */
+  qed
+qed
+
+lemma joint_registered_output_scope [reuse]:
+  all-traces
+  "∀ c1 r1 s1 h1 ck1 uk1 dk1 c2 r2 s2 h2 ck2 uk2 dk2 #i #j.
+    (((JointRegistered( c1, r1, s1, h1, ck1, uk1, dk1 ) @ #i) ∧
+      (JointRegistered( c2, r2, s2, h2, ck2, uk2, dk2 ) @ #j)) ∧
+     (((ck1 = ck2) ∨ (uk1 = uk2)) ∨ (dk1 = dk2))) ⇒
+    ((((((((c1 = c2) ∧ (r1 = r2)) ∧ (s1 = s2)) ∧ (h1 = h2)) ∧ (ck1 = ck2)) ∧
+       (uk1 = uk2)) ∧
+      (dk1 = dk2)) ∧
+     (#i = #j))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c1 r1 s1 h1 ck1 uk1 dk1 c2 r2 s2 h2 ck2 uk2 dk2 #i #j.
+  (JointRegistered( c1, r1, s1, h1, ck1, uk1, dk1 ) @ #i) ∧
+  (JointRegistered( c2, r2, s2, h2, ck2, uk2, dk2 ) @ #j)
+ ∧
+  (((ck1 = ck2) ∨ (uk1 = uk2) ∨ (dk1 = dk2))) ∧
+  (((¬(c1 = c2)) ∨
+    (¬(r1 = r2)) ∨
+    (¬(s1 = s2)) ∨
+    (¬(h1 = h2)) ∨
+    (¬(ck1 = ck2)) ∨
+    (¬(uk1 = uk2)) ∨
+    (¬(dk1 = dk2)) ∨
+    (¬(#i = #j))))"
+*/
+by sorry
+
+lemma joint_registered_key_families_disjoint [reuse]:
+  all-traces
+  "∀ c1 r1 s1 h1 ck1 uk1 dk1 c2 r2 s2 h2 ck2 uk2 dk2 #i #j.
+    ((JointRegistered( c1, r1, s1, h1, ck1, uk1, dk1 ) @ #i) ∧
+     (JointRegistered( c2, r2, s2, h2, ck2, uk2, dk2 ) @ #j)) ⇒
+    (((¬(ck1 = uk2)) ∧ (¬(ck1 = dk2))) ∧ (¬(uk1 = dk2)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c1 r1 s1 h1 ck1 uk1 dk1 c2 r2 s2 h2 ck2 uk2 dk2 #i #j.
+  (JointRegistered( c1, r1, s1, h1, ck1, uk1, dk1 ) @ #i) ∧
+  (JointRegistered( c2, r2, s2, h2, ck2, uk2, dk2 ) @ #j)
+ ∧
+  ((ck1 = uk2) ∨ (ck1 = dk2) ∨ (uk1 = dk2))"
+*/
+by sorry
+
+lemma joint_matching_bind_has_matching_noise [reuse]:
+  all-traces
+  "∀ c root a rk #i #j.
+    ((ServerBindAccepted( c, root, a, rk ) @ #i) ∧
+     (ClientAPTBound( c, root, a, rk ) @ #j)) ⇒
+    (∃ hf uk dk #p #q.
+      (((ServerCandidate( c, root, hf, rk, uk, dk ) @ #p) ∧
+        (ClientNoiseComplete( c, root, hf, rk, uk, dk ) @ #q)) ∧
+       (#p < #i)) ∧
+      (#q < #j))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c root a rk #i #j.
+  (ServerBindAccepted( c, root, a, rk ) @ #i) ∧
+  (ClientAPTBound( c, root, a, rk ) @ #j)
+ ∧
+  ∀ hf uk dk #p #q.
+   (ServerCandidate( c, root, hf, rk, uk, dk ) @ #p) ∧
+   (ClientNoiseComplete( c, root, hf, rk, uk, dk ) @ #q)
+  ⇒
+   ((¬(#p < #i)) ∨ (¬(#q < #j)))"
+*/
+by sorry
+
+lemma joint_honest_resume_reachable:
+  exists-trace
+  "∃ c root a rhf rk ru rd sid ep yp hf ck uk dk #p #q #b #cb #e #z #i #j.
+    (((((((((((((((((((ServerCandidate( c, root, rhf, rk, ru, rd ) @ #p) ∧
+                      (ClientNoiseComplete( c, root, rhf, rk, ru, rd ) @ #q)) ∧
+                     (ServerBindAccepted( c, root, a, rk ) @ #b)) ∧
+                    (ClientAPTBound( c, root, a, rk ) @ #cb)) ∧
+                   (ResumeProofIssued( c, root, ep, rk ) @ #e)) ∧
+                  (ResumeAuthorized( c, root, ep, rk ) @ #z)) ∧
+                 (ResumeCandidate( c, root, sid, ep, yp, hf, rk, ck, uk, dk ) @ #i)) ∧
+                (ClientResumeComplete( c, root, sid, ep, yp, hf, ck, uk, dk ) @ #j)) ∧
+               (#p < #q)) ∧
+              (#q < #b)) ∧
+             (#b < #cb)) ∧
+            (#cb < #e)) ∧
+           (#e < #z)) ∧
+          (#z < #i)) ∧
+         (#i < #j)) ∧
+        (¬(root = sid))) ∧
+       (¬(rk = ck))) ∧
+      (¬(∃ #r. RevealPSK( c ) @ #r))) ∧
+     (¬(∃ pk #r. RevealStatic( pk ) @ #r))) ∧
+    (¬(∃ s k #r. CarrierControlKeyRevealed( c, s, k ) @ #r))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ c root a rhf rk ru rd sid ep yp hf ck uk dk #p #q #b #cb #e #z #i #j.
+  (ServerCandidate( c, root, rhf, rk, ru, rd ) @ #p) ∧
+  (ClientNoiseComplete( c, root, rhf, rk, ru, rd ) @ #q) ∧
+  (ServerBindAccepted( c, root, a, rk ) @ #b) ∧
+  (ClientAPTBound( c, root, a, rk ) @ #cb) ∧
+  (ResumeProofIssued( c, root, ep, rk ) @ #e) ∧
+  (ResumeAuthorized( c, root, ep, rk ) @ #z) ∧
+  (ResumeCandidate( c, root, sid, ep, yp, hf, rk, ck, uk, dk ) @ #i) ∧
+  (ClientResumeComplete( c, root, sid, ep, yp, hf, ck, uk, dk ) @ #j)
+ ∧
+  (#p < #q) ∧
+  (#q < #b) ∧
+  (#b < #cb) ∧
+  (#cb < #e) ∧
+  (#e < #z) ∧
+  (#z < #i) ∧
+  (#i < #j) ∧
+  (¬(root = sid)) ∧
+  (¬(rk = ck)) ∧
+  (∀ #r. (RevealPSK( c ) @ #r) ⇒ ⊥) ∧
+  (∀ pk #r. (RevealStatic( pk ) @ #r) ⇒ ⊥) ∧
+  (∀ s k #r. (CarrierControlKeyRevealed( c, s, k ) @ #r) ⇒ ⊥)"
+*/
+by sorry
+
+lemma joint_resume_authorization_origin [reuse]:
+  all-traces
+  "∀ c root ep rk #i.
+    (ResumeAuthorized( c, root, ep, rk ) @ #i) ⇒
+    ((((∃ #j. (ResumeProofIssued( c, root, ep, rk ) @ #j) ∧ (#j < #i)) ∨
+       (∃ #r. (CarrierControlKeyRevealed( c, root, rk ) @ #r) ∧ (#r < #i))) ∨
+      (∃ #r. (RevealPSK( c ) @ #r) ∧ (#r < #i))) ∨
+     (∃ pk ident #p #r.
+       ((Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r)) ∧
+       (#r < #i)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c root ep rk #i.
+  (ResumeAuthorized( c, root, ep, rk ) @ #i)
+ ∧
+  (∀ #j. (ResumeProofIssued( c, root, ep, rk ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #r. (CarrierControlKeyRevealed( c, root, rk ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ #r. (RevealPSK( c ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ pk ident #p #r.
+    (Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r) ⇒ ¬(#r < #i))"
+*/
+by sorry
+
+lemma joint_bind_origin [reuse]:
+  all-traces
+  "(∀ c root a rk #i.
+     (ServerBindAccepted( c, root, a, rk ) @ #i) ⇒
+     ((((∃ #j. (ClientBindProofIssued( c, root, a, rk ) @ #j) ∧ (#j < #i)) ∨
+        (∃ #r. (CarrierControlKeyRevealed( c, root, rk ) @ #r) ∧ (#r < #i))) ∨
+       (∃ #r. (RevealPSK( c ) @ #r) ∧ (#r < #i))) ∨
+      (∃ pk ident #p #r.
+        ((Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r)) ∧
+        (#r < #i)))) ∧
+   (∀ c root a rk #i.
+     (ClientAPTBound( c, root, a, rk ) @ #i) ⇒
+     ((((∃ #j. (ServerBindAccepted( c, root, a, rk ) @ #j) ∧ (#j < #i)) ∨
+        (∃ #r. (CarrierControlKeyRevealed( c, root, rk ) @ #r) ∧ (#r < #i))) ∨
+       (∃ #r. (RevealPSK( c ) @ #r) ∧ (#r < #i))) ∨
+      (∃ pk ident #p #r.
+        ((Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r)) ∧
+        (#r < #i))))"
+/*
+guarded formula characterizing all counter-examples:
+"((∃ c root a rk #i.
+    (ServerBindAccepted( c, root, a, rk ) @ #i)
+   ∧
+    (∀ #j. (ClientBindProofIssued( c, root, a, rk ) @ #j) ⇒ ¬(#j < #i)) ∧
+    (∀ #r. (CarrierControlKeyRevealed( c, root, rk ) @ #r) ⇒ ¬(#r < #i)) ∧
+    (∀ #r. (RevealPSK( c ) @ #r) ⇒ ¬(#r < #i)) ∧
+    (∀ pk ident #p #r.
+      (Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r)
+     ⇒
+      ¬(#r < #i))) ∨
+  (∃ c root a rk #i.
+    (ClientAPTBound( c, root, a, rk ) @ #i)
+   ∧
+    (∀ #j. (ServerBindAccepted( c, root, a, rk ) @ #j) ⇒ ¬(#j < #i)) ∧
+    (∀ #r. (CarrierControlKeyRevealed( c, root, rk ) @ #r) ⇒ ¬(#r < #i)) ∧
+    (∀ #r. (RevealPSK( c ) @ #r) ⇒ ¬(#r < #i)) ∧
+    (∀ pk ident #p #r.
+      (Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r)
+     ⇒
+      ¬(#r < #i))))"
+*/
+by sorry
+
+lemma joint_completed_origin_or_credentials [reuse]:
+  all-traces
+  "∀ c root sid hf ck uk dk #i.
+    (JointCompleted( c, root, sid, hf, ck, uk, dk ) @ #i) ⇒
+    (((∃ #j.
+        (JointRegistered( c, root, sid, hf, ck, uk, dk ) @ #j) ∧ (#j < #i)) ∨
+      (∃ #r. (RevealPSK( c ) @ #r) ∧ (#r < #i))) ∨
+     (∃ pk ident #p #r.
+       ((Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r)) ∧
+       (#r < #i)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c root sid hf ck uk dk #i.
+  (JointCompleted( c, root, sid, hf, ck, uk, dk ) @ #i)
+ ∧
+  (∀ #j.
+    (JointRegistered( c, root, sid, hf, ck, uk, dk ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (∀ #r. (RevealPSK( c ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ pk ident #p #r.
+    (Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r) ⇒ ¬(#r < #i))"
+*/
+by sorry
+
+lemma joint_matched_control_knowledge_requires_reveal:
+  all-traces
+  "∀ c root sid hf ck uk dk #i #j #k.
+    (((JointRegistered( c, root, sid, hf, ck, uk, dk ) @ #i) ∧
+      (JointCompleted( c, root, sid, hf, ck, uk, dk ) @ #j)) ∧
+     (K( ck ) @ #k)) ⇒
+    (∃ #r. (CarrierControlKeyRevealed( c, sid, ck ) @ #r) ∧ (#r < #k))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c root sid hf ck uk dk #i #j #k.
+  (JointRegistered( c, root, sid, hf, ck, uk, dk ) @ #i) ∧
+  (JointCompleted( c, root, sid, hf, ck, uk, dk ) @ #j) ∧
+  (K( ck ) @ #k)
+ ∧
+  ∀ #r. (CarrierControlKeyRevealed( c, sid, ck ) @ #r) ⇒ ¬(#r < #k)"
+*/
+by sorry
+
+lemma joint_matched_directional_secrecy:
+  all-traces
+  "∀ c root sid hf ck uk dk #i #j.
+    ((JointRegistered( c, root, sid, hf, ck, uk, dk ) @ #i) ∧
+     (JointCompleted( c, root, sid, hf, ck, uk, dk ) @ #j)) ⇒
+    ((¬(∃ #k. K( uk ) @ #k)) ∧ (¬(∃ #k. K( dk ) @ #k)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c root sid hf ck uk dk #i #j.
+  (JointRegistered( c, root, sid, hf, ck, uk, dk ) @ #i) ∧
+  (JointCompleted( c, root, sid, hf, ck, uk, dk ) @ #j)
+ ∧
+  ((∃ #k. (K( uk ) @ #k)) ∨ (∃ #k. (K( dk ) @ #k)))"
+*/
+by sorry
+
+lemma joint_clean_resume_registration_chain:
+  all-traces
+  "∀ c root sid ep yp hf rk ck uk dk #i.
+    ((((ResumeCandidate( c, root, sid, ep, yp, hf, rk, ck, uk, dk ) @ #i) ∧
+       (¬(∃ #r. (RevealPSK( c ) @ #r) ∧ (#r < #i)))) ∧
+      (¬(∃ pk ident #p #r.
+          ((Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r)) ∧
+          (#r < #i)))) ∧
+     (¬(∃ #r. (CarrierControlKeyRevealed( c, root, rk ) @ #r) ∧ (#r < #i)))) ⇒
+    (∃ a rhf ru rd #p #q #b #cb #e #z.
+      ((((((((((((ServerCandidate( c, root, rhf, rk, ru, rd ) @ #p) ∧
+                 (ClientNoiseComplete( c, root, rhf, rk, ru, rd ) @ #q)) ∧
+                (ServerBindAccepted( c, root, a, rk ) @ #b)) ∧
+               (ClientAPTBound( c, root, a, rk ) @ #cb)) ∧
+              (ResumeProofIssued( c, root, ep, rk ) @ #e)) ∧
+             (ResumeAuthorized( c, root, ep, rk ) @ #z)) ∧
+            (#p < #q)) ∧
+           (#q < #cb)) ∧
+          (#p < #b)) ∧
+         (#b < #cb)) ∧
+        (#cb < #e)) ∧
+       (#e < #z)) ∧
+      (#z < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ c root sid ep yp hf rk ck uk dk #i.
+  (ResumeCandidate( c, root, sid, ep, yp, hf, rk, ck, uk, dk ) @ #i)
+ ∧
+  (∀ #r. (RevealPSK( c ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ pk ident #p #r.
+    (Profile( c, pk, ident ) @ #p) ∧ (RevealStatic( pk ) @ #r)
+   ⇒
+    ¬(#r < #i)) ∧
+  (∀ #r. (CarrierControlKeyRevealed( c, root, rk ) @ #r) ⇒ ¬(#r < #i)) ∧
+  (∀ a rhf ru rd #p #q #b #cb #e #z.
+    (ServerCandidate( c, root, rhf, rk, ru, rd ) @ #p) ∧
+    (ClientNoiseComplete( c, root, rhf, rk, ru, rd ) @ #q) ∧
+    (ServerBindAccepted( c, root, a, rk ) @ #b) ∧
+    (ClientAPTBound( c, root, a, rk ) @ #cb) ∧
+    (ResumeProofIssued( c, root, ep, rk ) @ #e) ∧
+    (ResumeAuthorized( c, root, ep, rk ) @ #z)
+   ⇒
+    ((¬(#p < #q)) ∨
+     (¬(#q < #cb)) ∨
+     (¬(#p < #b)) ∨
+     (¬(#b < #cb)) ∨
+     (¬(#cb < #e)) ∨
+     (¬(#e < #z)) ∨
+     (¬(#z < #i))))"
+*/
+by sorry
+
+/* All wellformedness checks were successful. */
+
+/*
+Generated from:
+Tamarin version 1.12.0
+Maude version 3.5.1
+Git revision: 82780bbaf3328a45f624ddb41e51bf75425f851c (with uncommited changes), branch: master
+Compiled at: 2026-03-07 14:22:39.174278293 UTC
+*/
+
+end

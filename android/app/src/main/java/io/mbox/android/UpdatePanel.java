@@ -19,7 +19,6 @@ final class UpdatePanel extends LinearLayout {
     private final TextView label, detail;
     private final ProgressBar progress;
     private final Button action;
-    private boolean testComplete;
     UpdatePanel(Activity a) {
         super(a); activity = a;
         setOrientation(VERTICAL);
@@ -66,18 +65,7 @@ final class UpdatePanel extends LinearLayout {
         } else detail.setText(offer.downloadable()
                 ? tr("Download directly from GitHub, without MBox VPN", "Загрузка напрямую с GitHub, без MBox VPN")
                 : tr("APK or SHA-256 missing in this release", "APK или SHA-256 отсутствует в этом релизе"));
-        action.setEnabled(true);
-        action.setVisibility(VISIBLE);
-        testComplete = UpdateTest.ENABLED && same && UpdateTest.isOffer(offer)
-                && !downloading && "test_downgrade".equals(s.state);
-        if (UpdateTest.ENABLED && testComplete) {
-            progress.setVisibility(VISIBLE);
-            progress.setProgress(100);
-            detail.setText(tr("Test passed: APK verified. An older or equal version cannot be installed as an update.",
-                    "Тест пройден: APK проверен. Установка старой или равной версии как обновления запрещена."));
-            action.setVisibility(GONE);
-            action.setOnClickListener(null);
-        } else if (downloading) {
+        if (downloading) {
             action.setText(tr("Cancel download", "Отменить загрузку"));
             action.setOnClickListener(v -> UpdateDownload.cancel());
         } else if (ready) {
@@ -104,14 +92,13 @@ final class UpdatePanel extends LinearLayout {
         private UpdatePanel panel;
         private String shownTag = "";
         private boolean started;
-        private boolean testFinished;
 
         DialogController(Activity activity) { this.activity = activity; }
-        void start() { started = true; shownTag = ""; testFinished = false; }
+        void start() { started = true; shownTag = ""; }
         void stop() { started = false; if (dialog != null) dialog.dismiss(); }
 
         void refresh() {
-            if (!started || testFinished || activity.isFinishing() || activity.isDestroyed()) return;
+            if (!started || activity.isFinishing() || activity.isDestroyed()) return;
             ReleaseUpdates.Offer offer = ReleaseUpdates.available(activity);
             boolean busy = UpdateDownload.busy();
             String tag = busy ? UpdateDownload.snapshot().tag : offer == null ? "" : offer.tag;
@@ -120,9 +107,6 @@ final class UpdatePanel extends LinearLayout {
                 else {
                     shownTag = tag;
                     panel.refresh();
-                    if (UpdateTest.ENABLED && panel.testComplete)
-                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(
-                                UiLanguage.text(activity, "Close", "Закрыть"));
                 }
                 return;
             }
@@ -134,20 +118,12 @@ final class UpdatePanel extends LinearLayout {
                     .setView(panel)
                     .setNegativeButton(UiLanguage.text(activity, "Later", "Позже"), null)
                     .create();
-            final boolean diagnostic = UpdateTest.ENABLED && UpdateTest.isOffer(offer);
             next.setOnDismissListener(ignored -> {
                 if (dialog == next) { dialog = null; panel = null; }
-                if (UpdateTest.ENABLED && started && diagnostic) {
-                    if (UpdateDownload.busy()) UpdateDownload.cancel();
-                    UpdateTest.endTest(offer);
-                    testFinished = true;
-                }
             });
             dialog = next;
             shownTag = tag;
             next.show();
-            if (UpdateTest.ENABLED && panel.testComplete)
-                next.getButton(AlertDialog.BUTTON_NEGATIVE).setText(UiLanguage.text(activity, "Close", "Закрыть"));
         }
     }
 
@@ -163,8 +139,7 @@ final class UpdatePanel extends LinearLayout {
             footer.setText(UiLanguage.text(a, "Version unavailable", "Версия недоступна"));
         } else {
             String type = ReleaseVersion.displayType(version);
-            if ("Stable".equals(type)) type = UiLanguage.text(a, "Stable", "Стабильная");
-            else if ("Unknown".equals(type)) type = UiLanguage.text(a, "Unknown", "Неизвестно");
+            if ("Unknown".equals(type)) type = UiLanguage.text(a, "Unknown", "Неизвестно");
             footer.setText(version + " (" + type + ")");
         }
         content.addView(footer, new LinearLayout.LayoutParams(-1, -2));
@@ -172,6 +147,17 @@ final class UpdatePanel extends LinearLayout {
 
     static void addBetaToggle(Activity a, LinearLayout content) {
         if (!ReleaseUpdates.production(a)) return;
+        Switch toggle = addSwitchCard(a, content,
+                UiLanguage.text(a, "Participation in testing", "Участие в тестировании"),
+                UiLanguage.text(a, "Include prereleases", "Получать предварительные версии"),
+                UiLanguage.text(a,
+                        "Prereleases may contain bugs. Off prefers stable releases; prereleases are offered if no stable release exists.",
+                        "Предварительные версии могут содержать ошибки. Выкл. — предпочтение стабильных версий; если их нет, предлагаются предварительные."));
+        toggle.setChecked(ReleaseUpdates.beta(a));
+        toggle.setOnCheckedChangeListener((button, checked) -> ReleaseUpdates.setBeta(a, checked));
+    }
+
+    static Switch addSwitchCard(Activity a, LinearLayout content, String title, String label, String hint) {
         float density = a.getResources().getDisplayMetrics().density;
         int pad = Math.round(18 * density);
         LinearLayout card = new LinearLayout(a);
@@ -186,24 +172,23 @@ final class UpdatePanel extends LinearLayout {
         lp.bottomMargin = Math.round(12 * density);
         content.addView(card, lp);
         TextView heading = new TextView(a);
-        heading.setText(UiLanguage.text(a, "Participation in testing", "Участие в тестировании"));
+        heading.setText(title);
         heading.setTextSize(16);
         heading.setTextColor(a.getColor(R.color.mbox_text));
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
         card.addView(heading);
         Switch toggle = new Switch(a);
-        toggle.setText(UiLanguage.text(a, "Include prereleases", "Получать предварительные версии"));
+        toggle.setText(label);
         toggle.setTextColor(a.getColor(R.color.mbox_text));
         toggle.setPadding(0,Math.round(6*density),0,Math.round(6*density));
-        toggle.setChecked(ReleaseUpdates.beta(a));
-        toggle.setOnCheckedChangeListener((button, checked) -> ReleaseUpdates.setBeta(a, checked));
-        card.addView(toggle);
+        toggle.setMinHeight(Math.round(48 * density));
+        toggle.setSwitchPadding(Math.round(12 * density));
+        card.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
         TextView warning = new TextView(a);
-        warning.setText(UiLanguage.text(a,
-                "Alpha, Beta and RC may contain bugs. Off prefers stable releases; prereleases are offered if no stable release exists.",
-                "Alpha, Beta и RC могут содержать ошибки. Выкл. — предпочтение стабильных версий; если их нет, предлагаются предварительные."));
+        warning.setText(hint);
         warning.setTextSize(13);
         warning.setTextColor(a.getColor(R.color.mbox_muted));
         card.addView(warning);
+        return toggle;
     }
 }

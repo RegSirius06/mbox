@@ -1,4 +1,8 @@
+> **Historical record — not an RC2 runbook.** This page preserves the design, commands and evidence from the named beta/RC1 period. For current operation use the [MBox RC2 documentation](../../docs/README.md) and [RC2 acceptance status](../../docs/STATUS.md).
+
 # RC.1 — final scoped source refinement argument (v1.3)
+
+
 
 Reviewed base: `6b96b851e6ce5051fab7d3ee58e63048cc2bfd05`.
 The preceding `REFINEMENT_RC1.md` remains the record of R1–R6. The operator

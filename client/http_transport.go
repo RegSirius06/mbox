@@ -26,7 +26,12 @@ func (t *tunnel) closeCarrier(detach bool) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	budget := 1500 * time.Millisecond
+	if detach && t.mbd3Path == "QUIC" {
+		// Best effort only: activating the next generation retires the old one.
+		budget = 300 * time.Millisecond
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
 
 	closeURL, parseErr := url.Parse(base + camouflage.ClosePath + t.sid)

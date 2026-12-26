@@ -32,11 +32,15 @@ def test_recycle_follows_atomic_deploy_and_rollback():
 def test_home_keeps_one_connect_action_and_settings():
     src = (ROOT / 'android/app/src/main/java/io/mbox/android/MainActivity.java').read_text()
     assert 'MBOX_COMPACT_HOME_V2' in src
-    assert 'connectButton.setVisibility(running ? View.GONE : View.VISIBLE)' in src
-    # On terminal failure show both Retry and Stop; STOPPING remains on the stop surface.
-    assert 'disconnectButton.setVisibility(running || vpnState == MBoxVpnService.State.FAILED' in src
-    assert 'if (vpnState == MBoxVpnService.State.FAILED)' in src
-    assert 'connectButton.setVisibility(View.VISIBLE);' in src
+    # A failed session still owns the VPN. Stop stays visible, with no second primary button.
+    refresh = src.split("void refreshUi()", 1)[1].split("private void maybeRequestNotificationPermission", 1)[0]
+    running = refresh.split("boolean running =", 1)[1].split(";", 1)[0]
+    for state in ("STOPPING", "FAILED"):
+        assert "vpnState == MBoxVpnService.State." + state in running
+    assert 'connectButton.setVisibility(running ? View.GONE : View.VISIBLE)' in refresh
+    assert 'disconnectButton.setVisibility(running ? View.VISIBLE : View.GONE)' in refresh
+    assert 'connectButton.setVisibility(View.VISIBLE)' not in refresh
+    assert 'if (vpnState == MBoxVpnService.State.FAILED) disconnectButton.setText(' in refresh
     assert 'settings.setOnClickListener(v -> showSettingsHome())' in src
 
 

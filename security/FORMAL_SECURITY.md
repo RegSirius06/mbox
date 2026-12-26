@@ -1,4 +1,11 @@
-# MBox RC.1: формальная спецификация безопасности и hardening (v0.9)
+# Formal security — historical RC1 baseline
+
+> **Historical document:** this file records the earlier RC1 formal-security baseline. It is not the current RC2 theorem catalogue. For RC2 v3.3, use [the twelve theorem statements](rc2/THEOREMS.md), [the formal architecture boundary](rc2/ARCHITECTURE.md), and [the v3.3 evidence](rc2/evidence/v3.3/). The RC1 material below is retained for provenance and must not be merged into the RC2 claim count.
+
+[Русский указатель RC2](FORMAL_SECURITY.ru.md)
+
+
+## RC1 formal-security record
 
 База: `RegSirius06/mbox`, `develop/rc.1`,
 `14a7ced0b762ef271e0ddf9f35b518075bf79b16` (2026-12-04).

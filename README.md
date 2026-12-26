@@ -1,38 +1,53 @@
-# MBox — self-hosted Android VPN over QUIC and HTTPS
+![MBox](android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png)
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](docs/STATUS.md).
+# MBox
 
-[Русский](README.ru.md) · [Android](docs/GETTING_STARTED.md) · [Server](docs/SERVER_QUICKSTART.md) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
+[Русский](README.ru.md) · [Download Android](https://github.com/RegSirius06/mbox/releases) · [Install a server](docs/FIRST_SERVER.md) · [Documentation](docs/README.md) · [Security](docs/LEAN.md) · [Android screens](docs/ANDROID_SCREENS.md)
 
-[Origin handbook](docs/ORIGIN_OPERATIONS.md) · [mboxctl commands](docs/MBOXCTL_REFERENCE.md) · [Tools](docs/TOOLS_REFERENCE.md) · [Security in plain language](security/README.md)
+MBox is a self-hosted VPN for Android. Bring a subscription from an administrator you trust or run your own Linux server. The server operator manages accounts, routes and access. Installing the app alone does not give you a connection.
 
-**Breaking change from beta:** RC.1 hardens the cryptographic protocol. Upgrade Origin and client together; MBD3 support in beta.5.2 is not sufficient. Preserve profiles and keys. See [migration](docs/RC1_MBD3_ONLY.md).
+**Source version 1.0.0.** Choose a published APK matching your server. Check the release tag, signing certificate and SHA-256 before installing.
 
-Android 10+, ARM64, `io.mbox.android`. Published signed APKs are available from [GitHub Releases](https://github.com/RegSirius06/mbox/releases). No VPN account is bundled. The release identity is 1.0.0-rc.1, versionCode 15.
+## Start here
 
-```text
-Android/TUN → HEV → Go core → MBD3/APTCP
-                 → Noise → QUIC/HTTP3 or HTTPS/Cronet (+ FastCGI)
-                 → Origin → allowlisted SOCKS5 exit
+| I have… | Next step |
+| --- | --- |
+| A private subscription link or profile | [Connect your Android phone](docs/FIRST_CONNECTION.md) |
+| A Linux VPS and a private SOCKS5 exit | [Set up the server and connect the first device](docs/FIRST_SERVER.md) |
+| An existing installation | [Upgrade, check services and recover](docs/INSTALLER.md) |
+
+## What you can do
+
+- **On your phone** — import profiles, refresh subscriptions, choose a connection, review traffic by app and change recovery settings.
+- **In the web panel** — manage accounts and devices, set expiry dates and share personal subscription links. Use [mboxctl](docs/MBOXCTL_REFERENCE.md) for diagnostics and advanced operations.
+- **On the server** — configure ingress, select SOCKS5 exits and maintain an optional FastCGI relay.
+
+## Where traffic goes
+
+```mermaid
+flowchart TD
+  A["Android"] --> B["HTTPS / FastCGI"]
+  A --> C["QUIC gateway"]
+  B --> D["Origin"]
+  C --> D
+  D --> E["Selected SOCKS5 exit"]
+  E --> F["Destination"]
 ```
 
-## Features
+The administrator configures the available paths. MBD3 carries the session over a supported path. UDP can use QUIC DATAGRAM or STREAMS. Changing paths may preserve connections, but network outages can interrupt sessions. [Architecture](docs/ARCHITECTURE.md)
 
-- MBD3: one logical APTCP session above the authenticated Noise carrier; ordinary QUIC/HTTPS replacement can preserve established TCP streams and UDP associations. No multipath or zero-outage guarantee.
-- Transport AUTO races available protected QUIC/HTTPS candidates at initial selection and recovery, even during QUIC cooldown. Only the first authenticated winner opens a carrier. Adaptive QUIC cooldown (30/60/120/300 s with jitter), two separated successful checks and final preflight govern promotion from healthy HTTPS; scheduled failback is disabled while Android sleeps.
-- Recovery: three consecutive rejected RESUMEs (404/410 after authenticated preflight) trigger a local budget decision to try a fresh MBD3 session. This is not authenticated proof of logical-session loss. General recovery has five windows and a 28 min 40 s target elapsed budget, subject to Android scheduling; full physical offline waits for network events instead. Active health checks wake on outer error/new traffic; 10 s active probe interval and 10 s timeout are policy parameters, not SLA.
-- MBD3 is mandatory; MBD2 fallback and protocol selection removed. Manual QUIC/HTTPS excludes transport fallback.
-- UDP: association control stays in the reliable logical mux; packet payload is sent on the active carrier, using authenticated QUIC DATAGRAM or STREAMS fallback. In-flight UDP can be lost/reordered. Strict DATAGRAM mode may drop UDP; no physical-network UDP bypass.
-- Origin requires MBD3. MBD1/MBD2 OPEN is rejected. Subscription v2, explicit `egress_id`, authenticated control, application ID and publisher signing identity remain.
-- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, direct physical-network updater and signed APK verification retained; Android Lockdown blocks direct updates. Temporary periodic CPU/RAM/battery instrumentation has been removed; passive event and connection diagnostics remain. The home footer displays the installed APK version and release type (Alpha/Beta/RC/Stable/Lab), without a network request.
+**Compatibility.** Origin accepts MBD3 sessions and rejects MBD1 and MBD2 OPEN. The subscription service sends JSON v2. JSON v1 is no longer served. The app release, subscription schema and session protocol have separate version numbers.
 
-## Getting started
+## Trust and limitations
 
-Install in place with the original signer; import an administrator-issued `mbox://` profile or secret HTTPS subscription, choose a profile and connect. Transport AUTO is recommended. Subscription v1 is no longer served; use v2. MBD1 is unsupported.
+[Lean research](docs/LEAN.md) covers a symbolic protocol model. It does not verify the Android or server binaries. Device testing observed direct DNS or TCP traffic in some startup, restart and outage scenarios. Long transport jobs were skipped in a recorded run, and an installation test lacked a working upstream. [Security boundaries](docs/SECURITY.md) · [Test status](docs/STATUS.md)
 
-## Known limitations
+Keep subscription URLs, profiles, keys and raw logs private. Use the repository’s private security reporting channel for potential vulnerabilities.
 
-REG.RU FastCGI HTTP 500, CPU/worker quotas and HTTPS comfort during restrictive networks remain open. No guarantee of uninterrupted application traffic or universal network availability. An unavailable SOCKS egress is not cured by a transport or protocol change. Physical leak/Lockdown, long sleep, matched power measurements and independent security review remain incomplete. See the acceptance checkpoint.
+## Platforms and participation
 
-[Release notes](RELEASE_NOTES.md) · [Checklist](RELEASE_CHECKLIST.md) · [Migration](docs/RC1_MBD3_ONLY.md) · [Issues](https://github.com/RegSirius06/mbox/issues) · [Contributing](CONTRIBUTING.md). Never publish credentials, secret subscriptions, keys or raw logs.
+Android 10+ on ARM64 and Linux servers are supported targets. Linux and Windows desktop clients are planned. iOS and macOS are outside the current roadmap due to development and testing costs.
+
+[Questions and support](docs/COMMUNITY.md) · [Report a bug](https://github.com/RegSirius06/mbox/issues) · [Contribute](CONTRIBUTING.md) · [Build Android](android/README.md) · [License](LICENSE)
+
+Fork maintainers are responsible for their own builds, keys, updates and compatibility. Review applicable licenses before distribution. Never embed a reusable personal subscription in a shared APK.

@@ -52,7 +52,12 @@ func newConfiguredTunnel() (*tunnel, error) {
 		// A successful preflight is not a successful OPEN/RESUME.
 		paths.retryOtherThan = candidate.path
 		t, err := openTunnelHTTP(ctx, build, candidate.http)
+		stage := "OPEN"
+		if root != "" {
+			stage = "RESUME"
+		}
 		if err != nil {
+			log.Printf("NET stage=MBD3 code=%s_FAILED_%s", stage, candidate.path)
 			candidate.http.CloseIdleConnections()
 			var status openHTTPStatusError
 			if root != "" && errors.As(err, &status) && (status == 404 || status == 410) {
@@ -63,6 +68,7 @@ func newConfiguredTunnel() (*tunnel, error) {
 			}
 			return nil, err
 		}
+		log.Printf("NET stage=MBD3 code=%s_OK_%s", stage, candidate.path)
 		t.mbd3Path, t.mbd3Generation, t.mbd3Endpoint = candidate.path, candidate.generation, candidate.endpoint
 		return t, nil
 	}

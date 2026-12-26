@@ -93,6 +93,9 @@ type tunnel struct {
 	healthMu       sync.Mutex
 	healthNonce    [16]byte
 	healthReply    chan struct{}
+	quicProbeTimer *time.Timer // protected by healthMu, never set for RESUME
+	quicProbeDue   time.Time
+	fastWake       bool
 	healthWake     chan struct{}
 	forceReconnect atomic.Bool
 	recoveryWake   atomic.Bool // explicit wake; not ordinary application traffic

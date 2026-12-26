@@ -1,8 +1,15 @@
-# mboxctl command reference — 1.0.0-rc.1
+# mboxctl command reference — MBox 1.0.0
 
 [Русский](ru/MBOXCTL_REFERENCE.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [Implementation](../tools/mboxctl/mboxctl.py)
 
-The installed `mboxctl` is the administration CLI, not a tunnel client. Run on the intended Origin with appropriate privileges. The command inventory below follows the RC.1 argument parser. Use `mboxctl GROUP COMMAND --help` for the precise argument grammar; do not assume every optional flag is valid for every subcommand. `ID`, `PATH`, `KEY`, `VALUE` and capitalized names are placeholders. Run read-only checks before changes, keep verified backups, and keep secret output off shared terminals and logs.
+The installed `mboxctl` is the administration CLI, not a tunnel client. Run on the intended Origin with appropriate privileges. Use `mboxctl GROUP COMMAND --help` for the precise argument grammar; do not assume every optional flag is valid for every subcommand. `ID`, `PATH`, `KEY`, `VALUE` and capitalized names are placeholders. Run read-only checks before changes, keep verified backups, and keep secret output off shared terminals and logs. The `mboxctl version` command reports the CLI build identifier; compare the deployed binary with the release source revision and build manifest to establish provenance.
+
+[Find commands in the panel](ADMIN.md)
+
+The panel supports `cover simulate --hours 24 --seed 1`, `logs --lines 80` and `user expiry ID --days 30`. The latter replaces the expiry with 30 days from now. To extend existing time use `user renew`.
+
+For `relay bench`, select 1–500 requests, 1–20 requests per second, 1–16 concurrent workers and a 1–15 second timeout. The CLI also limits concurrency to twice the configured slot count. The panel requires a rate allowing dispatch within 210 seconds. The service stops the job after 240 seconds. Start with a short measurement on your own installation.
+
 
 ## General and service operations
 
@@ -34,11 +41,16 @@ The installed `mboxctl` is the administration CLI, not a tunnel client. Run on t
 | `mboxctl config validate` | Validate operator configuration |
 | `mboxctl origin paths` | Show Origin path information |
 | `mboxctl origin caddy` | Display Caddy configuration guidance; review before applying |
+| `mboxctl site set [theme]` / `status` / `rollback` | Install, inspect or restore the VPS site |
+| `mboxctl site caddy [--apply]` | Preview or add the Origin domain route |
+| `mboxctl site caddy --shared [--apply / --undo]` | Check a shared host with imports, apply or remove the site block. Choose at most one flag. |
+| `mboxctl site verify origin` / `relay` | Check the published website over HTTPS |
+| `mboxctl site relay [theme] [--apply]` / `relay-rollback [--apply]` | Preview, publish or restore using the saved SSH profile |
 | `mboxctl cover status` / `test` | Inspect/test optional cover settings |
 | `mboxctl cover enable` / `disable` | Change optional cover setting and restart Origin |
 | `mboxctl cover simulate --hours 24 --seed 1` | Simulate cover schedule; not a deployment or security proof |
 
-`init` also supports `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Do not reinitialize to migrate to RC.1. `migrate legacy` optionally accepts public and Origin URL overrides. Source configuration and runtime JSON are different; use supported operator configuration commands and avoid hand-editing generated JSON. After a change, validate and follow the specific operation's reload/restart requirements; do not automatically restart every service.
+`init` also supports `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Do not reinitialize to upgrade to 1.0.0; use the supported Origin upgrade procedure. `migrate legacy` optionally accepts public and Origin URL overrides. Source configuration and runtime JSON are different; use supported operator configuration commands and avoid hand-editing generated JSON. After a change, validate and follow the specific operation's reload/restart requirements; do not automatically restart every service.
 
 ### Configuration keys and limits
 
@@ -51,7 +63,7 @@ Use `section.key`, e.g. `mboxctl config get limits.max_sessions_global`. `config
 | `quic` | `enabled` (default false), `url`, `server_name`, `ca_file` |
 | `auth` | `require_authenticated_control` must be true; legacy settings cannot re-enable the previous protocol |
 | `camouflage` | `open_path`, `up_path`, `down_path`, `close_path`, `content_type`, `down_max_bytes`, `up_max_bytes`, `padding_classes`, `padding_extra_class_percent`, `padding_random_max_bytes`, `batch_min_bytes`, `noise_chunk_min_bytes`, `noise_chunk_max_bytes`, `idle_min_ms`, `idle_max_ms`, `wake_min_ms`, `wake_max_ms`, `active_jitter_percent`, `active_min_ms`, `active_max_ms`, `active_backoff_max_ms`, `failure_timeout_ms`, `retry_min_ms`, `retry_max_ms` |
-| `cover` | `enabled` (false), `path`, `status_file`, `idle_after_ms`, `start_grace_min_ms`, `start_grace_max_ms`, `max_rps`, `max_requests_per_hour`, `request_timeout_ms`, `quiet_weight`, `casual_weight`, `active_weight`, `burst_weight` |
+| `cover` | `enabled` (true on fresh production Origins, existing choice preserved), `path`, `status_file`, `idle_after_ms`, `start_grace_min_ms`, `start_grace_max_ms`, `max_rps`, `max_requests_per_hour`, `request_timeout_ms`, `quiet_weight`, `casual_weight`, `active_weight`, `burst_weight` |
 
 `server.aptcp_buffer_bytes` accepts 65536–5242880 (default 5242880). URLs must use HTTPS; `public_url` must end with `base_path`, which starts with `/` and does not end with `/`. Credential paths must be absolute. Do not change server keys or routes without a separate migration plan.
 
@@ -83,6 +95,8 @@ These are defaults, not a description of a configured server. Inspect `resources
 | `enable ID`, `disable ID`, `revoke ID` | Modify access state; check impact on existing sessions |
 | `rotate ID [--print-link] [--name NAME]` | Rotate PSK, enable user and clear revocation; old credentials cannot open new sessions |
 | `limit ID N`, `devices ID N` | Set concurrent-session policy; alternatively `--unlimited` |
+| `limits ID` | Installations, traffic and schedule. Use `--devices` for installations. The `user devices` alias changes the session limit |
+| `periods --period-days N` | Preview a bulk change. Review the result before using `--apply HASH`. See [Periods](PERIODS.md) |
 | `expiry ID --days N` / `--at DATE` / `--clear` | Set/remove expiry |
 | `renew ID DAYS` | Renew expiry |
 | `delete ID [ID ...]` | Delete users; confirmation required unless explicitly using `--yes` |
@@ -111,6 +125,9 @@ These commands control the optional relay on an authorized hosting account. They
 
 | Command (after `mboxctl relay`) | Purpose |
 |---|---|
+| `setup` | Checks HTTPS and REG.RU access. Automatically configures missing or failed SSH keys. Publish the site separately. |
+| `setup --check` | Checks access without installing keys or changing the profile |
+| `setup --refresh sites` | Reinstalls publishing rules after theme or domain changes. Also accepts `checks`, `monitor`, `rotation`. |
 | `bundle [--output PATH]` | Generate relay bundle |
 | `paths` | Print local relay paths |
 | `configure --ssh HOST --remote-dir DIR --remote-private-dir DIR` | Configure deployment target |
@@ -122,7 +139,7 @@ These commands control the optional relay on an authorized hosting account. They
 | `stats` | Slot and worker statistics |
 | `bench --requests 12 --concurrency 1 --rps 1 --timeout 5 --confirm` | Small authorized benchmark; not a production stress test |
 
-Deploy flags include `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--site`, `--skip-health-check`. Prefer authenticated SSH, preserve existing frontend and backup, and leave health checks enabled. `--site` changes site files; plain FTP risks credential exposure. `--skip-health-check` bypasses automatic health check/rollback and is not normal maintenance. A hash mismatch is not by itself a fault: the active remote binary may be an intentionally retained older build.
+Deploy flags include `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remote-dir`, `--remote-private-dir`, `--origin-config`, `--relay-binary`, `--relay-sha256`, `--skip-health-check`. Prefer authenticated SSH, preserve existing frontend and backup, and leave health checks enabled. Publish site files separately with `mboxctl site relay`. Plain FTP risks credential exposure. `--skip-health-check` bypasses automatic health check/rollback and is not normal maintenance. A hash mismatch is not by itself a fault: the active remote binary may be an intentionally retained older build.
 
 ## Backup and other utilities
 
@@ -136,3 +153,5 @@ Deploy flags include `--ssh`, `--ftp-host`, `--ftp-user`, `--ftp-plain`, `--remo
 | `mboxctl android assetlinks --sha256-cert SHA256 [--output PATH]` | Generate Android App Links association data for the publisher certificate |
 
 `backup create` archives the current `MBOX_ETC` directory (normally `/etc/mbox`) as `etc-mbox` plus an online SQLite `users.db` snapshot, mode 0600. It is not a full copy of `/var/lib/mbox`, binaries, units or external keys/data. Back up missing components separately. There is no general `mboxctl backup restore` subcommand in this parser. Follow the [rollback procedure](ORIGIN_OPERATIONS.md) and check the archive contents, subscription state, credentials and service configuration before restoring. Do not overwrite a live SQLite database. Keep an independent copy of the publisher certificate fingerprint; an APK file hash and certificate hash are different values.
+
+[Quotas and periods](PERIODS.md) · [API compatibility](COMPATIBILITY.md)

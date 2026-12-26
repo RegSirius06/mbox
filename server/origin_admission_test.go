@@ -114,3 +114,25 @@ func TestOriginAuthLimitsSimultaneousBodyReadsAndReleasesSlots(t *testing.T) {
 		t.Fatalf("after release code=%d", w3.Code)
 	}
 }
+
+func TestOpenReserveStillAuthenticatesAndBoundsBody(t *testing.T) {
+	oldSecret, oldPath, oldBase := originAuthSecret, camouflage.OpenPath, basePath
+	originAuthSecret = bytes.Repeat([]byte{0x27}, 32)
+	camouflage.OpenPath, basePath = "/api/v1/session", ""
+	defer func() { originAuthSecret, camouflage.OpenPath, basePath = oldSecret, oldPath, oldBase }()
+	calls := 0
+	h := originAuthMiddlewareWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusNoContent)
+	}), 16)
+	tooLarge := signedBodyRequest(make([]byte, 4097), "00112233445566778899001122334455")
+	invalid := signedBodyRequest([]byte("original"), "00112233445566778899001122334456")
+	invalid.Body = io.NopCloser(bytes.NewReader([]byte("different")))
+	for _, r := range []*http.Request{tooLarge, invalid} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusNotFound || calls != 0 {
+			t.Fatal("invalid request reached the session handler")
+		}
+	}
+}

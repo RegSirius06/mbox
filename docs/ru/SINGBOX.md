@@ -1,7 +1,7 @@
-# Handoff в sing-box — beta.5.2
+> Справочный материал. Перед применением сверьте команды с установленной версией. [Начало работы](README.md)
 
-<!-- MBOX-BETA52-DOCS -->
-> **1.0.0-beta.5.2 — кандидат prerelease.** Android versionCode 14; для публикации необходимы итоговый подписанный APK и приёмка. [Статус и условия выпуска](BETA52_STATUS.md).
+# Handoff в sing-box
+
 
 [English](../SINGBOX.md) · [Архитектура](ARCHITECTURE.md)
 

@@ -1,0 +1,7 @@
+Source archive: MBox-RC2-Lean-v3.3.zip
+Source archive SHA-256: 94936afdd84849ee132332fbac751f74baff59c6948cfdd465d619d912dceaf0
+Lab evidence archive: MBox-RC2-v3.3-evidence.tar.gz
+Lab evidence archive SHA-256: c4bcdf4016deb7c22c8b5ca70f0db210433455329024b19127e4ec528b578afe
+Protocol revision: d560aff996567faafc68569a97faaae097cbe711
+Research checkpoint: b3d5fa80e23d2f6a20a7de302ad6db994777d168
+Final lab marker: MBOX_RC2_LEAN_SOURCE_12_OK

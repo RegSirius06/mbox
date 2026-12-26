@@ -1,39 +1,23 @@
-# MBox v1.0.0-rc.1 — release notes
+# MBox v1.0.0 · draft
 
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.1 — release candidate (prerelease), not stable.** Android versionCode 15. [Acceptance status](https://github.com/RegSirius06/mbox/blob/v1.0.0-rc.1/docs/STATUS.md).
 
-[Русский](https://github.com/RegSirius06/mbox/blob/v1.0.0-rc.1/RELEASE_NOTES.ru.md)
+Android 10+ ARM64, io.mbox.android, versionCode 18. Do not distribute an APK until the signer and hash have been verified.
 
-Android 10+, ARM64, `io.mbox.android`. Release candidate for field testing; not stable.
+- QUIC recovery after sleep is faster. Time to the first application response depends on the device and network.
+- The admin panel adds compact client rows, search and an action menu. The VPS site tab switches between five bundled sites, verifies HTTPS and restores previous files. Use `mboxctl site caddy --shared` to check a shared Caddy host. Applying a route may disconnect WebSockets.
+- Settings now offers AUTO, QUIC only and HTTPS only independently of Active or Passive. Recovery Grace moved to Notifications. The single APK exports a state snapshot, Event Log, notification details and last probe RTT on request. The hidden menu is gone.
+- In AUTO + Active over HTTPS, QUIC probes target a 15-second interval. After 5 consecutive failures they pause for 30 minutes. A network change resets the pause. A failed HTTPS connection still triggers immediate recovery.
+- **Known limitation.** On Android 13, force-stopping and reopening the app exposed DNS names to the Wi-Fi access point despite configured Lockdown. Full IPv6, mobile handover and upgrade coverage remains unverified.
+- Under Android Lockdown a manual stop attempts to hold the existing TUN and block traffic. Subscription refresh without VPN is opt-in. The existing direct APK updater still supports both VPN states where Android permits it.
+- Home opens local traffic statistics with app, network, transport and time filters, a chart and separate JSON export. Accounting samples useful TCP/UDP bytes crossing TUN and HEV on a verified path. Unknown socket owners stay unknown. End-to-end delivery and accuracy at handover need device checks.
+- Daily REG.RU full worker rotation defaults to 24 h from Origin upgrade after SSH and health checks. Existing preferences are preserved. HTTPS can be interrupted.
+- AUTO prefers authenticated QUIC within a shared 5 s probe window. Subscription v2 adds optional platform negotiation, denial reasons and per-Origin installation and traffic limits.
+- The existing MBD3, Noise, APTCP, DATAGRAM and STREAMS behavior and subscription v2 remain in place. MBD1/MBD2 are unsupported. The new Go test compares one witness to Lean. General refinement is unproved.
 
-## Changes
+## Before distribution
 
-- MBD3: one logical APTCP session above the authenticated Noise carrier; ordinary QUIC/HTTPS replacement can preserve established TCP streams and UDP associations. No multipath or zero-outage guarantee.
-- Transport AUTO races available protected QUIC/HTTPS candidates at initial selection and recovery, even during QUIC cooldown. Only the first authenticated winner opens a carrier. Adaptive QUIC cooldown (30/60/120/300 s with jitter), two separated successful checks and final preflight govern promotion from healthy HTTPS; scheduled failback is disabled while Android sleeps.
-- Recovery: three consecutive rejected RESUMEs (404/410 after authenticated preflight) trigger a local budget decision to try a fresh MBD3 session. This is not authenticated proof of logical-session loss. General recovery has five windows and a 28 min 40 s target elapsed budget, subject to Android scheduling; full physical offline waits for network events instead. Active health checks wake on outer error/new traffic; 10 s active probe interval and 10 s timeout are policy parameters, not SLA.
-- MBD3 is mandatory; MBD2 fallback and protocol selection removed. Manual QUIC/HTTPS excludes transport fallback.
-- UDP: association control stays in the reliable logical mux; packet payload is sent on the active carrier, using authenticated QUIC DATAGRAM or STREAMS fallback. In-flight UDP can be lost/reordered. Strict DATAGRAM mode may drop UDP; no physical-network UDP bypass.
-- Origin requires MBD3. MBD1/MBD2 OPEN is rejected. Subscription v2, explicit `egress_id`, authenticated control, application ID and publisher signing identity remain.
-- Android: existing profiles/subscriptions, EN/RU UI, manual local Event Log export, direct physical-network updater and signed APK verification retained; Android Lockdown blocks direct updates. Temporary periodic CPU/RAM/battery instrumentation has been removed; passive event and connection diagnostics remain. The home footer displays the installed APK version and release type (Alpha/Beta/RC/Stable/Lab), without a network request.
+Retest Samsung Wi-Fi wake after the QUIC recovery changes. The operator confirmed completion of the 72-hour REG.RU trial. CPU, throughput, battery, signed upgrade and production-like TLS/SOCKS5 checks remain pending. Review [status](STATUS.md) and the [checklist](../RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.
 
-## Upgrade and known limitations
-
-Upgrade in place with the original signer, do not delete profiles. See [migration](https://github.com/RegSirius06/mbox/blob/v1.0.0-rc.1/docs/RC1_MBD3_ONLY.md), [acceptance](https://github.com/RegSirius06/mbox/blob/v1.0.0-rc.1/docs/STATUS.md) and [checklist](https://github.com/RegSirius06/mbox/blob/v1.0.0-rc.1/RELEASE_CHECKLIST.md).
-
-**Breaking change from beta:** Noise prologue, control-key derivation and RESUME binding were hardened. Upgrade client and Origin together, including migration from beta.5.2. Older clients may need manual installation of the official signed APK. Direct updater requests reveal the physical IP to GitHub; Android Lockdown remains enforced.
-
-RC.1 also hardens private Android IPC and APTCP boundaries and bounds key/counter lifecycles. The internal study includes Tamarin symbolic proofs, finite models, manual source refinement and dynamic testing; it is not an independent audit or a proof of every program property.
-
-Field smoke testing confirmed QUIC, HTTPS, network handover, recovery from airplane mode and subscription refresh. Long-term stability, physical leak/Lockdown tests, battery and REG.RU FastCGI quotas require separate evidence. No guarantee of uninterrupted traffic, universal availability or operation with an unavailable SOCKS exit. See the acceptance checkpoint.
-
-## APK variants and verification
-
-- Recommended RC APK (hidden Debug Tools): `MBox-1.0.0-rc.1-android-arm64.apk`
-- SHA-256: `PENDING_SIGNED_APK_SHA256`
-- Optional APK (without Debug Tools): `MBox-1.0.0-rc.1-android-arm64-no-diagnostics.apk`
-- SHA-256: `PENDING_NO_DIAGNOSTICS_APK_SHA256`
-- Git SHA: `PENDING_FINAL_GIT_SHA`
-- Verification: `PENDING_FINAL_VERIFICATION`
-
-Both APKs are signed variants of the same app, not separate installations. In both, save the local Event Log via Settings → Bug reporting → Export event logs, then attach it to a GitHub issue or the appropriate Telegram topic with a description of the bug. No automatic reporting or clearing on export. The updater selects the first APK; a later RC update can restore Debug Tools. Stable is planned without Debug Tools and with Event Log export.
+- APK · PENDING_SIGNED_APK · PENDING_SIGNED_APK_SHA256
+- Git SHA · PENDING_RELEASE_COMMIT
+- SHA-256 · PENDING_SIGNER_CERT_SHA256

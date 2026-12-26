@@ -1,5 +1,6 @@
+> Reference notes. Verify commands against your deployed version. [Start here](README.md)
+
 <!-- MBOX-BETA52-DOCS -->
-> **Historical beta.5.2 reference.** Examples concern the earlier release; see the current RC.1 [guide](GETTING_STARTED.md) and [acceptance status](STATUS.md).
 
 Use matched workload and same handset; do not sum app PSS with process RSS or interpret whole-device current as VPN-only power. Temporary five-minute samplers were used during private acceptance and are removed from release code. FastCGI resource acceptance remains open.
 

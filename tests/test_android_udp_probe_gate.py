@@ -1,25 +1,20 @@
-"""Guard the debug STUN probe against accidental physical-network fallback."""
+"""Both builds must omit STUN and keep local accounting off physical sockets."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android/app/src/main/java/io/mbox/android"
 
 
-def test_debug_udp_probe_is_pinned_to_vpn_network():
-    probe = (ANDROID / "UdpLabProbe.java").read_text()
-    activity = (ANDROID / "MainActivity.java").read_text()
-    assert "AppRuntime.udpLabEnabled(context)" not in probe
-    assert "State.CONNECTED" in probe
-    assert "NetworkCapabilities.TRANSPORT_VPN" in probe
-    # Mapped DNS yields a fake IP in 100.64/10, which the UDP lab rejects.
-    # This single diagnostic must use a documented literal STUN endpoint.
-    assert "InetAddress.getByAddress(STUN_IPV4)" in probe
-    assert "74, 125, (byte) 250, (byte) 129" in probe
-    assert "getAllByName(" not in probe
-    assert "vpn.bindSocket(socket)" in probe
-    assert "socket.send(" in probe
-    assert "socket.receive(" in probe
-    assert ".protect(" not in probe
-    assert "bindProcessToNetwork(" not in probe
-    assert "getActiveNetwork(" not in probe
-    assert "UDP Lab: STUN through VPN" in activity
+def test_no_stun_egress_in_either_build():
+    assert not list(ANDROID.parents[4].rglob("UdpLabProbe.java"))
+    for source in ANDROID.parents[4].rglob("*.java"):
+        text=source.read_text()
+        assert "STUN_IPV4" not in text and "74, 125, (byte) 250, (byte) 129" not in text
+        assert "runUdpProbe(" not in text
+    for target in ("TrafficBridge","PacketMeter"):
+        text=(ANDROID / (target+".java")).read_text()
+        for forbidden in ("openConnection(", "getAllByName(", "bindProcessToNetwork(", ".protect(", "DatagramSocket("):
+            assert forbidden not in text
+    bridge=(ANDROID / "TrafficBridge.java").read_text()
+    assert "Os.socketpair(OsConstants.AF_UNIX" in bridge
+    assert "cm.getConnectionOwnerUid(" in bridge

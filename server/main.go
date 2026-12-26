@@ -33,6 +33,14 @@ func main() {
 			log.Fatalf("CREDENTIAL ADMIN: %v", err)
 		}
 		defer stopCredentialAdminSocket()
+		access, err := startAccess(credentialReloadSock)
+		if err != nil {
+			log.Fatalf("ACCESS: %v", err)
+		}
+		if access != nil {
+			defer subscriptions.checkpoint()
+			defer access.Close()
+		}
 	}
 	mux := http.NewServeMux()
 	registerHTTPHandlers(mux)

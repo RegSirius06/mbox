@@ -134,27 +134,31 @@ func originAuthMiddleware(next http.Handler) http.Handler {
 // from causing unbounded concurrent buffering (each may be maxRequestBody).
 // A full queue must not spawn a goroutine waiting for capacity.
 func originAuthMiddlewareWithLimit(next http.Handler, maxConcurrent int) http.Handler {
-	if maxConcurrent < 1 {
-		maxConcurrent = 1
-	}
-	slots := make(chan struct{}, maxConcurrent)
+	slots := originauth.NewRequestSlots(maxConcurrent)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := originAuthPreflight(r, time.Now()); err != nil {
 			metricsCounters.originAuthFailures.Add(1)
 			camouflageNotFound(w)
 			return
 		}
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		default:
+		open := r.Method == http.MethodPost && r.URL.Path == basePath+camouflage.OpenPath
+		release := slots.Try(open)
+		if release == nil {
+			if open {
+				metricsCounters.openBusy.Add(1)
+			}
 			metricsCounters.originAdmissionRejects.Add(1)
 			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody+1))
-		if err != nil || len(body) > maxRequestBody {
+		defer release()
+		limit := int64(maxRequestBody)
+		if open {
+			limit = 4096 // same envelope bound as handleOpen, including chunked requests
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+		if err != nil || int64(len(body)) > limit {
 			camouflageNotFound(w)
 			return
 		}
