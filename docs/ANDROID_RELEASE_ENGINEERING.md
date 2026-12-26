@@ -8,7 +8,8 @@
 - Application ID: `io.mbox.android`.
 - Minimum supported Android version: Android 10+.
 - ABI: ARM64 (`arm64-v8a`).
-- Product release identity: `1.0.0`.
+- Use Git tag `v1.0.0` and GitHub release title `MBox v1.0.0`.
+- Keep `1.0.0` in the `VERSION` file and Android `versionName`. The updater strips the leading `v` from the tag, looks for `MBox-1.0.0-android-arm64.apk` and compares the package version name with the unprefixed number.
 - The production signer and its certificate pin must remain unchanged unless a separately reviewed key-rotation plan is approved.
 
 This page records the Android 1.0.0 build and verification requirements. It does not replace a build from the exact release source or APK validation.

@@ -53,7 +53,7 @@ SCREENS = {
 
 SCREENS.update(ROOT / 'docs/assets' / f'admin-{name}.png' for name in (
     'overview', 'clients', 'client', 'quota', 'subscriptions', 'relay', 'config',
-    'relay-en', 'config-en', 'site', 'simulation',
+    'relay-en', 'config-en', 'site', 'simulation', 'shared-caddy', 'fastcgi',
 ))
 
 
