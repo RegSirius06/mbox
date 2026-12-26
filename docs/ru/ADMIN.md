@@ -1,6 +1,6 @@
 # Администрирование — MBox 1.0.0
 
-[English](../ADMIN.md) · [Установка сервера](SERVER_QUICKSTART.md) · [Справочник CLI](MBOXCTL_REFERENCE.md)
+[English](../ADMIN.md) · [Установка сервера](SERVER_QUICKSTART.md) · [Справочник CLI](MBOXCTL_REFERENCE.md) · [Экраны панели](ADMIN_SCREENS.md)
 
 
 Браузерный Control Center — панель администрирования Origin, входящая в MBox v1.0.0. Это не VPN-клиент в браузере. По умолчанию панель должна оставаться приватной. Внутренняя метка компонента не определяет версию продукта или поколение wire-протокола. Предпочтительный путь доступа — SSH-туннель к приватному Unix socket:

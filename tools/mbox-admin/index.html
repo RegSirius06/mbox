@@ -317,12 +317,14 @@ body:has(dialog[open]){overflow:hidden}
 <div id="exitcards" class="endpointcards"></div>
 <small>Старый URL и токен подписки остаются прежними. После обновления появляются только явно настроенные сочетания входа и выхода.</small></section>
 <section id="settingspanel" data-mbox-panel="configuration"><h2>Конфигурация MBox</h2>
-<small>Все параметры mbox.conf. Изменения применяются после проверки; для части параметров сервер будет перезапущен один раз. Секреты скрыты и не меняются, пока ты не введёшь новое значение.</small>
-<div class="row"><label for="cfgSection">Раздел</label><select id="cfgSection" aria-label="Раздел конфигурации"></select><button id="cfgReload">Обновить конфигурацию</button></div>
+<small>Проверим изменения перед сохранением. Некоторые параметры требуют перезапуска сервера. Скрытые значения сохранятся, если оставить поля пустыми.</small>
+<div class="row"><label for="cfgSection">Раздел</label><select id="cfgSection" aria-label="Раздел конфигурации"></select>
+<label for="cfgLang">Названия полей</label><select id="cfgLang"><option value="ru">Русский</option><option value="en">English</option></select>
+<button id="cfgReload">Обновить конфигурацию</button></div>
 <div id="cfgFields" class="configfields"></div>
 <div class="row"><button id="cfgSave">Сохранить изменения</button><span id="cfgChanged" class="quiet"></span></div>
 <p id="cfgStatus" role="status"></p>
-<small>Путь подписки: поле <code>subscription.public_url</code>. Например <code>https://lupka.zalupka.fun/api/v2</code>. При изменении старые ссылки перестанут открываться — новые адреса нужно отправить пользователям.</small>
+<small id="cfgHelp"></small>
 </section>
 <section data-mbox-panel="site" id="originSite">
  <div class="row"><h2>Сайт VPS</h2><button id="siteRefresh">Обновить статус</button></div>
@@ -788,33 +790,130 @@ $('exitform').onsubmit=async e=>{
  try{if(await action({action:'exit_set',exit_id:id,exit_name:name,exit_upstream:upstream})){e.target.reset();await readExits()}}catch(err){setmsg(err.message,true)}
 };
 let cfg=null;
-const cfgDocs={subscription:'Подписки',quic:'QUIC',server:'Сервер',relay:'HTTPS-релей',camouflage:'Маскировка',limits:'Лимиты',auth:'Аутентификация',cover:'Фоновый трафик'};
-const cfgNames={public_url:'Публичный URL',server_name:'TLS-имя сервера',enabled:'Включено',url:'Адрес',default_max_sessions_per_client:'Сессий на пользователя',max_sessions_global:'Всего сессий',require_authenticated_control:'Обязательная аутентификация управления (MAC)',ca_file:'Файл CA',max_streams_per_session:'Потоков на сессию',upstream:'Адрес назначения',origin_url:'Origin URL',base_path:'Базовый путь',listen:'Локальный адрес'};
+const cfgDocs={
+ "server": ["Сервер", "Server"],
+ "relay": ["HTTPS-релей", "HTTPS relay"],
+ "camouflage": ["Маскировка", "Camouflage"],
+ "limits": ["Лимиты", "Limits"],
+ "auth": ["Аутентификация", "Authentication"],
+ "cover": ["Фоновый трафик", "Background traffic"],
+ "quic": ["QUIC", "QUIC"],
+ "subscription": ["Подписка", "Subscription"]
+};
+const cfgNames={
+ "listen": ["Адрес и порт приёма соединений", "Listening address and port"],
+ "upstream": ["Адрес выхода SOCKS5", "SOCKS5 upstream address"],
+ "base_path": ["Базовый путь запросов", "Request base path"],
+ "public_url": ["Публичный адрес HTTPS", "Public HTTPS address"],
+ "subscription.public_url": ["Публичный адрес подписок", "Public subscription URL"],
+ "origin_url": ["Адрес основного сервера (Origin)", "Origin server URL"],
+ "aptcp_buffer_bytes": ["Размер буфера APTCP, байт", "APTCP buffer size, bytes"],
+ "server_private_key": ["Файл закрытого ключа сервера", "Server private key file"],
+ "server_public_key": ["Файл открытого ключа сервера", "Server public key file"],
+ "origin_hmac_secret": ["Файл ключа проверки запросов (HMAC)", "Request authentication key file (HMAC)"],
+ "credential_dir": ["Каталог учётных данных клиентов", "Client credentials directory"],
+ "credential_reload_socket": ["Сокет обновления учётных данных", "Credential reload socket"],
+ "enable_udp": ["Передача UDP", "UDP forwarding"],
+ "enable_udp_lab": ["Экспериментальный режим UDP", "Experimental UDP mode"],
+ "max_slots": ["Число одновременных запросов", "Concurrent request limit"],
+ "max_body_bytes": ["Максимальный размер тела запроса, байт", "Maximum request body, bytes"],
+ "runtime_dir": ["Каталог временных файлов релея", "Relay runtime directory"],
+ "open_path": ["Путь открытия сессии", "Session opening path"],
+ "up_path": ["Путь отправки данных", "Upload path"],
+ "down_path": ["Путь получения данных", "Download path"],
+ "close_path": ["Путь закрытия сессии", "Session closing path"],
+ "content_type": ["Тип содержимого HTTP", "HTTP content type"],
+ "down_max_bytes": ["Максимальный объём получения, байт", "Download limit per response, bytes"],
+ "up_max_bytes": ["Максимальный объём отправки, байт", "Upload limit per request, bytes"],
+ "padding_classes": ["Размеры сообщений с дополнением, байт", "Padded message sizes, bytes"],
+ "padding_extra_class_percent": ["Вероятность перехода к следующему размеру, %", "Chance of using the next size, %"],
+ "padding_random_max_bytes": ["Максимум случайного дополнения, байт", "Maximum random padding, bytes"],
+ "batch_min_bytes": ["Минимальный размер пакета данных, байт", "Minimum batch size, bytes"],
+ "noise_chunk_min_bytes": ["Минимальный размер блока Noise, байт", "Minimum Noise chunk size, bytes"],
+ "noise_chunk_max_bytes": ["Максимальный размер блока Noise, байт", "Maximum Noise chunk size, bytes"],
+ "idle_min_ms": ["Минимальная пауза при простое, мс", "Minimum idle interval, ms"],
+ "idle_max_ms": ["Максимальная пауза при простое, мс", "Maximum idle interval, ms"],
+ "wake_min_ms": ["Минимальная задержка при пробуждении, мс", "Minimum wake delay, ms"],
+ "wake_max_ms": ["Максимальная задержка при пробуждении, мс", "Maximum wake delay, ms"],
+ "active_jitter_percent": ["Разброс интервалов при передаче, %", "Active interval jitter, %"],
+ "active_min_ms": ["Минимальный интервал при передаче, мс", "Minimum active interval, ms"],
+ "active_max_ms": ["Максимальный интервал при передаче, мс", "Maximum active interval, ms"],
+ "active_backoff_max_ms": ["Максимальная пауза при замедлении, мс", "Maximum active backoff, ms"],
+ "failure_timeout_ms": ["Время ожидания до признания сбоя, мс", "Failure timeout, ms"],
+ "retry_min_ms": ["Минимальная пауза перед повтором, мс", "Minimum retry delay, ms"],
+ "retry_max_ms": ["Максимальная пауза перед повтором, мс", "Maximum retry delay, ms"],
+ "enabled": ["Использовать этот режим", "Use this mode"],
+ "cover.enabled": ["Фоновый трафик", "Background traffic"],
+ "quic.enabled": ["Подключения через QUIC", "QUIC connections"],
+ "url": ["Адрес подключения", "Connection URL"],
+ "server_name": ["Имя сервера для проверки TLS", "TLS server name"],
+ "ca_file": ["Файл сертификата центра сертификации", "CA certificate file"],
+ "require_authenticated_control": ["Проверять подлинность команд управления (MAC)", "Authenticate control messages (MAC)"],
+ "path": ["Путь фоновых запросов", "Background request path"],
+ "status_file": ["Файл текущего состояния", "Status file"],
+ "idle_after_ms": ["Задержка до перехода в простой, мс", "Idle threshold, ms"],
+ "start_grace_min_ms": ["Минимальная задержка после запуска, мс", "Minimum startup delay, ms"],
+ "start_grace_max_ms": ["Максимальная задержка после запуска, мс", "Maximum startup delay, ms"],
+ "max_rps": ["Максимум запросов в секунду", "Maximum requests per second"],
+ "max_requests_per_hour": ["Максимум запросов в час", "Maximum requests per hour"],
+ "request_timeout_ms": ["Время ожидания ответа, мс", "Request timeout, ms"],
+ "quiet_weight": ["Вес режима тишины", "Quiet mode weight"],
+ "casual_weight": ["Вес умеренной активности", "Casual mode weight"],
+ "active_weight": ["Вес активного режима", "Active mode weight"],
+ "burst_weight": ["Вес кратковременных всплесков", "Burst mode weight"],
+ "max_sessions_global": ["Всего одновременных сессий", "Total concurrent sessions"],
+ "default_max_sessions_per_client": ["Сессий на клиента по умолчанию", "Default sessions per client"],
+ "max_streams_per_session": ["Потоков на одну сессию", "Streams per session"],
+ "max_total_streams": ["Всего одновременных потоков", "Total concurrent streams"],
+ "max_stream_opens_per_second": ["Новых потоков в секунду", "New streams per second"],
+ "max_session_opens_per_minute": ["Новых сессий в минуту", "New sessions per minute"],
+ "max_concurrent_handshakes": ["Одновременных согласований соединения", "Concurrent handshakes"],
+ "max_concurrent_http_requests": ["Одновременных HTTP-запросов", "Concurrent HTTP requests"],
+ "max_handshake_attempts_per_second": ["Попыток согласования в секунду", "Handshake attempts per second"],
+ "max_down_queue_bytes": ["Очередь входящих данных, байт", "Download queue limit, bytes"],
+ "max_down_replay_bytes": ["Буфер повторной отправки, байт", "Download replay buffer, bytes"],
+ "global_queued_bytes": ["Общий лимит всех очередей, байт", "Total queue limit, bytes"]
+};
+function fieldText(pair,key){
+ return Array.isArray(pair)?pair[$('cfgLang').value==='en'?1:0]:key.replaceAll('_',' ');
+}
+function renderSections(){
+ const select=$('cfgSection');const prev=select.value;select.replaceChildren();
+ for(const sec of Object.keys(cfg.sections)){
+  select.add(new Option(fieldText(cfgDocs[sec],sec),sec));
+ }
+ if(Object.hasOwn(cfg.sections,prev))select.value=prev;
+ renderConfig();
+}
+$('cfgLang').onchange=()=>{if(cfg)renderSections()};
 async function readConfig(){
  const data=await req('/api/settings');cfg={...data, dirty:new Map()};
- const select=$('cfgSection');const prev=select.value;select.replaceChildren();
- for(const sec of Object.keys(data.sections)){
-  const opt=document.createElement('option');opt.value=sec;opt.textContent=cfgDocs[sec]||sec;select.appendChild(opt);
- }
- if(data.sections[prev])select.value=prev;
- renderConfig();
+ renderSections();
 }
 function renderConfig(){
  if(!cfg)return;
  const sec=$('cfgSection').value, fields=$('cfgFields');fields.replaceChildren();
+ const tips={
+  subscription:['При смене адреса старые ссылки перестанут работать. Раздайте новые ссылки пользователям.','Changing the URL invalidates existing links. Send new links to users.'],
+  cover:['Вес определяет, как часто выбирается режим относительно остальных. Это не процент.','Weights set the relative frequency of each mode. They are not percentages.'],
+  camouflage:['Пути и размеры сообщений должны быть согласованы с клиентами и релеем.','Keep paths and message sizes consistent with the clients and relay.']
+ };
+ $('cfgHelp').textContent=fieldText(tips[sec]||['Наведите курсор на название, чтобы увидеть ключ в mbox.conf.','Hover over a label to see its key in mbox.conf.']);
  for(const item of cfg.sections[sec]||[]){
   const row=document.createElement('div');row.className='configrow';
-  const lab=document.createElement('label');lab.textContent=(cfgNames[item.key]||item.key);lab.title=sec+'.'+item.key;
+  const lab=document.createElement('label');
+  lab.title=sec+'.'+item.key;
+  lab.textContent=fieldText(cfgNames[lab.title]||cfgNames[item.key],item.key);
   const booleanField=!item.secret&&['true','false'].includes(item.value.toLowerCase());
   const input=document.createElement(booleanField?'select':'input');const id=sec+'.'+item.key;
-  input.id='cfg_'+id;input.autocomplete='off';input.spellcheck=false;
+  input.id='cfg_'+id;lab.htmlFor=input.id;input.autocomplete='off';input.spellcheck=false;
   if(booleanField){
    for(const [v,label] of [['true','Включено'],['false','Выключено']]){
-    const option=document.createElement('option');option.value=v;option.textContent=label;input.appendChild(option);
+    const option=document.createElement('option');option.value=v;option.textContent=fieldText([label,v==='true'?'Enabled':'Disabled']);input.appendChild(option);
    }
   }else{
    input.type=item.secret?'password':/^-?[0-9]+$/.test(item.value)?'number':'text';
-   input.placeholder=item.secret?'Оставь пустым, чтобы сохранить':' ';
+   input.placeholder=item.secret?fieldText(['Оставьте пустым, чтобы сохранить','Leave blank to keep']):' ';
   }
   input.value=cfg.dirty.has(id)?cfg.dirty.get(id):item.value;
   const track=()=>{
@@ -1065,7 +1164,12 @@ function renderOperation(){
    else if(name==='date')el.placeholder=init;else el.value=init;
    wrap.append(el);$('opParams').append(wrap);
  }
- const notes={bench:'Только собственный /health. Длительность по частоте до 210 с. Служба прервёт тест через 240 с.','expiry-days':'Новый срок заменит прежний и может сократить доступ. Для продления используйте карточку клиента.',preview:'Проверка сайта по SSH без публикации. Доступ для чтения настраивается вверху страницы.',publish:'Заменит текущий сайт. Ключ публикации настраивается вверху страницы через мастер настройки.',undo:'Вернёт предыдущий сайт. Используется ключ публикации.','cover-test':'Проверка публичного адреса probe.json по HTTP(S). Вход на хостинг по SSH не требуется.',profile:'Будет применён профиль /etc/mbox-admin/relay-target.json. Проверьте владельца и ключ хоста на VPS.',deploy:'Возможен разрыв HTTPS. Сначала проверьте пакет. Нужен отдельный доступ SSH для деплоя.',rollback:'Укажите ID копии из результата деплоя. Возможен разрыв HTTPS.',rename:'Выдайте новую ссылку после переименования. Если старая ссылка утекла, также смените ключ пользователя.',prune:'Сначала выполните предпросмотр. Удаление архивов необратимо.',create:'Архив включает конфигурацию и SQLite. Состояние лимитов в /var/lib/mbox-access сохраните отдельно.',logs:'Показаны только разрешённые категории событий без содержимого журнала.',stop:'Остановит VPN для всех пользователей. Подготовьте независимый доступ к VPS.',custom:'Используется доверенная статическая сборка root в /srv/mbox-import.'};
+ const notes={
+  'check-caddy':'Проверка отдельного блока домена без изменения Caddy. Для общего порта 443 с файловым сервером выберите «Общий Caddy · проверить маршрут».',
+  'shared-check':'Проверка встроенного сайта и правил на общем порту 443. Конфигурация Caddy не изменится.',
+  'cover-simulate':'Модель на выбранное число часов. Запросы не отправляются. Результат появится под формой.',
+  'cover-seed':'Одинаковое начальное число позволяет повторить симуляцию с теми же настройками. Запросы не отправляются.',
+  bench:'Только собственный /health. Длительность по частоте до 210 с. Служба прервёт тест через 240 с.','expiry-days':'Новый срок заменит прежний и может сократить доступ. Для продления используйте карточку клиента.',preview:'Проверка сайта по SSH без публикации. Доступ для чтения настраивается вверху страницы.',publish:'Заменит текущий сайт. Ключ публикации настраивается вверху страницы через мастер настройки.',undo:'Вернёт предыдущий сайт. Используется ключ публикации.','cover-test':'Проверка публичного адреса probe.json по HTTP(S). Вход на хостинг по SSH не требуется.',profile:'Будет применён профиль /etc/mbox-admin/relay-target.json. Проверьте владельца и ключ хоста на VPS.',deploy:'Возможен разрыв HTTPS. Сначала проверьте пакет. Нужен отдельный доступ SSH для деплоя.',rollback:'Укажите ID копии из результата деплоя. Возможен разрыв HTTPS.',rename:'Выдайте новую ссылку после переименования. Если старая ссылка утекла, также смените ключ пользователя.',prune:'Сначала выполните предпросмотр. Удаление архивов необратимо.',create:'Архив включает конфигурацию и SQLite. Состояние лимитов в /var/lib/mbox-access сохраните отдельно.',logs:'Показаны только разрешённые категории событий без содержимого журнала.',stop:'Остановит VPN для всех пользователей. Подготовьте независимый доступ к VPS.',custom:'Используется доверенная статическая сборка root в /srv/mbox-import.'};
  $('opHelp').textContent=notes[op.key]||(op.confirm?'Действие изменяет состояние системы или создаёт нагрузку. Потребуется подтверждение.':'Результат доступен только в текущем сеансе.');
  $('opRun').textContent=op.confirm?'Подтвердить действие':'Выполнить';$('opRun').disabled=opBusy;
 }
@@ -1098,7 +1202,19 @@ $('opForm').onsubmit=async e=>{
  $('opRun').disabled=$('opGroup').disabled=$('opChoice').disabled=true;
  try{
    const r=await req('/api/action',data);
-   if(loggedIn)$('opOut').textContent=op.title+'\n'+r.output;
+   if(loggedIn){
+     let output=r.output;
+     if(op.key==='cover-simulate'||op.key==='cover-seed'){
+       const labels={seed:'Начальное число',simulated_hours:'Часов',estimated_requests:'Ожидается запросов',
+         average_requests_per_hour:'В среднем за час',activity_periods:'Периодов активности',
+         max_period_requests:'Максимум запросов за период',states:'Режимы',quiet:'Тишина',
+         casual:'Умеренная активность',active:'Активный режим',burst:'Всплески'};
+       output=output.replace(/\b([a-z_]+)=/g,(part,k)=>Object.hasOwn(labels,k)?labels[k]+' · ':part)
+         .replace('No network requests were sent.','Сетевые запросы не отправлялись.');
+     }
+     $('opOut').textContent=op.title+'\n'+output;
+     $('opOut').scrollIntoView({block:'nearest'});
+   }
    if(loggedIn&&op.key==='profile')checkRelay();
  }catch(e){
    if(loggedIn){
@@ -1175,7 +1291,9 @@ async function sharedRoute(key){
    if(write)data.confirm=key;
    const r=await req('/api/action',data);
    if(loggedIn)result.textContent=r.output;
- }catch(e){if(loggedIn)result.textContent='Операция не подтверждена. Проверьте на VPS командой mboxctl site caddy --shared.'}
+ }catch(e){
+   if(loggedIn)result.textContent=write?'Операция не подтверждена. Проверьте на VPS командой mboxctl site caddy --shared.':e.message;
+ }
  finally{siteBusy=false;siteControls()}
 }
 $('sharedCheck').onclick=()=>sharedRoute('shared-check');

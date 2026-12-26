@@ -40,7 +40,7 @@ When setting up GitHub Pages, use the resulting **site directory only** as the s
 
 ## Reviewed screenshots and publication
 
-Review all images at full resolution and remove personal data, links, addresses, QR codes, unrelated notifications and metadata. The Android gallery uses fourteen localized PNGs in `docs/assets/android-{en,ru}-*.png`. Only the files listed in `SCREENS` and the optional `docs/assets/admin.png` are copied alongside the launcher icon.
+Review all images at full resolution and remove personal data, links, addresses, QR codes, unrelated notifications and metadata. The Android gallery uses fourteen localized PNGs in `docs/assets/android-{en,ru}-*.png`. The Control Center gallery uses the demo screenshots in `docs/assets/admin-*.png`. The builder copies only files listed in `SCREENS` alongside the launcher icon.
 
 After the workflow is on the default branch, select GitHub Actions as the Pages source in the repository settings. When ready, run **Publish MBox handbook** manually on that branch. Only the generated site is uploaded. Pushing a commit, creating a tag or building an APK does not trigger this workflow.
 
@@ -48,6 +48,6 @@ After the workflow is on the default branch, select GitHub Actions as the Pages 
 
 Из корня проекта выполните команды раздела Standalone handbook. Откройте `http://127.0.0.1:8000/ru-index.html`. Для проверки достаточно Git, Python и Pandoc 3. Остановите просмотр сочетанием Ctrl+C.
 
-Перед коммитом проверьте изображения в полном размере. Уберите личные данные, ссылки, адреса, QR-коды, посторонние уведомления и метаданные. Галерея использует 14 файлов `docs/assets/android-{en,ru}-*.png`. Помимо иконки сборщик копирует только файлы из `SCREENS` и, при наличии, `docs/assets/admin.png`.
+Перед коммитом проверьте изображения в полном размере. Уберите личные данные, ссылки, адреса, QR-коды, посторонние уведомления и метаданные. Галерея использует 14 файлов `docs/assets/android-{en,ru}-*.png`. Для панели используйте демонстрационные снимки `docs/assets/admin-*.png`. Помимо иконки сборщик копирует только файлы из `SCREENS`.
 
 Для публикации после переноса изменений в основную ветку выберите GitHub Actions в настройках Pages и вручную запустите **Publish MBox handbook** на основной ветке. Публикуется только собранный сайт. Автоматической публикации при коммите или выпуске APK нет.

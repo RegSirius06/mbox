@@ -21,6 +21,7 @@ PAGES = {
     'GETTING_STARTED': ('android', 'Android settings', 'Настройки Android'),
     'ANDROID_SCREENS': ('screens', 'Android screens', 'Экраны Android'),
     'ADMIN': ('admin', 'Control Center', 'Веб-панель'),
+    'ADMIN_SCREENS': ('panel', 'Panel screenshots', 'Экраны панели'),
     'MBOXCTL_REFERENCE': ('cli', 'CLI commands', 'Команды CLI'),
     'NETWORK_DIAGNOSTICS': ('help', 'Troubleshooting', 'Диагностика'),
     'NETWORK_COMPATIBILITY': ('networks', 'Networks', 'Сети'),
@@ -49,6 +50,11 @@ SCREENS = {
     for lang in ('en', 'ru')
     for name in ('ready', 'connected', 'profiles', 'traffic', 'settings', 'tour', 'notification')
 }
+
+SCREENS.update(ROOT / 'docs/assets' / f'admin-{name}.png' for name in (
+    'overview', 'clients', 'client', 'quota', 'subscriptions', 'relay', 'config',
+    'relay-en', 'config-en', 'site', 'simulation',
+))
 
 
 def pandoc(src, fmt, dst):
@@ -97,6 +103,7 @@ STYLE = """
 @media(prefers-color-scheme:dark){:root{--bg:#102334;--fg:#ecf5fb;--accent:#66debf;--line:#406072;--soft:#1c3446}}
 *{box-sizing:border-box} body{margin:auto; max-width:74rem; padding:2rem; font:1.06rem/1.62 system-ui,sans-serif; background:var(--bg);color:var(--fg)}
 figure{margin:1rem 0}figure img{display:block;max-width:100%;max-height:34rem;height:auto;border:1px solid var(--line);border-radius:.6rem}figcaption{font-size:.92rem;margin-top:.4rem}
+.panel img{display:block;width:100%;height:auto;border-radius:.7rem;margin-top:.6rem}.panel p:has(img){margin-bottom:2.2rem}
 .screens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1.4rem}
 .screens>*{grid-column:1/-1;margin:0}.screens h1{margin-top:2rem}.screens p:has(img){grid-column:auto}.screens img{display:block;width:100%;border-radius:.7rem;margin-top:.5rem}
 .screens p:nth-last-child(-n+2):has(img){grid-column:1/-1;max-width:36rem}
@@ -130,14 +137,8 @@ def build(out, ref):
         title, body = data[source]
         ru = name.startswith('ru-')
         main_class = ' class="screens"' if source.stem == 'ANDROID_SCREENS' else ''
-        if source.stem == 'ADMIN':
-            path = ROOT / 'docs/assets/admin.png'
-            if path.is_file():
-                copy_png(path, out)
-                caption = 'Панель управления сервером' if ru else 'Server control panel'
-                figure = (f'<figure><a href="admin.png"><img src="admin.png" alt="{caption}"></a>'
-                          f'<figcaption>{caption}</figcaption></figure>')
-                body = body.replace('</h1>', '</h1>' + figure, 1)
+        if source.stem == 'ADMIN_SCREENS':
+            main_class = ' class="panel"'
         other = name[3:] if ru else 'ru-' + name
         nav, index = [], {}
         for p, file in ROUTES.items():

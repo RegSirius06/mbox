@@ -342,6 +342,28 @@ class OperationFailure(RuntimeError):
 
 def operation_error(key, stderr):
     err = (stderr or '').lower()
+    if key in ('check-caddy', 'shared-check'):
+        # Only fixed diagnostic text may leave the server. Never include stderr.
+        for marker, hint in (
+            ('shared route installed', 'Уже настроен общий маршрут. Выберите «Общий Caddy · проверить маршрут».'),
+            ('existing static or custom route', 'Есть собственные правила сайта. Для файлового сервера на порту 443 выберите «Общий Caddy · проверить маршрут».'),
+            ('run mboxctl site set first', 'На VPS нет начальной страницы сайта. Проверьте раздел «Сайт VPS».'),
+            ('select a bundled site first', 'Общий маршрут рассчитан на встроенный сайт. Проверьте выбор в разделе «Сайт VPS».'),
+            ('expected exactly one standalone', 'Не найден единственный отдельный блок домена. Проверьте структуру Caddyfile.'),
+            ('ambiguous origin block', 'Не удалось однозначно определить блок домена Origin в Caddyfile.'),
+            ('expected one https host', 'Для домена Origin нужен один HTTPS-маршрут на порту 443.'),
+            ('expected existing file server fallback', 'В конце маршрутов домена на порту 443 ожидается файловый сервер.'),
+            ('overlap with an existing route', 'Пути сайта пересекаются с действующим маршрутом. Проверьте правила вручную.'),
+            ('shared caddy site requires https port 443', 'Для общего маршрута нужен HTTPS на порту 443.'),
+            ('failed: systemctl is-active', 'Служба Caddy не активна. Проверьте её состояние на VPS.'),
+            ('failed: caddy adapt', 'Caddy не смог разобрать конфигурацию. Проверьте Caddyfile на VPS.'),
+            ('unsafe caddyfile', 'Проверьте файл Caddyfile, его владельца, права и размер.'),
+            ('site file differs from package', 'Файлы сайта отличаются от встроенной версии. Проверьте их перед изменением маршрута.'),
+        ):
+            if marker in err:
+                return 'Caddy · ' + hint
+        cmd = 'mboxctl site caddy' + (' --shared' if key == 'shared-check' else '')
+        return 'Проверка Caddy не завершена. Для диагностики на VPS выполните ' + cmd
     if key == 'cover-test':
         match = re.search(r'\[curl=([0-9]{1,3}) http=([0-9]{3})\]', err)
         if not match:
