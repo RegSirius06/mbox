@@ -1,7 +1,8 @@
-# MBox 1.0.0-rc.3 · prerelease
+# MBox 1.0.0
 
-Android 10+ ARM64, io.mbox.android, versionCode 17. The source candidate is not signed for distribution.
+Android 10+ ARM64, io.mbox.android, versionCode 18. Do not distribute an APK until the signer and hash have been verified.
 
+- QUIC recovery after sleep is faster. Time to the first application response depends on the device and network.
 - The admin panel adds compact client rows, search and an action menu. The VPS site tab switches between five bundled sites, verifies HTTPS and restores previous files. Use `mboxctl site caddy --shared` to check a shared Caddy host. Applying a route may disconnect WebSockets.
 - Settings now offers AUTO, QUIC only and HTTPS only independently of Active or Passive. Recovery Grace moved to Notifications. The single APK exports a state snapshot, Event Log, notification details and last probe RTT on request. The hidden menu is gone.
 - In AUTO + Active over HTTPS, QUIC probes target a 15-second interval. After 5 consecutive failures they pause for 30 minutes. A network change resets the pause. A failed HTTPS connection still triggers immediate recovery.
@@ -10,7 +11,7 @@ Android 10+ ARM64, io.mbox.android, versionCode 17. The source candidate is not 
 - Home opens local traffic statistics with app, network, transport and time filters, a chart and separate JSON export. Accounting samples useful TCP/UDP bytes crossing TUN and HEV on a verified path. Unknown socket owners stay unknown. End-to-end delivery and accuracy at handover need device checks.
 - Daily REG.RU full worker rotation defaults to 24 h from Origin upgrade after SSH and health checks. Existing preferences are preserved. HTTPS can be interrupted.
 - AUTO prefers authenticated QUIC within a shared 5 s probe window. Subscription v2 adds optional platform negotiation, denial reasons and per-Origin installation and traffic limits.
-- The RC2 MBD3, Noise, APTCP, DATAGRAM and STREAMS behavior and subscription v2 remain in place. MBD1/MBD2 are unsupported. The new Go test compares one witness to Lean. General refinement is unproved.
+- The existing MBD3, Noise, APTCP, DATAGRAM and STREAMS behavior and subscription v2 remain in place. MBD1/MBD2 are unsupported. The new Go test compares one witness to Lean. General refinement is unproved.
 
 ## Before distribution
 

@@ -2,11 +2,11 @@
 
 # MBox
 
-[Русский](README.ru.md) · [Download Android](https://github.com/RegSirius06/mbox/releases) · [Install a server](docs/FIRST_SERVER.md) · [Documentation](docs/README.md) · [Security](docs/LEAN.md)
+[Русский](README.ru.md) · [Download Android](https://github.com/RegSirius06/mbox/releases) · [Install a server](docs/FIRST_SERVER.md) · [Documentation](docs/README.md) · [Security](docs/LEAN.md) · [Android screens](docs/ANDROID_SCREENS.md)
 
 MBox is a self-hosted VPN for Android. Bring a subscription from an administrator you trust or run your own Linux server. The server operator manages accounts, routes and access. Installing the app alone does not give you a connection.
 
-**Source version 1.0.0-rc.3 · prerelease.** Choose a published APK matching your server. Check the release tag, signing certificate and SHA-256 before installing.
+**Source version 1.0.0.** Choose a published APK matching your server. Check the release tag, signing certificate and SHA-256 before installing.
 
 ## Start here
 

@@ -1,4 +1,4 @@
-# Справочник команд mboxctl — MBox 1.0.0-rc.3
+# Справочник команд mboxctl — MBox 1.0.0
 
 [English](../MBOXCTL_REFERENCE.md) · [Эксплуатация Origin](ORIGIN_OPERATIONS.md) · [Реализация](../../tools/mboxctl/mboxctl.py)
 
@@ -50,7 +50,7 @@
 | `mboxctl cover enable` / `disable` | Изменение настройки cover с перезапуском Origin |
 | `mboxctl cover simulate --hours 24 --seed 1` | Симуляция расписания cover, не развёртывание и не доказательство |
 
-У `init` также есть `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Не переинициализируйте сервер ради перехода на RC3. У `migrate legacy` есть необязательные переопределения public/Origin URL. Исходная конфигурация и runtime JSON различны; используйте штатные операции CLI вместо ручной правки сгенерированного JSON. После изменения проверьте настройки и требования конкретной операции к reload/restart; не перезапускайте все службы автоматически.
+У `init` также есть `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Не переинициализируйте сервер ради перехода на 1.0.0. У `migrate legacy` есть необязательные переопределения public/Origin URL. Исходная конфигурация и runtime JSON различны; используйте штатные операции CLI вместо ручной правки сгенерированного JSON. После изменения проверьте настройки и требования конкретной операции к reload/restart; не перезапускайте все службы автоматически.
 
 ### Параметры конфигурации и ограничения
 

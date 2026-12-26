@@ -39,7 +39,7 @@ Require exit status zero and `MBOX_RC2_LEAN_SOURCE_12_OK`. Compare the model has
 
 These are results about the pinned model. They do not establish correct code generation, implementation equivalence, leak freedom, server availability or safety of a particular deployment. [Scope and limitations](SECURITY.md)
 
-## Verification after RC3
+## Portable verification
 
 The portable Lean 4.19.0 replay succeeded for [revision b916b10](https://github.com/RegSirius06/mbox/commit/b916b109a5bafaaf6e20e87ae1b7979c77e53b53). All 24 tests passed. Regeneration reproduced 17 rules and 12 claims. Replay checked 34 modules and 77 axiom reports. The Go witness matched all 14 OPEN, BIND and RESUME events in order.
 

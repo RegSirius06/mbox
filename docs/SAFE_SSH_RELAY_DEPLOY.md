@@ -4,7 +4,7 @@ No relay redeployment is required by the client stabilization patch. Retain dry-
 
 > Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
 
-# Safe RC1 FastCGI deployment to shared hosting (SSH)
+# Safe FastCGI deployment to shared hosting (SSH)
 
 `mboxctl relay deploy` uses a staged server's actual `server.json` and its HMAC secret, **never** generates a new HMAC key and **never** silently deploys an old `/usr/local/lib/mbox/relay.fcgi` template. The caller must supply the verified relay ELF binary. The remote key, lock directory and rollback snapshots are kept outside the public webroot.
 
@@ -16,8 +16,8 @@ This command updates the FastCGI relay only. It does not modify Caddy, the origi
 - Python 3 on the shared host.
 - Existing webroot with a working FastCGI mapping.
 - A **separate real directory** outside the webroot, owned by the shared-host account, mode `0700`. Example: `/var/www/USER/data/mbox-stage-private`.
-- The RC1 origin running and its `server.json` referencing the correct HMAC secret.
-- The *verified* RC1 FastCGI relay binary present on the admin VPS.
+- The MBox origin running and its `server.json` referencing the correct HMAC secret.
+- The *verified* FastCGI relay binary present on the admin VPS.
 - `/etc/mbox/mbox.conf` identifying the same `base_path` and origin HTTPS URL used by the running frontend. The deployer fails closed if the staged origin uses a different `base_path`.
 
 ## Build a compatible relay

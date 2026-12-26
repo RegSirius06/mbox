@@ -1,17 +1,17 @@
-# Noise in MBox — RC2 protocol context
+# Noise in MBox — protocol context
 
 
-RC2 retains `Noise_NKpsk0_25519_AESGCM_SHA256` as the authenticated cryptographic carrier for MBD3. The current logical-session lifecycle adds BIND and RESUME binding above Noise. The detailed beta.2 derivation notes below are historical protocol background, not a complete RC2 specification or compatibility promise. See [RC2 theorem catalogue](../security/rc2/THEOREMS.md) and [formal architecture boundary](../security/rc2/ARCHITECTURE.md).
+MBox retains `Noise_NKpsk0_25519_AESGCM_SHA256` as the authenticated cryptographic carrier for MBD3. The current logical-session lifecycle adds BIND and RESUME binding above Noise. The detailed beta.2 derivation notes below are historical protocol background, not a complete current specification or compatibility promise. See [theorem catalogue](../security/rc2/THEOREMS.md) and [formal architecture boundary](../security/rc2/ARCHITECTURE.md).
 
-> **Historical beta.5.2 snapshot:** Android versionCode 14 and its acceptance status describe that beta build only. They are not RC2 release metadata. See [current RC2 status](STATUS.md).
+> **Historical beta.5.2 snapshot:** Android versionCode 14 and its acceptance status describe that beta build only. They are not current release metadata. See [current Release status](STATUS.md).
 
-The RC2 path uses Noise as the authenticated cryptographic carrier for MBD3. The beta-era MBD2 examples below are historical and do not imply an MBD2 fallback; RC2 rejects legacy MBD1/MBD2 OPEN.
+The current path uses Noise as the authenticated cryptographic carrier for MBD3. The beta-era MBD2 examples below are historical and do not imply an MBD2 fallback; MBox rejects legacy MBD1/MBD2 OPEN.
 
 > Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
 
-## Historical beta.2 cryptography background (not the RC2 compatibility contract)
+## Historical beta.2 cryptography background (not the current compatibility contract)
 
-> **Historical beta.4 note:** the old transport description below predates the RC2 MBD3 recovery architecture. Use [current architecture](ARCHITECTURE.md), [UDP](UDP.md) and [RC2 acceptance](STATUS.md) for current behaviour.
+> **Historical beta.4 note:** the old transport description below predates the MBD3 recovery architecture. Use [current architecture](ARCHITECTURE.md), [UDP](UDP.md) and [current acceptance](STATUS.md) for current behaviour.
 
 
 [Русская версия](ru/NOISE.md)

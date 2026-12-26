@@ -1,4 +1,4 @@
-# Repository tools — MBox 1.0.0-rc.3
+# Repository tools — MBox 1.0.0
 
 [Русский](ru/TOOLS_REFERENCE.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [CLI reference](MBOXCTL_REFERENCE.md)
 
@@ -45,9 +45,9 @@ This inventory distinguishes operator tools, development checks and historical e
 
 | Path | Purpose |
 |---|---|
-| `tools/build-release-apk.sh` | Single signed RC3 APK · [release engineering](ANDROID_RELEASE_ENGINEERING.md) |
+| `tools/build-release-apk.sh` | Single signed 1.0.0 APK · [release engineering](ANDROID_RELEASE_ENGINEERING.md) |
 | `tools/build-apk.sh` | Development APK build helper; do not treat output as published production |
-| `tools/build-beta5-production-apk.sh` | Historical-name wrapper; inspect current implementation; prefer release script for RC3 |
+| `tools/build-beta5-production-apk.sh` | Historical-name wrapper; inspect current implementation; prefer release script for 1.0.0 |
 | `tools/check-production-apk.sh` | Structure, production signer and manifest checks |
 | `tools/check-unsigned-apk.py` | Native libraries, DEX and export checks before and after signing |
 | `tools/check-release-docs.py` | Read-only release identity and active documentation/link gate |
@@ -64,8 +64,8 @@ Example read-only verification of prepared source and already-built production a
 git diff --check
 python3 tools/check-release-docs.py
 python3 tools/check-source-layout.py
-bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.3-android-arm64.apk
-(cd dist/release && sha256sum -c MBox-1.0.0-rc.3-android-arm64.apk.sha256)
+bash tools/check-production-apk.sh dist/release/MBox-1.0.0-android-arm64.apk
+(cd dist/release && sha256sum -c MBox-1.0.0-android-arm64.apk.sha256)
 ```
 
 Build the APK from the same clean reviewed source. The build script refuses to overwrite an existing artifact. Move previous APKs and their checksums to a private backup directory deliberately before rebuilding. Set `JAVA_HOME` to the required JDK, `ANDROID_HOME` to the SDK, and `MBOX_RELEASE_KEYSTORE`, `MBOX_RELEASE_KEY_ALIAS`, `MBOX_RELEASE_SIGNER_SHA256` to the publisher's externally stored keystore, alias and separately trusted certificate pin. Do not pass the keystore password on the command line.
@@ -80,11 +80,11 @@ Check the revision with `go version -m` on the extracted `lib/arm64-v8a/libmbox.
 
 | Path | Purpose |
 |---|---|
-| `tools/create-beta44-issues.sh` | Historical issue creation; mutates GitHub, do not rerun for RC2 |
-| `tools/prepare-beta44-prerelease.sh` | Historical release preparation; not the RC2 publication path |
+| `tools/create-beta44-issues.sh` | Historical issue creation; mutates GitHub, do not rerun for 1.0.0 |
+| `tools/prepare-beta44-prerelease.sh` | Historical release preparation; not the current publication path |
 | `tools/plan-beta5-routes.py` | Historical routing migration planning; inspect source before any use |
 | `security/check-linux.sh` | Reproducible Linux security/regression suite; use isolated lab |
 | `security/formal/replay.sh`, `replay.py` | Proof replay and evidence checks; [results](../security/formal/RESULTS.md) |
 | `security/formal/verify-local-relay.sh`, `verify.sh` | Formal model check scripts; read corresponding research documentation and requirements before executing |
 
-Historical reports are preserved, not rebranded as evidence for RC2. See [testing](TESTING.md) and [security overview](../security/README.md).
+Historical reports are preserved, not rebranded as evidence for 1.0.0. See [testing](TESTING.md) and [security overview](../security/README.md).

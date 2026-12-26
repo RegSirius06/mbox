@@ -2,7 +2,7 @@
 
 [Русский](ru/README.md) · [Project](../README.md) · [Android downloads](https://github.com/RegSirius06/mbox/releases)
 
-This guide follows source version 1.0.0-rc.3 (prerelease). For an installed server use the documentation at the matching Git tag.
+This guide follows source version 1.0.0. For an installed server use the documentation at the matching Git tag.
 
 ## Choose your starting point
 

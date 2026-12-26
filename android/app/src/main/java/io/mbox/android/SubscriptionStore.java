@@ -586,17 +586,20 @@ final class SubscriptionStore {
     static String summary(Context c) {
         List<String> list = ids(c);
         if (list.isEmpty()) return "";
+        int count = list.size();
+        String countEn = count + (count == 1 ? " subscription" : " subscriptions");
+        String countRu = count + (count == 1 ? " подписка" : count < 5 ? " подписки" : " подписок");
         String id = activeId(c);
         if (id.isEmpty()) return UiLanguage.text(c,
-                list.size() + " subscriptions · direct profile active",
-                list.size() + " подписок · активен прямой профиль");
+                countEn + " · direct profile active",
+                countRu + " · активен прямой профиль");
         if (quotaBlocked(c)) return quotaMessage(c);
         if (accountBlocked(c)) return UiLanguage.text(c, "Limits need verification", "Лимиты требуют проверки");
         try {
             JSONObject account = cached(c,id).optJSONObject("account");
             if (account == null) return UiLanguage.text(c,
-                    list.size() + " subscriptions · active selected",
-                    list.size() + " подписок · активная выбрана");
+                    countEn + " · active selected",
+                    countRu + " · активная выбрана");
             String expires = account.isNull("expires_at") ? "" : account.optString("expires_at", "");
             String usage = "";
             if (account.optInt("device_limit") > 0) usage += UiLanguage.text(c," · devices "," · устройств ")
@@ -616,10 +619,10 @@ final class SubscriptionStore {
             String limitEn = sessions == -1 ? "∞" : sessions == 0 ? "default" : String.valueOf(sessions);
             String limitRu = sessions == -1 ? "∞" : sessions == 0 ? "по умолчанию" : String.valueOf(sessions);
             return UiLanguage.text(c,
-                    list.size() + " subscriptions · sessions: " + limitEn + " · until " + (expires.isEmpty() ? "∞" : expires),
-                    list.size() + " подписок · сессии: " + limitRu + " · до " + (expires.isEmpty() ? "∞" : expires)) + usage;
+                    countEn + " · sessions: " + limitEn + " · until " + (expires.isEmpty() ? "∞" : expires),
+                    countRu + " · сессии: " + limitRu + " · до " + (expires.isEmpty() ? "∞" : expires)) + usage;
         } catch(Exception ignored) {
-            return UiLanguage.text(c, list.size() + " subscriptions", list.size() + " подписок");
+            return UiLanguage.text(c, countEn, countRu);
         }
     }
 }

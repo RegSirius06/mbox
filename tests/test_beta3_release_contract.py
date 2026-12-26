@@ -1,4 +1,4 @@
-"""Guard current RC2 documentation and release-artifact identity."""
+"""Guard current documentation and release-artifact identity."""
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -12,11 +12,11 @@ def test_release_does_not_package_debug_apk():
     assert 'app-debug.apk' not in script
 
 def test_release_notes_and_readmes_are_consistent():
-    assert (ROOT/'VERSION').read_text().strip() == '1.0.0-rc.3'
+    assert (ROOT/'VERSION').read_text().strip() == '1.0.0'
     # Active documentation must describe the current release.
     for filename in ('docs/README.md',
                      'docs/ru/README.md'):
-        assert '1.0.0-rc.3' in (ROOT / filename).read_text(), filename
+        assert '1.0.0' in (ROOT / filename).read_text(), filename
     for filename, target in (
         ('README.md', 'docs/README.md'),
         ('README.ru.md', 'docs/ru/README.md'),

@@ -1,9 +1,9 @@
-# Поддержка платформ и roadmap MBox — RC3 · 1.0.0-rc.3
+# Поддержка платформ и roadmap MBox — 1.0.0
 
-[English](../PLATFORM_ROADMAP.md) · [Архитектура](ARCHITECTURE.md) · [Состояние RC3](STATUS.md)
+[English](../PLATFORM_ROADMAP.md) · [Архитектура](ARCHITECTURE.md) · [Состояние 1.0.0](STATUS.md)
 
 
-## Что поставляется в выпуске RC3
+## Что поставляется в выпуске 1.0.0
 
 - **Android:** интегрированный пользовательский VPN-клиент ARM64, Android 10+, VpnService/TUN, HEV, MBD3, carrier QUIC/HTTPS и режимы UDP.
 - **Linux server:** Origin, CLI, необязательный relay и native QUIC gateway.
@@ -17,7 +17,7 @@
 - Нет пользовательского клиента macOS или iOS.
 - Нет production mesh-сети.
 
-Отдельная линия `develop/desktop` не является веткой релиза RC3. Не считайте работу в ней частью снимка исходников RC3, пока она явно не слита и не проверена.
+Отдельная линия `develop/desktop` не является веткой релиза 1.0.0. Не считайте работу в ней частью снимка исходников 1.0.0, пока она явно не слита и не проверена.
 
 ## Будущие направления разработки
 

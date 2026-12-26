@@ -46,7 +46,7 @@ def test_admin_preserves_api_and_no_live_regru_polling():
     assert 'data-mbox-tab="clients"' in ADMIN
     assert 'data-mbox-tab="subscriptions"' in ADMIN
     assert 'data-mbox-tab="diagnostics"' in ADMIN
-    assert 'CONTROL CENTER · rc.3' in ADMIN
+    assert 'CONTROL CENTER · 1.0.0' in ADMIN
     assert 'REG.RU · CPU / ресурсы' in ADMIN
     assert 'Не тарифная статистика REG.RU.' in ADMIN
     assert 'Автоматического опроса нет.' in ADMIN

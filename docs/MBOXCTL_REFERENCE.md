@@ -1,4 +1,4 @@
-# mboxctl command reference — MBox 1.0.0-rc.3
+# mboxctl command reference — MBox 1.0.0
 
 [Русский](ru/MBOXCTL_REFERENCE.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [Implementation](../tools/mboxctl/mboxctl.py)
 
@@ -50,7 +50,7 @@ For `relay bench`, select 1–500 requests, 1–20 requests per second, 1–16 c
 | `mboxctl cover enable` / `disable` | Change optional cover setting and restart Origin |
 | `mboxctl cover simulate --hours 24 --seed 1` | Simulate cover schedule; not a deployment or security proof |
 
-`init` also supports `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Do not reinitialize to upgrade to RC3; use the supported Origin upgrade procedure. `migrate legacy` optionally accepts public and Origin URL overrides. Source configuration and runtime JSON are different; use supported operator configuration commands and avoid hand-editing generated JSON. After a change, validate and follow the specific operation's reload/restart requirements; do not automatically restart every service.
+`init` also supports `--public-url`, `--origin-url`, `--base-path`, `--first-user`, `--listen`, `--upstream`, `--max-slots`, `--max-body-bytes`, `--relay-runtime-dir`. Do not reinitialize to upgrade to 1.0.0; use the supported Origin upgrade procedure. `migrate legacy` optionally accepts public and Origin URL overrides. Source configuration and runtime JSON are different; use supported operator configuration commands and avoid hand-editing generated JSON. After a change, validate and follow the specific operation's reload/restart requirements; do not automatically restart every service.
 
 ### Configuration keys and limits
 

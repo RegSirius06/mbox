@@ -44,7 +44,7 @@ def run_gate(tmp_path, signer_output, manifest_output, signer_exit=0, pinned=Tru
 
 
 SIGNATURE = 'Signer #1 certificate DN: CN=MBox Release, O=Example\nSigner #1 certificate SHA-256 digest: ' + 'a'*64
-MANIFEST = "package: name='io.mbox.android' versionCode='17' versionName='1.0.0-rc.3'"
+MANIFEST = "package: name='io.mbox.android' versionCode='18' versionName='1.0.0'"
 
 
 def test_accepted_signed_release(tmp_path):
@@ -103,8 +103,8 @@ def test_release_multiple_signers_rejected(tmp_path):
 
 
 def test_release_wrong_version_rejected(tmp_path):
-    assert "versionCode='17'" in MANIFEST
-    wrong_manifest = MANIFEST.replace("versionCode='17'", "versionCode='15'")
+    assert "versionCode='18'" in MANIFEST
+    wrong_manifest = MANIFEST.replace("versionCode='18'", "versionCode='15'")
     assert wrong_manifest != MANIFEST
     r = run_gate(tmp_path, SIGNATURE, wrong_manifest)
     assert r.returncode != 0
@@ -112,8 +112,8 @@ def test_release_wrong_version_rejected(tmp_path):
 
 
 def test_release_wrong_version_name_rejected(tmp_path):
-    assert "versionName='1.0.0-rc.3'" in MANIFEST
-    wrong_manifest = MANIFEST.replace("versionName='1.0.0-rc.3'", "versionName='1.0.0-beta.5.2'")
+    assert "versionName='1.0.0'" in MANIFEST
+    wrong_manifest = MANIFEST.replace("versionName='1.0.0'", "versionName='1.0.0-beta.5.2'")
     assert wrong_manifest != MANIFEST
     r = run_gate(tmp_path, SIGNATURE, wrong_manifest)
     assert r.returncode != 0

@@ -12,7 +12,8 @@ public final class ReleaseVersionHarness {
         String current = "1.0.0-beta.5.2";
         eq("Beta", ReleaseVersion.displayType(current));
         eq("RC", ReleaseVersion.displayType("1.0.0-rc.1"));
-        eq("Stable", ReleaseVersion.displayType("1.0.0"));
+        eq("stable", ReleaseVersion.displayType("1.0.0"));
+        eq("v1.0.0", ReleaseVersion.choose("1.0.0-rc.3", false, "v1.0.0", "v1.0.0-rc.3"));
         eq("v1.0.0-rc.1", ReleaseVersion.choose(current, false, null, "v1.0.0-rc.1"));
         eq("v1.0.0", ReleaseVersion.choose("1.0.0-rc.1", false, "v1.0.0", "v1.0.0-rc.2"));
         eq(null, ReleaseVersion.choose("1.0.0-rc.1", true, null, "v1.0.0-beta.5.2"));

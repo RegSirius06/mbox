@@ -1,4 +1,4 @@
-# Инструменты репозитория — MBox 1.0.0-rc.3
+# Инструменты репозитория — MBox 1.0.0
 
 [English](../TOOLS_REFERENCE.md) · [Эксплуатация Origin](ORIGIN_OPERATIONS.md) · [Справочник CLI](MBOXCTL_REFERENCE.md)
 
@@ -45,9 +45,9 @@
 
 | Путь | Назначение |
 |---|---|
-| `tools/build-release-apk.sh` | Один подписанный APK RC3 · [сборка](ANDROID_RELEASE_ENGINEERING.md) |
+| `tools/build-release-apk.sh` | Один подписанный APK 1.0.0 · [сборка](ANDROID_RELEASE_ENGINEERING.md) |
 | `tools/build-apk.sh` | Вспомогательная сборка APK; не считать автоматически публичным production |
-| `tools/build-beta5-production-apk.sh` | Обёртка с историческим именем; проверить реализацию, для RC3 использовать release-скрипт |
+| `tools/build-beta5-production-apk.sh` | Обёртка с историческим именем; проверить реализацию, для 1.0.0 использовать release-скрипт |
 | `tools/check-production-apk.sh` | Проверка структуры, production-подписи, manifest |
 | `tools/check-unsigned-apk.py` | Проверка библиотек, DEX и экспорта до и после подписи |
 | `tools/check-release-docs.py` | Read-only проверка идентичности релиза, текущих документов и ссылок |
@@ -64,8 +64,8 @@
 git diff --check
 python3 tools/check-release-docs.py
 python3 tools/check-source-layout.py
-bash tools/check-production-apk.sh dist/release/MBox-1.0.0-rc.3-android-arm64.apk
-(cd dist/release && sha256sum -c MBox-1.0.0-rc.3-android-arm64.apk.sha256)
+bash tools/check-production-apk.sh dist/release/MBox-1.0.0-android-arm64.apk
+(cd dist/release && sha256sum -c MBox-1.0.0-android-arm64.apk.sha256)
 ```
 
 Собирайте APK из одного чистого проверенного дерева. Скрипт отказывается перезаписывать существующий артефакт: при повторной сборке сначала перенесите старые APK и checksum-файлы в приватный каталог копий. Задайте `JAVA_HOME` для требуемого JDK, `ANDROID_HOME` для SDK, `MBOX_RELEASE_KEYSTORE`, `MBOX_RELEASE_KEY_ALIAS`, `MBOX_RELEASE_SIGNER_SHA256` для внешнего keystore издателя, alias и независимо сохранённого доверенного отпечатка сертификата. Не передавайте пароль keystore через аргументы командной строки.
@@ -80,11 +80,11 @@ bash tools/build-release-apk.sh
 
 | Путь | Назначение |
 |---|---|
-| `tools/create-beta44-issues.sh` | Историческое создание issues, меняет GitHub; не повторять для RC2 |
-| `tools/prepare-beta44-prerelease.sh` | Историческая подготовка выпуска, не способ публикации RC2 |
+| `tools/create-beta44-issues.sh` | Историческое создание issues, меняет GitHub; не повторять для 1.0.0 |
+| `tools/prepare-beta44-prerelease.sh` | Историческая подготовка выпуска, не способ публикации 1.0.0 |
 | `tools/plan-beta5-routes.py` | Историческое планирование миграции маршрутов, читать исходник |
 | `security/check-linux.sh` | Воспроизводимая проверка Linux и регрессий, только отдельный стенд |
 | `security/formal/replay.sh`, `replay.py` | Повтор доказательств и проверка артефактов; [результаты](../../security/formal/RESULTS.md) |
 | `security/formal/verify-local-relay.sh`, `verify.sh` | Проверки формальных моделей; сверить требования и исследовательскую документацию |
 
-Исторические отчёты сохранены, а не переименованы в доказательства для RC2. См. [тестирование](TESTING.md) и [обзор безопасности](../../security/README.ru.md).
+Исторические отчёты сохранены, а не переименованы в доказательства для 1.0.0. См. [тестирование](TESTING.md) и [обзор безопасности](../../security/README.ru.md).

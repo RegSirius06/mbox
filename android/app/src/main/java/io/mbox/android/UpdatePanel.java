@@ -139,8 +139,7 @@ final class UpdatePanel extends LinearLayout {
             footer.setText(UiLanguage.text(a, "Version unavailable", "Версия недоступна"));
         } else {
             String type = ReleaseVersion.displayType(version);
-            if ("Stable".equals(type)) type = UiLanguage.text(a, "Stable", "Стабильная");
-            else if ("Unknown".equals(type)) type = UiLanguage.text(a, "Unknown", "Неизвестно");
+            if ("Unknown".equals(type)) type = UiLanguage.text(a, "Unknown", "Неизвестно");
             footer.setText(version + " (" + type + ")");
         }
         content.addView(footer, new LinearLayout.LayoutParams(-1, -2));
@@ -152,8 +151,8 @@ final class UpdatePanel extends LinearLayout {
                 UiLanguage.text(a, "Participation in testing", "Участие в тестировании"),
                 UiLanguage.text(a, "Include prereleases", "Получать предварительные версии"),
                 UiLanguage.text(a,
-                        "Alpha, Beta and RC may contain bugs. Off prefers stable releases; prereleases are offered if no stable release exists.",
-                        "Alpha, Beta и RC могут содержать ошибки. Выкл. — предпочтение стабильных версий; если их нет, предлагаются предварительные."));
+                        "Prereleases may contain bugs. Off prefers stable releases; prereleases are offered if no stable release exists.",
+                        "Предварительные версии могут содержать ошибки. Выкл. — предпочтение стабильных версий; если их нет, предлагаются предварительные."));
         toggle.setChecked(ReleaseUpdates.beta(a));
         toggle.setOnCheckedChangeListener((button, checked) -> ReleaseUpdates.setBeta(a, checked));
     }

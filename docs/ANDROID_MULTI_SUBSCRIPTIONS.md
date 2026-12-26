@@ -1,9 +1,9 @@
-# Android profiles and subscriptions — RC3
+# Android profiles and subscriptions — 1.0.0
 
 
-This page describes the Android multi-profile and subscription workflows in MBox v1.0.0-rc.3.
+This page describes the Android multi-profile and subscription workflows in MBox v1.0.0.
 
-> **MBox v1.0.0-rc.3 — release candidate (prerelease), not stable.** Android `versionCode 17` is a package counter, not the product release version. [Acceptance status](STATUS.md).
+> **MBox v1.0.0.** Android `versionCode 18` is a package counter, not the product release version. [Acceptance status](STATUS.md).
 
 Subscription v2 and saved profiles remain compatible; protocol AUTO is local, independent of subscription and exit. Profile switching can interrupt existing flows.
 
@@ -14,7 +14,7 @@ Subscription v2 and saved profiles remain compatible; protocol AUTO is local, in
 
 Use Profiles to change location, add a direct connection or HTTPS subscription, view saved subscriptions and access advanced actions. One selected profile is active. Changing the selected profile can restart the VPN and interrupt connections; editing/deleting some items requires disconnecting. Refresh subscriptions after the server migration. A direct profile must have an explicit `egress_id`; obtain an updated link if it does not. Subscription v2 may contain several exit profiles; no flag metadata or universal flag support is promised. Never share subscription links or PSKs. See [user guide](GETTING_STARTED.md) and [server subscriptions](MBOX_SUBSCRIPTIONS.md).
 
-## RC3 settings
+## 1.0.0 settings
 
 Choose AUTO, QUIC only or HTTPS only in Settings. Changes apply on the next connection. Forced modes retry only the chosen transport. QUIC requires a configured gateway. Active maintains the connection in the background at potential battery and traffic cost. Passive works on demand. Notifications offers a Recovery Grace of 1, 5, 15 (default) or 30 minutes without a verified session. This delay controls the alert.
 

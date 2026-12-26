@@ -48,6 +48,7 @@ def test_home_version_footer_is_local():
     footer = panel.split('static void addVersionFooter(', 1)[1].split('static void addBetaToggle(', 1)[0]
     assert 'ReleaseUpdates.current(a)' in footer
     assert 'ReleaseVersion.displayType(version)' in footer
+    assert 'footer.setText(version + " (" + type + ")");' in footer
     assert 'maybeCheck(' not in footer and 'postDelayed(' not in footer
     assert 'setOnClickListener(' not in footer
 

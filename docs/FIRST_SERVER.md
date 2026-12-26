@@ -8,10 +8,10 @@ Use this path for a new Linux host. If you already run MBox, follow [Upgrade and
 
 Have SSH access with administrative privileges, systemd, Git and a working private SOCKS5 exit. Prepare DNS for the HTTPS names you control, a TLS frontend and a reachable client entry point. A separate shared-hosting relay is optional. The installer checks dependencies and can help install them on Ubuntu or Debian. It cannot provision DNS, an external exit or hosting for you.
 
-Select the same published [release](https://github.com/RegSirius06/mbox/releases) as your client. This example checks out the prerelease corresponding to this guide. Confirm the tag and revision against the release before running code as root.
+Select the same published [release](https://github.com/RegSirius06/mbox/releases) as your client. This example checks out the matching tag once published. Confirm the tag and revision against the release before running code as root.
 
 ```bash
-git clone --branch v1.0.0-rc.3 --single-branch https://github.com/RegSirius06/mbox.git
+git clone --branch v1.0.0 --single-branch https://github.com/RegSirius06/mbox.git
 cd mbox
 git rev-parse HEAD
 bash install.sh --check

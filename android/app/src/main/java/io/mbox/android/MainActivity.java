@@ -227,8 +227,8 @@ public class MainActivity extends Activity {
             buildUi();
             title = UiLanguage.text(this, "2/5 · Participation in testing", "2/5 · Участие в тестировании");
             body = UiLanguage.text(this,
-                    "Alpha, Beta and RC releases may contain bugs. When enabled, MBox includes prereleases in update checks. When disabled, stable releases are preferred; prereleases may still be offered if no stable release exists.",
-                    "В Alpha, Beta и RC возможны ошибки. При включении MBox учитывает предварительные версии. При выключении предпочтение отдаётся стабильным, но предварительные версии всё ещё могут предлагаться, если стабильных нет.");
+                    "Prereleases may contain bugs. When enabled, MBox includes prereleases in update checks. When disabled, stable releases are preferred; prereleases may still be offered if no stable release exists.",
+                    "В предварительных версиях возможны ошибки. При включении MBox учитывает предварительные версии. При выключении предпочтение отдаётся стабильным, но предварительные версии всё ещё могут предлагаться, если стабильных нет.");
         } else if (guideStep == 2) {
             buildUi();
             title = UiLanguage.text(this, "3/5 · Connection maintenance", "3/5 · Поддержание соединения");

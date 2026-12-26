@@ -4,7 +4,7 @@
 
 > Earlier examples and observations below belong to their described version; verify against current architecture and actual deployment.
 
-# Isolated origin staging (RC1 hardening)
+# Isolated origin staging (historical hardening)
 
 The production server currently listens on `127.0.0.1:18449`. For a staging
 origin on `127.0.0.1:18450`, keep independent configuration, credentials,

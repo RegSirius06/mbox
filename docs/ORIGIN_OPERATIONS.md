@@ -1,4 +1,4 @@
-# Origin operations handbook — MBox 1.0.0-rc.3
+# Origin operations handbook — MBox 1.0.0
 
 [Русский](ru/ORIGIN_OPERATIONS.md) · [Documentation](README.md) · [CLI reference](MBOXCTL_REFERENCE.md) · [Tools](TOOLS_REFERENCE.md)
 
@@ -7,7 +7,7 @@
 
 Origin is the trusted server endpoint of the MBox tunnel. It authenticates clients, manages logical MBD3 sessions and their physical carriers, enforces account/resource policy and forwards traffic to configured SOCKS5 exits. A FastCGI relay and a QUIC gateway are optional ingress components; neither is an exit or a trusted issuer of client credentials. An administrator-controlled Linux host, its OS and local egress are trusted. Do not expose administration or unauthenticated SOCKS listeners to the public network.
 
-RC3 retains the MBD3-only path and the hardened Noise/BIND/RESUME protocol integration introduced for RC1; it does not restore MBD1/MBD2 fallback. Do not infer compatibility with earlier beta clients from their MBD3 support. Update the client and Origin as a coordinated, tested pair. Preserve accounts, server key pair, PSKs, subscription tokens, explicit egress IDs and TLS trust unless independently rotating them. Wire generation, subscription JSON v2 and Android package/signing identity are separate version dimensions. The historical [RC1 migration guide](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC1_MBD3_ONLY.md) remains relevant to the beta-to-RC transition; see also [security](../security/README.md).
+1.0.0 retains the MBD3-only path and the hardened Noise/BIND/RESUME protocol integration introduced earlier; it does not restore MBD1/MBD2 fallback. Do not infer compatibility with earlier beta clients from their MBD3 support. Update the client and Origin as a coordinated, tested pair. Preserve accounts, server key pair, PSKs, subscription tokens, explicit egress IDs and TLS trust unless independently rotating them. Wire generation, subscription JSON v2 and Android package/signing identity are separate version dimensions. The historical [migration guide](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC1_MBD3_ONLY.md) remains relevant to the migration from beta builds; see also [security](../security/README.md).
 
 ## 2. Prerequisites and component inventory
 
@@ -30,7 +30,7 @@ Paths can be customized in an isolated installation. Inspect `systemctl show` an
 
 ## 3. Fresh installation on a new VPS
 
-Obtain the release source, verify the release identity, then run from the source directory on the VPS. For an unpublished candidate, use the reviewed commit rather than assuming a tag exists. The RC3 tag is not assumed to exist until publication; use the exact reviewed commit recorded by the release checklist. For example, on a fresh machine after publication:
+Obtain the release source, verify the release identity, then run from the source directory on the VPS. For an unpublished candidate, use the reviewed commit rather than assuming a tag exists. The 1.0.0 tag is not assumed to exist until publication; use the exact reviewed commit recorded by the release checklist. For example, on a fresh machine after publication:
 
 ```bash
 git clone https://github.com/RegSirius06/mbox.git mbox
@@ -73,7 +73,7 @@ sudo mboxctl resources
 sudo systemctl status mbox-server --no-pager
 ```
 
-Configure the local egress according to [SOCKS routing](SINGBOX.md), then install the admin/subscription service if wanted (section 6). Configure and validate public TLS/ingress using the dedicated guides: [shared hosting](REG_RU_SHARED_HOSTING.md), [native QUIC](../native-quic/README.md), [QUIC domain TLS](QUIC_DOMAIN_TLS.md), [TLS rotation](QUIC_TLS_ROTATION.md). Check each actual service, not just Origin. An unauthenticated relay probe returning 404 checks reachability only. Test a signed RC3 client with a valid profile and confirm the intended exit address. For recorded installer evidence, see [RC2 Origin installation acceptance](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_ORIGIN_INSTALL_ACCEPTANCE.md). A dependency preflight is not a successful clean installation test.
+Configure the local egress according to [SOCKS routing](SINGBOX.md), then install the admin/subscription service if wanted (section 6). Configure and validate public TLS/ingress using the dedicated guides: [shared hosting](REG_RU_SHARED_HOSTING.md), [native QUIC](../native-quic/README.md), [QUIC domain TLS](QUIC_DOMAIN_TLS.md), [TLS rotation](QUIC_TLS_ROTATION.md). Check each actual service, not just Origin. An unauthenticated relay probe returning 404 checks reachability only. Test a signed 1.0.0 client with a valid profile and confirm the intended exit address. For recorded installer evidence, see [Earlier Origin installation tests](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_ORIGIN_INSTALL_ACCEPTANCE.md). A dependency preflight is not a successful clean installation test.
 
 ## 4. Upgrading an existing deployment
 

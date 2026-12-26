@@ -19,6 +19,7 @@ PAGES = {
     'PERIODS': ('periods', 'Traffic & periods', 'Квоты и периоды'),
     'COMPATIBILITY': ('compatibility', 'Subscription API', 'API подписок'),
     'GETTING_STARTED': ('android', 'Android settings', 'Настройки Android'),
+    'ANDROID_SCREENS': ('screens', 'Android screens', 'Экраны Android'),
     'ADMIN': ('admin', 'Control Center', 'Веб-панель'),
     'MBOXCTL_REFERENCE': ('cli', 'CLI commands', 'Команды CLI'),
     'NETWORK_DIAGNOSTICS': ('help', 'Troubleshooting', 'Диагностика'),
@@ -42,6 +43,12 @@ ROUTES = {
     for key, item in PAGES.items() for lang in ('', 'ru')
 }
 LOGO = ROOT / 'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png'
+
+SCREENS = {
+    ROOT / 'docs/assets' / f'android-{lang}-{name}.png'
+    for lang in ('en', 'ru')
+    for name in ('ready', 'connected', 'profiles', 'traffic', 'settings', 'tour', 'notification')
+}
 
 
 def pandoc(src, fmt, dst):
@@ -77,7 +84,7 @@ def compile_page(source, ref):
         file = (source.parent / target.path).resolve(strict=True)
         rel = file.relative_to(ROOT).as_posix()
         web = f'https://github.com/RegSirius06/mbox/blob/{ref}/{quote(rel)}'
-        pair[0] = ROUTES.get(file, LOGO.name if file == LOGO else web)
+        pair[0] = ROUTES.get(file, file.name if file == LOGO or file in SCREENS else web)
         if target.fragment:
             pair[0] += '#' + target.fragment
     body = pandoc(json.dumps(ast), 'json', 'html5')
@@ -90,6 +97,9 @@ STYLE = """
 @media(prefers-color-scheme:dark){:root{--bg:#102334;--fg:#ecf5fb;--accent:#66debf;--line:#406072;--soft:#1c3446}}
 *{box-sizing:border-box} body{margin:auto; max-width:74rem; padding:2rem; font:1.06rem/1.62 system-ui,sans-serif; background:var(--bg);color:var(--fg)}
 figure{margin:1rem 0}figure img{display:block;max-width:100%;max-height:34rem;height:auto;border:1px solid var(--line);border-radius:.6rem}figcaption{font-size:.92rem;margin-top:.4rem}
+.screens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1.4rem}
+.screens>*{grid-column:1/-1;margin:0}.screens h1{margin-top:2rem}.screens p:has(img){grid-column:auto}.screens img{display:block;width:100%;border-radius:.7rem;margin-top:.5rem}
+.screens p:nth-last-child(-n+2):has(img){grid-column:1/-1;max-width:36rem}
 header,nav,main{min-width:0}header{display:flex;align-items:center;gap:.9rem;border-bottom:1px solid var(--line);padding-bottom:1rem}
 header b{font-size:1.4rem;margin-right:auto} .layout{display:grid;grid-template-columns:14rem minmax(0,1fr);gap:3rem}
 nav{padding:2rem 0}nav a, #results a{display:block;padding:.65rem;text-decoration:none} [aria-current=page]{background:var(--soft);border-left:3px solid var(--accent);font-weight:650}
@@ -102,29 +112,30 @@ input{margin-bottom:.7rem;padding:.6rem;width:100%;border:1px solid var(--line);
 """
 
 
+def copy_png(path, out):
+    if path.is_symlink() or not path.is_file() or not path.read_bytes().startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError(f'Expected a regular PNG file: {path}')
+    shutil.copyfile(path, out / path.name)
+
+
 def build(out, ref):
     data = {p: compile_page(p, ref) for p in ROUTES}
     for home in ('README.md', 'README.ru.md'):
         compile_page(ROOT / home, ref)
     shutil.copyfile(LOGO, out / LOGO.name)
     (out / 'style.css').write_text(STYLE, encoding='utf-8')
-    # Only these reviewed illustrations can enter the public site.
-    illustrations = {
-        'GETTING_STARTED': ('android.png', 'Android home screen', 'Главный экран Android'),
-        'ADMIN': ('admin.png', 'Server control panel', 'Панель управления сервером'),
-    }
+    for path in SCREENS:
+        copy_png(path, out)
     for source, name in ROUTES.items():
         title, body = data[source]
         ru = name.startswith('ru-')
-        if source.stem in illustrations:
-            image, en_caption, ru_caption = illustrations[source.stem]
-            path = ROOT / 'docs/assets' / image
+        main_class = ' class="screens"' if source.stem == 'ANDROID_SCREENS' else ''
+        if source.stem == 'ADMIN':
+            path = ROOT / 'docs/assets/admin.png'
             if path.is_file():
-                if path.is_symlink() or not path.read_bytes().startswith(b'\x89PNG\r\n\x1a\n'):
-                    raise ValueError(f'Expected a regular PNG file: {path}')
-                shutil.copyfile(path, out / image)
-                caption = ru_caption if ru else en_caption
-                figure = (f'<figure><a href="{image}"><img src="{image}" alt="{caption}"></a>'
+                copy_png(path, out)
+                caption = 'Панель управления сервером' if ru else 'Server control panel'
+                figure = (f'<figure><a href="admin.png"><img src="admin.png" alt="{caption}"></a>'
                           f'<figcaption>{caption}</figcaption></figure>')
                 body = body.replace('</h1>', '</h1>' + figure, 1)
         other = name[3:] if ru else 'ru-' + name
@@ -149,7 +160,7 @@ def build(out, ref):
 <header><img src="{LOGO.name}" width="46" height="46" alt=""><b>MBox</b><a href="{other}">{switch}</a>
 <a href="https://github.com/RegSirius06/mbox/tree/{ref}">GitHub</a></header>
 <div class="layout"><nav><input type="search" id="q" aria-label="{search}" placeholder="{search}">
-<div id="results" role="status"></div><details open><summary>{contents}</summary>{''.join(nav)}</details></nav><main>{body}</main></div>
+<div id="results" role="status"></div><details open><summary>{contents}</summary>{''.join(nav)}</details></nav><main{main_class}>{body}</main></div>
 <script>
 if (matchMedia('(max-width:760px)').matches) document.querySelector('nav details').open = false;
 const pages = {json.dumps(index, ensure_ascii=False).replace('<', '&lt;')};

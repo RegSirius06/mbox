@@ -1,4 +1,4 @@
-# MBox Android — RC3 source documentation
+# MBox Android — 1.0.0 source documentation
 
 [Русский](README.ru.md) · [User guide](../docs/GETTING_STARTED.md) · [Architecture](../docs/ARCHITECTURE.md) · [Release engineering](../docs/ANDROID_RELEASE_ENGINEERING.md)
 
@@ -9,10 +9,10 @@ Android is the integrated end-user VPN client in this source tree. The current p
 
 - Android 10+; ARM64 (`arm64-v8a`).
 - Application ID: `io.mbox.android`.
-- Product release identity: MBox `v1.0.0-rc.3`. Android `versionCode 17` is a monotonic package counter, not the product release version.
+- Product release identity: MBox `v1.0.0`. Android `versionCode 18` is a monotonic package counter, not the product release version.
 - Before distribution, verify the signed APK, package identity, embedded version, source revision and SHA-256.
 
-## RC3 behaviour
+## 1.0.0 behaviour
 
 The Android service owns VpnService/TUN, HEV and the local Go core. It verifies the authenticated MBD3 path before presenting the connected state. Manual and automatic recovery share one activation path; Active policy can prepare one dormant alternate carrier. Passive policy avoids periodic liveness maintenance while idle. Neither mode guarantees background execution or zero interruption.
 
@@ -20,4 +20,4 @@ Profiles and HTTPS subscriptions are managed in the application. The local Event
 
 ## Development checks
 
-The repository's CI runs Python, Go/race, native QUIC and Android build checks. Use [Testing](../docs/TESTING.md) and [RC3 acceptance](../docs/STATUS.md) for the recorded evidence and untested areas. Java 17 and the configured Android SDK/NDK are required for Android builds. Production signing material must remain outside Git.
+The repository's CI runs Python, Go/race, native QUIC and Android build checks. Use [Testing](../docs/TESTING.md) and [1.0.0 acceptance](../docs/STATUS.md) for the recorded evidence and untested areas. Java 17 and the configured Android SDK/NDK are required for Android builds. Production signing material must remain outside Git.

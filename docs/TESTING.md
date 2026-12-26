@@ -1,4 +1,4 @@
-# Testing — MBox 1.0.0-rc.3
+# Testing — MBox 1.0.0
 
 [Русский](ru/TESTING.md) · [Checklist](../RELEASE_CHECKLIST.md) · [Acceptance status](STATUS.md)
 
@@ -19,7 +19,7 @@ done
 
 Android builds require the configured Java/Android SDK/NDK environment. A successful CI build is not a signed production artifact. Verify the exact APK signer, package identity, versionName/versionCode, VCS revision and checksum separately.
 
-## RC2 evidence recorded
+## Earlier test results
 
 The merged PR CI run recorded 14 successful checks and two skipped `long-transport` jobs. Go tests/race, fuzz smoke, native QUIC, Python, Android and secret scan succeeded. The two skipped jobs do not establish long-duration transport/soak behaviour.
 
@@ -29,7 +29,7 @@ Lean v3.3 verification is separate from application CI. It checks the pinned sym
 
 Use controlled, authorized staging for carrier loss, QUIC/HTTPS failures, prolonged offline, sleep/Doze, process termination, manual stop/start, fresh install/upgrade/restore and explicit egress. Observe actual application traffic and packet captures, not only UI state transitions. Record the first useful application response, carrier path, RESUME decision, fresh-core transition and physical IPv4/IPv6/DNS/UDP traffic.
 
-The RC2 physical audit is mixed: some failover scenarios showed no direct user Internet traffic, while other scenarios showed direct DNS/TCP. The Origin installation test did not verify end-to-end egress because its test SOCKS5 upstream was unavailable. See [status](STATUS.md).
+The earlier physical audit is mixed: some failover scenarios showed no direct user Internet traffic, while other scenarios showed direct DNS/TCP. The Origin installation test did not verify end-to-end egress because its test SOCKS5 upstream was unavailable. See [status](STATUS.md).
 
 Never mark a skipped job or untested device scenario PASS. Do not claim a universal no-leak property from a unit test, CI result or symbolic proof.
 

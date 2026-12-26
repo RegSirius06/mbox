@@ -1,6 +1,6 @@
-# Architecture — MBox 1.0.0-rc.3
+# Architecture — MBox 1.0.0
 
-[Русский](ru/ARCHITECTURE.md) · [Security boundaries](SECURITY.md) · [RC2 formal architecture](../security/rc2/ARCHITECTURE.md)
+[Русский](ru/ARCHITECTURE.md) · [Security boundaries](SECURITY.md) · [Formal architecture](../security/rc2/ARCHITECTURE.md)
 
 
 ## Runtime path
@@ -45,12 +45,12 @@ The web Control Center is an Origin administration panel, not a browser VPN clie
 
 ## Platform scope
 
-Android is the integrated end-user VPN client in this source tree. Linux has server/relay and reusable Go components, including a limited direct HTTPS carrier path for desktop development; this branch is not a packaged desktop GUI client. Windows/macOS/iOS full-device clients are not delivered by this RC3 branch.
+Android is the integrated end-user VPN client in this source tree. Linux has server/relay and reusable Go components, including a limited direct HTTPS carrier path for desktop development; this branch is not a packaged desktop GUI client. Windows/macOS/iOS full-device clients are not delivered by this 1.0.0 branch.
 
 ## Non-goals and security limits
 
-MBD3 is not seamless multipath. There is no zero-downtime guarantee. `CONNECTED` does not prove that every application destination or exit is reachable. The formal study is not a computational cryptographic proof or Go/Android refinement. The physical Android audit has mixed results; see [RC2 physical audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md).
+MBD3 is not seamless multipath. There is no zero-downtime guarantee. `CONNECTED` does not prove that every application destination or exit is reachable. The formal study is not a computational cryptographic proof or Go/Android refinement. The physical Android audit has mixed results; see [Earlier device audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md).
 
-## RC3 accounting
+## 1.0.0 accounting
 
 A local datagram socket pair sits between TUN and HEV. After carrier generation verification, the client counts TCP/UDP payload at that boundary, using Android socket ownership. It cannot confirm delivery at Origin. Addresses are held in a bounded in-memory flow cache. SQLite retains time buckets, app package, transport, network and aggregate bytes. Device overhead needs measurement.

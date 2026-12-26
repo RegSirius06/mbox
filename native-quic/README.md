@@ -1,4 +1,4 @@
-# MBox native QUIC / HTTP3 — RC2 transport component
+# MBox native QUIC / HTTP3 — transport component
 
 [Русский](README.ru.md) · [Android](../android/README.md) · [Architecture](../docs/ARCHITECTURE.md) · [UDP](../docs/UDP.md)
 
@@ -21,4 +21,4 @@ go vet ./...
 go test -race -count=1 ./...
 ```
 
-Use the current [RC2 architecture](../docs/ARCHITECTURE.md), [UDP guide](../docs/UDP.md) and [TLS runbook](../docs/QUIC_TLS_ROTATION.md). The TLS runbook contains historical deployment context; verify certificates, CA/leaf trust and live gateway configuration on the actual host before operating it.
+Use the current [architecture](../docs/ARCHITECTURE.md), [UDP guide](../docs/UDP.md) and [TLS runbook](../docs/QUIC_TLS_ROTATION.md). The TLS runbook contains historical deployment context; verify certificates, CA/leaf trust and live gateway configuration on the actual host before operating it.

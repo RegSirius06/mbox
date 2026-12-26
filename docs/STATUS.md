@@ -1,8 +1,8 @@
-# MBox 1.0.0-rc.3 · release readiness
+# MBox 1.0.0 · release readiness
 
 [Testing](TESTING.md) · [Release criteria](../RELEASE_CHECKLIST.md)
 
-This development branch contains changes on top of the published candidate. A stable build is pending.
+Build 1.0.0 awaits signed APK and server upgrade checks before publication.
 
 - The operator confirmed completion of the 72-hour REG.RU trial. One Origin returned HTTP 200 after scheduled rotations on 21 and 22 December 2026. This result is specific to that installation.
 - Android force-stop exposed direct DNS traffic. Physical network coverage and migration checks were partial. Repeat Samsung sleep and wake on Wi-Fi and mobile data after the QUIC recovery changes.

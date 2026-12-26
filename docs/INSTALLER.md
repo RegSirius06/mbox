@@ -43,7 +43,7 @@ Choose **10**. Skip file replacement for routing changes only. Typing `SITE` ena
 
 With [billing periods](PERIODS.md), include MBOX_ACCESS_DIR in backups. Older Origin binaries cannot read version 2 records. Match data and software versions before rollback.
 
-## Coordinated Origin and QUIC upgrade before RC.4
+## Coordinated Origin and QUIC upgrade for 1.0.0
 
 Use this procedure on an existing installation with one active gateway, `mbox-quic.service` or `mbox-native-quic.service`, running `/usr/local/bin/mbox-native-quic`. Keep independent SSH access outside this VPN. Take a VPS snapshot or consistent state backups using the previous section. Allow disk space for builds and backups.
 

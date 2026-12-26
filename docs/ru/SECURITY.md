@@ -1,4 +1,4 @@
-# Границы безопасности MBox — RC3 · 1.0.0-rc.3
+# Границы безопасности MBox — 1.0.0
 
 [English](../SECURITY.md) · [Архитектура](ARCHITECTURE.md) · [Физический аудит Android](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/ru/RC2_PHYSICAL_LEAK_AUDIT.md) · [Формальные теоремы](../../security/rc2/THEOREMS.ru.md)
 
@@ -19,7 +19,7 @@ Android VpnService/TUN, HEV и защищённые gateway-сокеты про�
 
 ## Граница криптографического исследования
 
-Пакет Lean RC2 v3.3 проверяет двенадцать утверждений о закреплённой символической теории Noise/BIND/RESUME из 17 правил. Это не вычислительное доказательство безопасности, не независимый аудит и не проверенный refinement кода Go/Android. См. [каталог теорем](../../security/rc2/THEOREMS.ru.md), [границу архитектуры](../../security/rc2/ARCHITECTURE.ru.md) и [машинные свидетельства](../../security/rc2/evidence/v3.3/).
+Пакет Lean v3.3 проверяет двенадцать утверждений о закреплённой символической теории Noise/BIND/RESUME из 17 правил. Это не вычислительное доказательство безопасности, не независимый аудит и не проверенный refinement кода Go/Android. См. [каталог теорем](../../security/rc2/THEOREMS.ru.md), [границу архитектуры](../../security/rc2/ARCHITECTURE.ru.md) и [машинные свидетельства](../../security/rc2/evidence/v3.3/).
 
 Модель не доказывает безопасность настроенного SOCKS5-выхода, хоста администратора, ОС, канала provisioning, отсутствие физических утечек, доступность, неразличимость трафика или mesh-сеть.
 
@@ -32,4 +32,4 @@ Android VpnService/TUN, HEV и защищённые gateway-сокеты про�
 - Отдельно проверяйте настроенный egress и DNS policy.
 - Об эксплуатируемых уязвимостях сообщайте приватно; не публикуйте секреты и неочищенные журналы.
 
-См. [состояние приёмки RC2](STATUS.md), [физический аудит](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/ru/RC2_PHYSICAL_LEAK_AUDIT.md) и [исследование безопасности](../../security/README.ru.md).
+См. [состояние приёмки](STATUS.md), [физический аудит](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/ru/RC2_PHYSICAL_LEAK_AUDIT.md) и [исследование безопасности](../../security/README.ru.md).

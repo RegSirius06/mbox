@@ -54,8 +54,8 @@ def test_prerelease_switch_localization_and_existing_preference():
     panel = (SRC / 'main' / JAVA / 'UpdatePanel.java').read_text()
     assert '"Include prereleases", "Получать предварительные версии"' in panel
     assert '"Participation in testing", "Участие в тестировании"' in panel
-    assert 'Alpha, Beta and RC may contain bugs' in panel
-    assert 'Alpha, Beta и RC могут содержать ошибки' in panel
+    assert 'Prereleases may contain bugs' in panel
+    assert 'Предварительные версии могут содержать ошибки' in panel
     assert 'if (!ReleaseUpdates.production(a)) return;' in panel
     assert 'toggle.setChecked(ReleaseUpdates.beta(a))' in panel
     assert 'ReleaseUpdates.setBeta(a, checked)' in panel

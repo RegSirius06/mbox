@@ -4,8 +4,8 @@ set +x
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-[[ "$(cat VERSION)" == 1.0.0-rc.3 ]]
-apk=dist/release/MBox-1.0.0-rc.3-android-arm64.apk
+[[ "$(cat VERSION)" == 1.0.0 ]]
+apk=dist/release/MBox-1.0.0-android-arm64.apk
 
 android_env() {
   export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"
@@ -23,7 +23,7 @@ case "${1:-}" in
     go vet ./client ./server ./relay
     go test -race -count=1 ./...
     MBOX_MBD3_E2E=1 MBOX_MBD3_GATEWAYS=1 MBOX_MBD3_UDP=1 go test -race -count=1 -run '^TestMBD3HTTPIndependentSessions$' -timeout=3m ./server
-    echo RC3_VERIFY_OK
+    echo MBOX_VERIFY_OK
     ;;
   apk)
     android_env
@@ -98,5 +98,5 @@ case "${1:-}" in
     systemctl is-active --quiet mbox-relay-rotation.timer
     echo RELAY_CHECKS_OK
     ;;
-  *) echo 'Usage: bash tools/rc3-rollout.sh verify|apk|phone|origin|relay' >&2; exit 2 ;;
+  *) echo 'Usage: bash tools/rollout.sh verify|apk|phone|origin|relay' >&2; exit 2 ;;
 esac

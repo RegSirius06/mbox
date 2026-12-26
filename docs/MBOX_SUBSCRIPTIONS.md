@@ -1,11 +1,6 @@
-# Subscriptions — MBox 1.0.0-rc.3
+# Subscriptions — MBox 1.0.0
 
-
-Subscription JSON v2 remains a separate format version from MBD3 and the application release. RC3 requires explicit `transport.egress_id` and authenticated MBD3 OPEN. The source/build metadata caveat above applies to the app/CLI labels, not to the subscription JSON version.
-
-
-<!-- MBOX-RC1-DOCS -->
-> **1.0.0-rc.3 — release candidate (prerelease), not stable.** Android versionCode 17. [Acceptance status](STATUS.md).
+> **1.0.0.** Android versionCode 18. [Acceptance status](STATUS.md).
 
 [Русский](ru/MBOX_SUBSCRIPTIONS.md) · [Admin](ADMIN.md)
 
@@ -24,9 +19,9 @@ handle /mbox/sub/* {
 
 Do not strip the prefix with `handle_path`. Keep token-bearing URLs out of logs and analytics. Validate/reload Caddy separately. Check that an invalid token returns 404. The install command does not restart Origin/QUIC or modify Caddy. See [server setup](SERVER_QUICKSTART.md).
 
-## RC3 and first stable release contract
+## Stable release contract for 1.0.0
 
-MBox 1.0.0-rc.3 and 1.0.0 use MBD3 and subscription JSON v2. The embedded profile has its own version. Android sends `X-MBox-Versions: 2` and expects the integer 2 in `version`. No header selects plain v2. An explicit offer without a common version returns HTTP 406. Beta subscription v1 is retired. For a v1 cache, save the URL and confirm the trusted endpoint serves v2. Stop the VPN, remove only that v1 entry and reimport the verified URL. An in-place refresh requires a readable cache for identity checks.
+MBox 1.0.0 uses MBD3 and subscription JSON v2. The embedded profile has its own version. Android sends `X-MBox-Versions: 2` and expects the integer 2 in `version`. No header selects plain v2. An explicit offer without a common version returns HTTP 406. Beta subscription v1 is retired. For a v1 cache, save the URL and confirm the trusted endpoint serves v2. Stop the VPN, remove only that v1 entry and reimport the verified URL. An in-place refresh requires a readable cache for identity checks.
 
 Starting with 1.0.0, test each stable release with every earlier stable release in both directions. Old clients must receive compatible subscriptions from new servers and new clients must read old servers. Unknown optional fields may be ignored. Negotiate mandatory features explicitly. If a client cannot meet an access policy, explain the refusal and keep restrictions enforced. Prereleases are outside this guarantee.
 

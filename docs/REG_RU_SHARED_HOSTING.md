@@ -1,60 +1,24 @@
-# REG.RU shared-hosting frontend — MBox v1.0.0-rc.3
+# REG.RU shared hosting for MBox 1.0.0
 
+[Русский](ru/REG_RU_SHARED_HOSTING.md) · [Architecture](ARCHITECTURE.md) · [Release readiness](STATUS.md)
 
-[Русская версия](ru/REG_RU_SHARED_HOSTING.md) · [RC3 architecture](ARCHITECTURE.md) · [RC3 acceptance status](STATUS.md)
+Use **shared hosting without root access** for the site and the optional FastCGI HTTPS relay. The MBox Origin runs on a separate VPS. Run the `sudo mboxctl` commands below on the Origin.
 
-> **RC3 scope:** REG.RU shared hosting/FastCGI is an optional HTTPS ingress, not an Origin or egress. The provider controls CPU/process quotas. The RC3 Origin installation lab did not test a remote REG.RU deployment, and the project has not established a universally safe worker/concurrency level.
+> **Before paying**, confirm that the provider permits this use. [REG.RU's plan guide](https://help.reg.ru/support/hosting/zakaz-hostinga-rabota-s-uslugoy/sovety-po-vyboru-tarifa-hostinga) lists proxy services among its restrictions. Deploy the relay only where permitted. Buying VIP does not grant permission.
 
-## Current RC3 integration
+## Choose a plan
 
-FastCGI remains an optional HTTPS ingress and uses the MBD3 relay path. Remote REG.RU deployment, provider quota headroom and live traffic through a production shared-host account are outside the recorded RC3 acceptance. Keep worker rotation disabled unless separately validated. Do not infer remote deployment acceptance from a local relay build or self-check.
+- **Skip Хост-Лайт (Lite).** This deployment requires SSH. Also check that you can run a custom FastCGI handler and make outbound connections to the Origin.
+- **For a small group**, a standard plan with those features may suffice. Test concurrent connections and check process and CPU limits.
+- **For a large audience**, start with VIP and load-test before rollout. Disk space and advertised unlimited traffic do not predict concurrent capacity.
 
-## Historical provider and network observations
+## Choose a domain
 
-The plan-selection, domain-category, mobile allow-list and beta-era measurements below were collected during earlier test periods. They are retained as hypotheses and historical observations, not as current RC3 acceptance evidence. Re-check the provider's current contract, support policy, plan limits and actual account before deployment.
+We recommend `.ru` for a new setup. It had the lowest combined purchase and renewal cost when we compared options for this project. Check both prices before paying. You can keep an existing domain.
 
-> **Historical beta.4.4 risk note:** shared-host FastCGI CPU/worker exhaustion was identified as a high-priority operational risk. The frontend uses a provider CPU/process budget not controlled by MBox. Aggressive HTTPS polling, idle workers and parallel users can cause throttling or termination; safe concurrency was not measured or guaranteed. Relay self-check validates the binary, not CPU safety. QUIC DATAGRAM bypasses FastCGI and does not solve HTTPS frontend load. Never include credentials or full subscription URLs in issue reports.
+REG.RU may already require passport details and [identity verification](https://help.reg.ru/support/pravovyye-voprosy/personalnyye-dannyye/protsedura-identifikatsii-personalnykh-dannykh) for hosting. Check with the registrar for any additional requirements for a `.ru` administrator.
 
-## What this project expects
-
-The deployment tested by MBox uses **virtual/shared hosting at REG.RU** as the public HTTPS frontend. The FastCGI relay and ordinary decoy website live there; the MBox origin/server can be a separate VPS in Russia or elsewhere, and the final Internet exit can be another hop again.
-
-```text
-Android -> HTTPS -> REG.RU shared hosting/FastCGI -> MBox origin -> sing-box -> exit
-```
-
-Do not confuse this with a REG.RU VPS. The value of this topology is the ordinary shared-web-hosting frontend and its network placement.
-
-## Plan selection
-
-REG.RU currently separates Linux shared hosting into speed, economy and VIP groups. For MBox use a normal **speed-class** shared-hosting plan (`Хост-0`, `Хост-1`, `Хост-3` in current REG.RU documentation) rather than the smallest static-page-only economy plan. The reason is not storage: the relay benefits from normal dynamic/FastCGI-capable CPU/I/O headroom and predictable web-host behavior.
-
-REG.RU currently advertises unlimited traffic on shared-hosting plans. Treat that as provider-plan semantics, not as a mathematical/no-policy limit: their contract allows intervention when a nominally unlimited resource creates abnormal load or violates service rules. Unlike many CDN products, the plan is not presented as a simple per-GB egress allowance, but you must still obey current fair-use and acceptable-use rules.
-
-**Provider policy matters.** REG.RU help materials list proxy services among disallowed uses on shared hosting. This repository documents a technically tested frontend topology; it does not grant permission to violate provider terms. Before deployment, verify that your intended use is permitted by the current contract/support policy.
-
-## Identity verification
-
-Hosting customers can be required to complete provider identity verification. Complete it with accurate data. For `.ru/.рф/.su`, Russian rules effective from 2026-09-01 add mandatory administrator identification through ESIA for registration/renewal.
-
-A domain does not have to be registered at REG.RU merely to point at REG.RU shared hosting, but provider/registry identity rules still apply.
-
-## Domain choice and the MegaFon hypothesis
-
-A `.fun` domain has historically worked in the relevant restricted mode on MTS/T2 in this deployment class, while on MegaFon the `.fun` site itself has at times failed in an ordinary browser. That means at least one MegaFon failure mode can occur before MBox.
-
-The next useful test is therefore **not** to change Noise or invent more obfuscation. Put `.fun` and `.ru` hostnames on the same shared-host backend and compare them. A `.ru` name may be treated differently by an operator allow-list/category system, but that is only a hypothesis until measured.
-
-Keep as much as possible identical:
-
-- same shared-host account/webroot/backend;
-- same relay;
-- same origin;
-- same MBox paths;
-- same phone/APN/time window;
-- valid certificates for both hostnames.
-
-Then run the matrix in [`OPERATOR_TEST.md`](OPERATOR_TEST.md).
+**The tested `.fun` domain now works on MegaFon.** A DNS cache may have retained the old IP after an address change. The cause was never confirmed. This observation gives no reason to rule out the entire domain zone. [Check DNS after an address change](OPERATOR_TEST.md)
 
 ## Deploy the relay
 
@@ -65,7 +29,7 @@ sudo mboxctl relay bundle
 sudo mboxctl relay paths
 ```
 
-Deploy the RC3 relay bundle through the **secure SSH** workflow described in
+Deploy the 1.0.0 relay bundle through the **secure SSH** workflow described in
 [`SAFE_SSH_RELAY_DEPLOY.md`](SAFE_SSH_RELAY_DEPLOY.md). It requires explicit
 `--remote-private-dir`, `--origin-config` and `--relay-binary` inputs, and
 supports `--dry-run` and `relay rollback`. It never silently uses the old
@@ -107,9 +71,9 @@ the next request. An upload made manually with `scp` does **not** run this step;
 use `mboxctl relay deploy` for upgrades. In-flight HTTP requests on recycled
 workers may be interrupted; arrange a maintenance window for production.
 
-## Scheduled relay maintenance in RC3
+## Scheduled relay maintenance in 1.0.0
 
-Origin updates with a saved deployment profile and no prior schedule enable daily full rotation after SSH and health checks. Admin and relay-only installs only stage the timer. The RC2 two-field configuration keeps idle mode. Use the existing saved SSH deploy profile, a private key usable in batch mode and an independently verified host key in root's known_hosts. Never store a password in the profile. Check the URL in server.public_url. The SSH account needs Python with pidfd support, readable /proc and the rotatable relay binary with a valid configuration. Missing capabilities cause refusal.
+Origin updates with a saved deployment profile and no prior schedule enable daily full rotation after SSH and health checks. Admin and relay-only installs only stage the timer. The legacy two-field configuration keeps idle mode. Use the existing saved SSH deploy profile, a private key usable in batch mode and an independently verified host key in root's known_hosts. Never store a password in the profile. Check the URL in server.public_url. The SSH account needs Python with pidfd support, readable /proc and the rotatable relay binary with a valid configuration. Missing capabilities cause refusal.
 
 When the default Python lacks signal.pidfd_send_signal, the restricted key helper tries /usr/bin/python3.12. If os.pidfd_open is absent, it opens /proc/PID as a process descriptor, verifies signal 0 and checks for exit through that directory. If the required operations fail, rotation stops. Signals are never sent by numeric PID.
 
@@ -130,7 +94,7 @@ These commands illustrate separate choices. Restart is immediate even with the s
 One Origin coordinates deployment, rollback, profile changes and maintenance with a non-blocking lock. Do not schedule from multiple VPSs. The timer checks once a minute. Full cycles of 1–168 hours start at the last successful Origin update. Relay uploads preserve that anchor. An older installation without a recorded deploy uses first activation as its initial anchor. Skipped health checks, failed deploys and rollback do not advance it. The private schedule under /var/lib/mbox/relay-rotation survives reboot and catches up once. SSH preflight failure defers the operation. An uncertain reply after the operation is claimed requires inspection before a manual retry. Three failed HTTPS checks allow one recovery attempt, followed by at most three more checks. Review the unit journal and status fields, confirm independent QUIC and inspect real HTTPS traffic. The cause of the reported HTTP 500 is unconfirmed.
 
 
-## RC3 sites and background traffic
+## 1.0.0 sites and background traffic
 
 A fresh installation offers `nebosvod`, `pulse`, `duet`, `pigment` and `takt`. Enter draws once from all five. Set `MBOX_SITE` to skip this selection. Upgrades preserve the installed site. Duet uses a direct browser connection and Pulse can display only information available to the browser.
 

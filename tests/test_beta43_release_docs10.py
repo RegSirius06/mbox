@@ -1,13 +1,13 @@
-"""Historical test filename: active release is RC3."""
+"""Historical test filename: active release is 1.0.0."""
 from pathlib import Path
 import importlib.util
 ROOT=Path(__file__).resolve().parents[1]
 
 def test_release_docs10_version_and_paired_entrypoints():
-    assert (ROOT/'VERSION').read_text().strip()=='1.0.0-rc.3'
+    assert (ROOT/'VERSION').read_text().strip()=='1.0.0'
     for name in ('README','RELEASE_NOTES','RELEASE_CHECKLIST','CHANGELOG'):
-        assert '1.0.0-rc.3' in (ROOT/f'{name}.md').read_text()
-        assert '1.0.0-rc.3' in (ROOT/f'{name}.ru.md').read_text()
+        assert '1.0.0' in (ROOT/f'{name}.md').read_text()
+        assert '1.0.0' in (ROOT/f'{name}.ru.md').read_text()
     for p in ('docs/GETTING_STARTED.md','docs/ru/GETTING_STARTED.md',
               'docs/SERVER_QUICKSTART.md','docs/ru/SERVER_QUICKSTART.md'):
         assert (ROOT/p).is_file()
@@ -17,8 +17,8 @@ def test_release_docs10_does_not_claim_completed_metrics():
     b=(ROOT/'RELEASE_NOTES.ru.md').read_text()
     assert 'CPU' in a and 'CPU' in b
     assert 'not' in a and 'не' in b
-    assert 'versionCode 17' in a and 'versionCode 17' in b
-    assert '1.0.0-rc.3' in a and '1.0.0-rc.3' in b  # working release gate
+    assert 'versionCode 18' in a and 'versionCode 18' in b
+    assert '1.0.0' in a and '1.0.0' in b  # working release gate
 
 def test_release_docs10_checker_is_read_only_and_passes():
     p=ROOT/'tools/check-release-docs.py'

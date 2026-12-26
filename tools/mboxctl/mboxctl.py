@@ -3094,7 +3094,7 @@ def make_parser():
         if op in ('relay', 'relay-rollback'):
             q.add_argument('--apply', action='store_true')
         q.set_defaults(func=site_command, theme=None)
-    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0-rc.3"))
+    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0"))
     return p
 
 

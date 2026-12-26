@@ -2,7 +2,7 @@
 
 [Handbook](README.md) · [Русский](ru/PERIODS.md)
 
-Development feature. Upgrade Origin, mboxctl, issuer and web panel together. Published RC3 supports a lifetime cap. New schedules are opt-in and require an updated Origin.
+Development feature. Upgrade Origin, mboxctl, issuer and web panel together. Published 1.0.0 supports a lifetime cap. New schedules are opt-in and require an updated Origin.
 
 ## One account
 
