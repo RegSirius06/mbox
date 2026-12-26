@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -108,6 +109,9 @@ func TestBoundedAndURLValidation(t *testing.T) {
 }
 
 func TestReadSecretAllowsMBoxPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permissions")
+	}
 	path := filepath.Join(t.TempDir(), "origin-hmac.key")
 	key := bytes.Repeat([]byte{0xa5}, 32)
 	if err := os.WriteFile(path, []byte(hex.EncodeToString(key)+"\n"), 0600); err != nil {

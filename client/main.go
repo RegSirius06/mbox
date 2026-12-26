@@ -6,7 +6,6 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"runtime"
 	"syscall"
 )
 
@@ -15,17 +14,9 @@ var coreBuild = "unknown" // injected by Android build-core.sh
 func main() {
 	log.Printf("NET stage=PROCESS code=CORE_BUILD %s", coreBuild)
 	// Register before the first handshake so an early wake signal cannot terminate startup.
-	probeSigCh := make(chan os.Signal, 1)
-	signal.Notify(probeSigCh, syscall.SIGUSR1)
-	if runtime.GOOS == "android" {
-		signal.Notify(probeSigCh, syscall.SIGWINCH)
-	}
+	probeSigCh, reconnectSigCh, pathsSigCh := controlSignals()
 	defer signal.Stop(probeSigCh)
-	reconnectSigCh := make(chan os.Signal, 1)
-	signal.Notify(reconnectSigCh, syscall.SIGUSR2)
 	defer signal.Stop(reconnectSigCh)
-	pathsSigCh := make(chan os.Signal, 1)
-	signal.Notify(pathsSigCh, syscall.SIGHUP)
 	defer signal.Stop(pathsSigCh)
 	if err := loadRuntimeConfig(runtimeConfigPath("/etc/mbox/client.json")); err != nil {
 		logCoreFailure(coreFailure{"CONFIG", err})
@@ -77,7 +68,7 @@ func main() {
 		for {
 			select {
 			case sig := <-probeSigCh:
-				if sig == syscall.SIGWINCH {
+				if isSuspendWake(sig) {
 					t.wakeAfterSuspend()
 				}
 				t.recoveryWake.Store(true)
