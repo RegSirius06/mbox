@@ -52,7 +52,7 @@ def test_gitleaks_fixture_allowlist_is_narrow_and_default_rules_remain():
     quic_fixture = config['rules'][0]['allowlists'][1]
     assert quic_fixture['condition'] == 'AND'
     assert quic_fixture['regexTarget'] == 'secret'
-    assert quic_fixture['paths'] == [r'^native-quic/protected_dial_test\.go$']
+    assert quic_fixture['paths'] == [r'^native-quic/(protected_dial|protect_unix)_test\.go$']
     assert quic_fixture['regexes'] == [r'^0123456789abcdef0123456789abcdef$']
 
     # Exact, file-scoped Lean mathematical annotation exception.
