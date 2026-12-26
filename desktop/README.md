@@ -1,4 +1,4 @@
-# MBox Desktop — Linux system VPN lab (1.1.0-alpha.1-dev)
+# MBox Desktop — Linux system VPN lab (1.1.0-alpha.1)
 
 Experimental, not a release or a proven kill switch. Start from the local console of a disposable Arch/Ubuntu VM with a snapshot; do not activate over SSH or on the Proxmox host. Host output is captured; forwarded VM/container traffic, DHCP renewal, suspend, captive portals, competing VPNs/firewalls and boot persistence have not been validated. Physical carriers are IPv4-only in this milestone; inner IPv4/IPv6 are configured, not verified end to end. Do not use for sensitive production traffic yet.
 

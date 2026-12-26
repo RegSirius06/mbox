@@ -15,7 +15,7 @@ import (
 )
 
 const unit = "mbox-desktop.target"
-const version = "1.1.0-alpha.1-dev"
+const version = "1.1.0-alpha.1"
 
 type state struct {
 	Active string `json:"active_state"`
