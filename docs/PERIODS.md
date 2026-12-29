@@ -2,7 +2,7 @@
 
 [Handbook](README.md) · [Русский](ru/PERIODS.md)
 
-Development feature. Upgrade Origin, mboxctl, issuer and web panel together. Published 1.0.0 supports a lifetime cap. New schedules are opt-in and require an updated Origin.
+MBox 1.0.1 supports a lifetime cap or recurring billing periods. Upgrade Origin, mboxctl, the subscription service and the panel together. Existing users keep their current settings until you enable a schedule.
 
 ## One account
 

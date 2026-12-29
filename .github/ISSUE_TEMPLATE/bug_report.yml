@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: MBox version / Версия
-      placeholder: "1.0.0 (stable)"
+      placeholder: "1.0.1 (stable)"
     validations:
       required: true
   - type: dropdown

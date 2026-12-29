@@ -23,7 +23,7 @@ The panel is not a replacement for the full `mboxctl` CLI. Some operations remai
 
 ## Find an mboxctl command in the panel
 
-This table covers the 1.0.1 development branch. It uses the Russian tab labels displayed in the panel. It maps actions and option differences. Host acceptance is still pending.
+This table maps the Russian labels in Control Center 1.0.1 to CLI commands and explains where the options differ.
 
 **Отозвать доступ** disables the account and marks it revoked. Its key and links are retained. **Включить** clears the flag, so existing credentials may work again. **Отозвать подписки** revokes subscription links separately. A previously issued profile may still work.
 

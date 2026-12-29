@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.1 · unreleased
+## 1.0.1
 
 - Android retries session opening with backoff after HTTP 503 and shows the status in connection history. Account and traffic restrictions remain enforced.
 - New connections wait for a usable network during suspension. On return of the same network, Android asks the live core to check the session. Stop allows up to two seconds for shutdown.

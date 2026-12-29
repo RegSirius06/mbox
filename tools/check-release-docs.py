@@ -36,8 +36,8 @@ REQUIRED = [
     ('README.md', 'DATAGRAM'), ('README.ru.md', 'DATAGRAM'),
     ('RELEASE_NOTES.md', 'REG.RU'), ('RELEASE_NOTES.ru.md', 'REG.RU'),
     ('docs/ARCHITECTURE.md', 'MBD2'), ('docs/ru/ARCHITECTURE.md', 'MBD2'),
-    ('docs/GITHUB_RELEASE_BODY.md', 'PENDING_SIGNED_APK_SHA256'),
-    ('docs/ru/GITHUB_RELEASE_BODY.md', 'PENDING_SIGNED_APK_SHA256'),
+    ('docs/GITHUB_RELEASE_BODY.md', 'MBox-1.0.1-android-arm64.apk'),
+    ('docs/ru/GITHUB_RELEASE_BODY.md', 'MBox-1.0.1-android-arm64.apk'),
 ]
 
 def fail(message):
@@ -62,6 +62,18 @@ def check():
     admin = (ROOT/'tools/mbox-admin/index.html').read_text()
     for marker in ('CONTROL CENTER · 1.0.1', 'class="quiet">1.0.1</span>'):
         if marker not in admin: ok = fail('outdated admin label: '+marker)
+    for lang, suffix in (('', '.md'), ('ru/', '.ru.md')):
+        notes = (ROOT / ('RELEASE_NOTES' + suffix)).read_text()
+        body = (ROOT / 'docs' / lang / 'GITHUB_RELEASE_BODY.md').read_text()
+        if notes != body or not body.startswith(f'# MBox v{VERSION}\n') or 'PENDING_' in body:
+            ok = fail('release notes mismatch or placeholder: ' + lang)
+        for guide in ('SERVER_QUICKSTART', 'ORIGIN_OPERATIONS'):
+            if f'git checkout --detach refs/tags/v{VERSION}\n' not in (ROOT / 'docs' / lang / (guide+'.md')).read_text():
+                ok = fail('wrong checkout in ' + lang + guide)
+    for rel in ('.github/ISSUE_TEMPLATE/bug_report.yml', '.github/DISCUSSION_TEMPLATE/q-a.yml',
+                'docs/COMMUNITY.md', 'docs/ru/COMMUNITY.md'):
+        if VERSION not in (ROOT / rel).read_text():
+            ok = fail('stale version example: ' + rel)
     for rel in ACTIVE + HANDBOOK:
         p=ROOT/rel
         if not p.is_file(): ok=fail('missing active doc: '+rel); continue

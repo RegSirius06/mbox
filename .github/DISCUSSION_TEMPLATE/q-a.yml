@@ -16,7 +16,7 @@ body:
     id: environment
     attributes:
       label: Версии MBox и системы / MBox and OS versions
-      placeholder: "MBox 1.0.0 · Android 15 · Wi-Fi · AUTO"
+      placeholder: "MBox 1.0.1 · Android 15 · Wi-Fi · AUTO"
   - type: textarea
     id: tried
     attributes:

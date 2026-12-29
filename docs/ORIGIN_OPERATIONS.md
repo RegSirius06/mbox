@@ -30,15 +30,16 @@ Paths can be customized in an isolated installation. Inspect `systemctl show` an
 
 ## 3. Fresh installation on a new VPS
 
-Obtain the release source, verify the release identity, then run from the source directory on the VPS. For an unpublished candidate, use the reviewed commit rather than assuming a tag exists. The 1.0.1 tag is not assumed to exist until publication; use the exact reviewed commit recorded by the release checklist. For example, on a fresh machine after publication:
+Use tag `v1.0.1` and compare the commit SHA with the [release notes](https://github.com/RegSirius06/mbox/releases/tag/v1.0.1).
 
 ```bash
 git clone https://github.com/RegSirius06/mbox.git mbox
 cd mbox
-git checkout --detach ebbb5a9e6e657f11d6271e8b4d1001dcccb7590c
+git checkout --detach refs/tags/v1.0.1
+git rev-parse HEAD
 ```
 
-Before publication use a trusted exact commit instead of the tag (ordinary clone, then `git checkout --detach COMMIT`). If transferring source from a workstation, transfer the full selected commit tree including local Go modules and `third_party`, not just `install.sh` or `server/`. Do not include signing keys, local config, working credentials or built artifacts in a source archive.
+If transferring source from a workstation, transfer the full selected commit tree including local Go modules and `third_party`, not just `install.sh` or `server/`. Do not include signing keys, local config, working credentials or built artifacts in a source archive.
 
 ```bash
 cat VERSION

@@ -11,7 +11,7 @@
 - [ ] Verify traffic totals, filters, clear, both private exports and CPU, latency, memory and battery against the previous build.
 - [ ] Build matched Origin, QUIC and relay. Disclose the limits of migration testing (#67). Back up before any upgrade.
 - [ ] Verify rotation status and dry run in the panel. Check issuance, refresh, quotas and recovery with a separate v2 test subscription.
-- [ ] Check bilingual notes and replace all pending fields. Attach only verified files and checksums, recording their source revision. Publish v1.0.1 only after acceptance. Never overwrite published assets.
+- [ ] Verify both sets of notes, commit SHA, APK SHA-256 and signing certificate fingerprint. Attach only verified files and checksums, recording their source revision. Publish v1.0.1 only after acceptance. Never overwrite published assets.
 
 ## Hosting acceptance
 

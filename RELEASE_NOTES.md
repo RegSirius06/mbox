@@ -8,6 +8,10 @@ Android 10+ ARM64, `io.mbox.android`, versionCode 19. MBD3 and subscription v2 r
 - Under load the gateway and Origin protect slots for opening and closing sessions. Restarting Origin via mboxctl restores previously active QUIC gateways. New counters show pressure and admission failures.
 - The client and Origin flush queued TCP data before closing a stream. REG.RU idle rotation waits for the FastCGI response to finish. Relay settings can be changed in the panel or CLI without restarting Origin.
 
-## Before publication
+## Upgrading
 
-The signed APK, in-place upgrade from v1.0.0 and recovery after a call on Samsung have not been verified. Compatibility, CPU, battery and throughput checks remain pending. Earlier Android 13 testing showed direct DNS traffic during force-stop. Full REG.RU rotation can still interrupt HTTPS. Check Origin configuration, backup and rollback before upgrading. Verify the signing certificate and final APK SHA-256.
+Install `MBox-1.0.1-android-arm64.apk` over v1.0.0. Both mixed client and server version pairs connected successfully with existing profiles. Back up your installation and update both Origin and the QUIC gateway for all server fixes. A restart interrupts active connections. Update the REG.RU relay separately.
+
+## Limitations
+
+Recovery after a Samsung phone call and changes in CPU use, throughput and battery life have not been verified on physical devices. Earlier Android 13 tests showed direct DNS traffic during force-stop. Full REG.RU rotation can interrupt HTTPS.

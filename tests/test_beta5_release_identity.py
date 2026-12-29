@@ -17,10 +17,11 @@ def test_current_version_is_stable_everywhere():
     assert "versionCode='19' versionName='1.0.1'" in gate
     assert "versionCode='11'" not in gate
 
-def test_release_docs_are_marked_as_unpublished_and_gated():
+def test_stable_release_docs_and_version_gate():
     for p in ('CHANGELOG.md','CHANGELOG.ru.md'):
         assert (ROOT/p).is_file()
-        assert 'unreleased' in (ROOT/p).read_text() or 'в разработке' in (ROOT/p).read_text()
+        headings = [line for line in (ROOT/p).read_text().splitlines() if line.startswith('## ')]
+        assert headings[:2] == ['## 1.0.1', '## 1.0.0']
     spec=importlib.util.spec_from_file_location('release_docs',ROOT/'tools/check-release-docs.py')
     obj=importlib.util.module_from_spec(spec);spec.loader.exec_module(obj)
     assert obj.check()==0
