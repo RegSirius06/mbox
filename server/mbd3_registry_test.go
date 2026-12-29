@@ -51,7 +51,7 @@ func TestMBD3ResumeAuthorizationAndGeneration(t *testing.T) {
 			t.Fatalf("accepted wrong %s", field)
 		}
 	}
-	a := &session{mbd3: m, mbd3CarrierID: "a", mbd3Generation: 1}
+	a := &session{mbd3: m, mbd3CarrierID: "a", mbd3Generation: 1, done: make(chan struct{})}
 	b := &session{mbd3: m, mbd3CarrierID: "b", mbd3Generation: 2}
 	sessionsMu.Lock()
 	sessions["a"], sessions["b"] = a, b

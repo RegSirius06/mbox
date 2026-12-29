@@ -3,6 +3,7 @@ from contextlib import nullcontext
 import hashlib
 import hmac
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -43,6 +44,35 @@ class TestStack(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 stack.origin_get(cfg, "/metrics")
             self.assertEqual(http.call_count, 2)
+
+    def test_status_reports_only_available_numeric_counters(self):
+        cfg = '{"transport":{"upstream":"127.0.0.1:2080"}}'
+        data = b'{"open_buffer_rejects":2,"logical_origins":6,"queued_bytes":false,"other":42}'
+        with patch.object(stack, "check_process"), patch.object(stack.Path, "read_text", return_value=cfg), \
+                patch.object(stack.socket, "create_connection"), \
+                patch.object(stack, "origin_get", side_effect=[b"ready", data]), patch("builtins.print") as printer:
+            stack.origin_check()
+        printer.assert_called_once_with("ORIGIN_READY", {"open_buffer_rejects": 2, "logical_origins": 6}, flush=True)
+
+    def test_updated_origin_requires_numeric_resource_counters(self):
+        cfg = '{"transport":{"upstream":"127.0.0.1:2080"}}'
+        counters = ("down_budget_waits", "origin_nonce_capacity_rejects", "reduced_buffer_opens",
+                    "queue_budget_rejects", "aptcp_reserved_bytes", "queue_limit_bytes",
+                    "replay_bytes", "origin_replay_entries")
+        data = dict.fromkeys(stack.COUNTERS, 0)
+        with patch.object(stack, "check_process"), patch.object(stack.Path, "read_text", return_value=cfg), \
+                patch.object(stack.socket, "create_connection"), patch.object(stack, "origin_get") as get, \
+                patch("builtins.print") as printer:
+            get.side_effect = [b"ready", json.dumps(data).encode()]
+            stack.origin_check(updated=True)
+            printer.assert_called_once_with("ORIGIN_READY", data, flush=True)
+            for name in counters:
+                incomplete = data.copy()
+                del incomplete[name]
+                for bad in (incomplete, dict(incomplete, **{name: False})):
+                    get.side_effect = [b"ready", json.dumps(bad).encode()]
+                    with self.assertRaisesRegex(RuntimeError, "counters unavailable"):
+                        stack.origin_check(updated=True)
 
     def test_gateway_rollback_on_failed_check(self):
         with patch.object(stack, "replace_binary") as swap, patch.object(stack, "run") as run, \

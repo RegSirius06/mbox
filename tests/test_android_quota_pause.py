@@ -27,11 +27,30 @@ class Replay {
     public static void main(String[] args) {
         QuotaRetry retry = new QuotaRetry();
         Mbd3EventDiagnostics p = parser(retry);
+        for (int i=0;i<38;i++) {
+            // One losing path must not veto an authenticated winner that later gets a 503.
+            p.accept("NET stage=MBD3 code=PREFLIGHT_HTTP_404_HTTPS", i*100);
+            String event=CoreDiagnostics.httpFailure("NET stage=HTTP code=FAIL_OPEN_503");
+            assert "CORE_HTTP_OPEN_503".equals(event);
+            p.accept("NET stage=MBD3 code=OPEN_FAILED_QUIC", i*100+1);
+            retry.observe(null,"a","CORE_FATAL_OPEN");
+            retry.startFailed(true);
+            assert retry.reason(null)==null && !retry.exhausted();
+        }
+        retry.reset();
+        for(String local : new String[]{"CORE_FATAL_CONFIG","CORE_FATAL_LISTEN"}) {
+            for(int i=0;i<3;i++) {
+                retry.observe(null,"a",local);
+                retry.startFailed(true);
+            }
+            assert retry.exhausted();
+            retry.reset();
+        }
         p.accept("NET stage=MBD3 code=PREFLIGHT_FAILED_HTTPS",1120);
         p.accept("NET stage=MBD3 code=OPEN_OK_QUIC",1140);
         retry.connected();
         assert retry.reason(null)==null;
-        for (int i=0;i<10;i++) retry.startFailed();
+        for (int i=0;i<10;i++) retry.startFailed(true);
         assert retry.reason(null)==null; // ordinary recovery of a previously working VPN
         p.accept("STREAM 2 server error: global stream quota exceeded",104000);
         p.accept("STREAM 3 server error: account limit added",104001);
@@ -70,21 +89,20 @@ class Replay {
                 p=parser(retry);
                 p.accept("NET stage=MBD3 code=PREFLIGHT_HTTP_404_QUIC",50000L*i);
                 p.accept("NET stage=MBD3 code=PREFLIGHT_HTTP_404_HTTPS",50000L*i+4);
-                p.accept("NET stage=MBD3 code=PREFLIGHT_EXCHANGE_HTTPS",50000L*i+50);
-                p.accept("NET stage=MBD3 code=PREFLIGHT_DEADLINE",50000L*i+75);
+                p.accept("NET stage=MBD3 code=PREFLIGHT_ALL_404",50000L*i+50);
                 assert retry.reason(null)==null;
-                retry.startFailed();
+                retry.startFailed(true);
             }
             assert retry.exhausted() && retry.reason(null).contains("Three");
             assert !SubscriptionStore.accountBlocked(null);
         }
         retry.reset();
-        retry.startFailed();retry.startFailed();
+        retry.startFailed(false);retry.startFailed(false);
         assert retry.reason(null)==null;
-        retry.startFailed();
+        retry.startFailed(false);
         assert retry.exhausted();
         retry.reset();
-        retry.startFailed();retry.startFailed();
+        retry.startFailed(false);retry.startFailed(false);
         retry.connected();
         assert retry.reason(null)==null;
     }
@@ -92,7 +110,7 @@ class Replay {
 """)
     subprocess.run(["javac", "--release", "17", "-d", str(tmp_path),
                     *map(str, tmp_path.glob("*.java")), str(JAVA / "QuotaRetry.java"),
-                    str(JAVA / "Mbd3EventDiagnostics.java")], check=True)
+                    str(JAVA / "Mbd3EventDiagnostics.java"), str(JAVA / "CoreDiagnostics.java")], check=True)
     subprocess.run(["java", "-ea", "-cp", str(tmp_path), "io.mbox.android.Replay"], check=True)
 
 
@@ -102,7 +120,7 @@ def test_quota_wiring():
     assert 'state != State.CONNECTED || "MBD3_ACCOUNT_LIMIT".equals(event)' in service
     assert 'if (quotaRetry.limited()) { cleanupCoreTransport(); continue; }' in service
     assert "quotaRetry.observe(this, owner, event)" in service
-    assert "quotaRetry.startFailed()" in service and "quotaRetry.connected()" in service
+    assert "quotaRetry.startFailed(mbox != null)" in service and "quotaRetry.connected()" in service
     assert "SubscriptionStore.needsAccessCheck(this)" in service
     assert "rememberLimit(Context c, String id)" in store
     assert "hasTrafficCap" not in (JAVA / "QuotaRetry.java").read_text()

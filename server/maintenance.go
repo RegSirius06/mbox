@@ -68,7 +68,7 @@ func expireSessionsAt(now time.Time) {
 	pruneOriginNoncesLocked(now)
 	originNonceNextSweep = now.Add(originNonceSweepInterval)
 	originNonceMu.Unlock()
-	var expired []string
+	expired := make(map[string]*session)
 
 	sessionsMu.Lock()
 	pruneSessionOpenRatesLocked(now)
@@ -84,14 +84,17 @@ func expireSessionsAt(now time.Time) {
 			}
 		}
 		if last.Before(cutoff) || policyExpired {
-			expired = append(expired, id)
+			// Decide and unlink under the same lock as authenticated refresh.
+			delete(sessions, id)
+			noteMBD3DetachLocked(id, s)
+			expired[id] = s
 		}
 	}
 	sessionsMu.Unlock()
 
-	for _, id := range expired {
+	for id, s := range expired {
 		log.Printf("SESSION EXPIRE %s", redactedSessionID(id))
-		closeSession(id)
+		closeSessionState(id, s)
 	}
 	expireMBD3Origins(now)
 }

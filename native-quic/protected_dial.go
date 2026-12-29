@@ -36,7 +36,7 @@ func protectedQUICDial(protectPath, token string) func(context.Context, string, 
 		if err != nil {
 			return nil, err
 		}
-		if err = protectPacketSocket(packet, protectPath, token); err != nil {
+		if err = protectPacketSocket(ctx, packet, protectPath, token); err != nil {
 			log.Printf("QUIC_DIAG stage=PROTECT code=FAIL error=%q", err)
 			packet.Close()
 			return nil, err
@@ -55,7 +55,7 @@ func protectedQUICDial(protectPath, token string) func(context.Context, string, 
 	}
 }
 
-func protectPacketSocket(packet *net.UDPConn, path, token string) error {
+func protectPacketSocket(ctx context.Context, packet *net.UDPConn, path, token string) error {
 	if path == "" || len(token) < 32 {
 		return errors.New("QUIC physical-network protection is required")
 	}
@@ -79,12 +79,16 @@ func protectPacketSocket(packet *net.UDPConn, path, token string) error {
 
 	// @name is an Android abstract local socket. Its server authenticates UID
 	// and the unpredictable session token before binding the supplied FD.
-	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	socket, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
 	if err != nil {
 		return fmt.Errorf("QUIC protection bridge: %w", err)
 	}
+	conn := socket.(*net.UnixConn)
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	deadline, _ := ctx.Deadline()
+	_ = conn.SetDeadline(deadline)
 	n, _, err := conn.WriteMsgUnix([]byte(token), syscall.UnixRights(fd), nil)
 	if err != nil {
 		return err
@@ -92,8 +96,18 @@ func protectPacketSocket(packet *net.UDPConn, path, token string) error {
 	if n != len(token) {
 		return errors.New("incomplete QUIC protection token")
 	}
+	return waitForProtectionAck(ctx, conn)
+}
+
+// A losing handshake must release its socket even while bindSocket is pending.
+func waitForProtectionAck(ctx context.Context, conn net.Conn) error {
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
 	var ack [1]byte
-	n, err = conn.Read(ack[:])
+	n, err := conn.Read(ack[:])
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		return err
 	}

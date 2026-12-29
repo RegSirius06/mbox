@@ -120,6 +120,18 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 	}
 	serverStaticPrivate = priv
 	clientPolicies = map[string]clientPolicy{"test-phone": {PSK: psk, AccountID: "test-account"}}
+	// Optional load regression: twelve devices on separate accounts under
+	// the normal Origin queue budget. Keep device 2 for the recovery checks.
+	var extraDevices []string
+	if os.Getenv("MBOX_MBD3_MANY") == "1" {
+		for _, device := range strings.Split("13456789abc", "") {
+			id := "test-phone-" + device
+			clientPolicies[id] = clientPolicy{PSK: psk, AccountID: id}
+			if device != "1" {
+				extraDevices = append(extraDevices, device)
+			}
+		}
+	}
 	basePath = "/mbd3-test"
 	coverCfg.Path = "/cover/"
 	preAuthLimiter = newHandshakeLimiter(32, 64)
@@ -199,7 +211,11 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 		addr := l.Addr().String()
 		l.Close()
 		cfg := filepath.Join(dir, version+".json")
-		obj := map[string]any{"transport": map[string]any{"listen": addr, "url": hs.URL + basePath, "egress_id": "dk"}, "crypto": map[string]any{"client_id": "test-phone", "psk_file": pskPath, "server_public_key_file": pubPath, "device_id": strings.Repeat(device, 32)}}
+		clientID := "test-phone"
+		if len(extraDevices) != 0 && !recovering {
+			clientID += "-" + device
+		}
+		obj := map[string]any{"transport": map[string]any{"listen": addr, "url": hs.URL + basePath, "egress_id": "dk"}, "crypto": map[string]any{"client_id": clientID, "psk_file": pskPath, "server_public_key_file": pubPath, "device_id": strings.Repeat(device, 32)}}
 		if recovering {
 			mbd3Listen = addr
 			if udpTest {
@@ -279,6 +295,37 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 	}()
 	defer c3.Close()
 	mbd3TestConnect(t, c3)
+	peers := []net.Conn{c2}
+	for _, device := range extraDevices {
+		c, stop := start("peer-"+device, device, false)
+		defer stop()
+		defer c.Close()
+		mbd3TestConnect(t, c)
+		peers = append(peers, c)
+	}
+	checkPeers := func(phase string) {
+		t.Helper()
+		if len(extraDevices) == 0 {
+			return
+		}
+		// Offer traffic on every existing TCP before reading any replies.
+		want := make([][]byte, len(peers))
+		for i, c := range peers {
+			_ = c.SetDeadline(time.Now().Add(15 * time.Second))
+			want[i] = bytes.Repeat([]byte(fmt.Sprintf("peer-%d-%s", i, phase)), 1024)
+			if _, err := c.Write(want[i]); err != nil {
+				t.Fatalf("peer %d %s write: %v", i, phase, err)
+			}
+		}
+		for i, c := range peers {
+			got := make([]byte, len(want[i]))
+			if _, err := io.ReadFull(c, got); err != nil || !bytes.Equal(got, want[i]) {
+				t.Fatalf("peer %d %s echo: %v", i, phase, err)
+			}
+		}
+		t.Logf("%d independent TCP streams verified %s", len(peers), phase)
+	}
+	checkPeers("before-loss")
 	for i := 0; i < 3; i++ {
 		for _, c := range []net.Conn{c2, c3} {
 			_ = c.SetDeadline(time.Now().Add(15 * time.Second))
@@ -490,6 +537,7 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 		if _, err := c3.Write(want); err != nil {
 			t.Fatal(err)
 		}
+		checkPeers(fmt.Sprintf("during-recovery-%d", round+1))
 		got := make([]byte, len(want))
 		if _, err := io.ReadFull(c3, got); err != nil || !bytes.Equal(got, want) {
 			t.Fatalf("TCP lost across carrier replacement: %v", err)
@@ -528,9 +576,9 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 	cleaned := false
 	for time.Now().Before(deadline) {
 		sessionsMu.Lock()
-		independentOnly := len(sessions) == 1 && len(mbd3Origins) == 1
+		independentOnly := len(sessions) == len(peers) && len(mbd3Origins) == len(peers)
 		for _, s := range sessions {
-			independentOnly = independentOnly && s.crypto.deviceID == strings.Repeat("1", 32)
+			independentOnly = independentOnly && s.crypto.deviceID != strings.Repeat("2", 32) && devices[s.crypto.deviceID] == 1
 		}
 		sessionsMu.Unlock()
 		if independentOnly && origin.ctx.Err() != nil && peer.State() == aptcp.StateClosed && origin.srv.SessionsCount() == 0 {
@@ -542,6 +590,7 @@ func TestMBD3HTTPIndependentSessions(t *testing.T) {
 	if !cleaned {
 		t.Fatal("MBD3 teardown did not release its APTCP session independently")
 	}
+	checkPeers("after-stop")
 	if err := c2.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		t.Fatal(err)
 	}

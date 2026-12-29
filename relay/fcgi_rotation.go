@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // A SIGUSR1 asks this worker to retire after its last HTTP request, without
@@ -88,9 +89,49 @@ func serveRotatableFastCGI(handler http.Handler) error {
 		case <-done:
 		}
 	}()
-	err = fcgi.Serve(fcgiDeadlineListener{listener, fcgiReadIdle, fcgiWriteIdle}, retire.wrap(handler))
-	close(done)
+	defer close(done)
+	return retire.serve(listener, handler)
+}
+
+// net/http/fcgi sends the final buffered bytes and END_REQUEST after
+// ServeHTTP returns. Closing the listener alone does not wait for either.
+type fcgiDrainListener struct {
+	net.Listener
+	live sync.WaitGroup
+}
+
+type fcgiDrainConn struct {
+	net.Conn
+	done func()
+}
+
+func (l *fcgiDrainListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	l.live.Add(1)
+	return &fcgiDrainConn{c, sync.OnceFunc(l.live.Done)}, nil
+}
+
+func (c *fcgiDrainConn) Close() error {
+	err := c.Conn.Close()
+	c.done()
+	return err
+}
+
+func (retire *fcgiIdleRetirement) serve(listener net.Listener, handler http.Handler) error {
+	l := &fcgiDrainListener{Listener: fcgiDeadlineListener{listener, fcgiReadIdle, fcgiWriteIdle}}
+	err := fcgi.Serve(l, retire.wrap(handler))
 	if retire.isRetired() && (err == nil || errors.Is(err, net.ErrClosed)) {
+		// Serve has stopped accepting. Bound the wait for keep-alive peers.
+		done := make(chan struct{})
+		go func() { l.live.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(2 * fcgiWriteIdle):
+			log.Print("FCGI_ROTATE_DRAIN_TIMEOUT")
+		}
 		log.Printf("FCGI_WORKER_EXIT reason=idle_rotation")
 		return nil
 	}

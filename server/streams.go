@@ -35,13 +35,17 @@ func appendFrameLocked(s *session, streamID uint32, typ byte, payload []byte, ex
 	}
 	if s.mbd3 != nil && typ == frameUDPData &&
 		(s.downBytes+required > 64*1024 || s.downBytes+required > runtimeLimits.MaxDownQueueBytes/4 ||
-			globalQueuedBytes.Load()+int64(required) > int64(runtimeLimits.GlobalQueuedBytes)*3/4) {
+			globalQueuedBytes.Load()+int64(required) > mbd3UDPQueueLimit()) {
 		return nil
 	}
-	if s.downBytes+required > runtimeLimits.MaxDownQueueBytes {
+	limit := runtimeLimits.MaxDownQueueBytes
+	if typ == frameData || typ == frameUDPData {
+		limit -= 9 * runtimeLimits.MaxStreamsPerSession // leave room for CLOSE
+	}
+	if s.downBytes+required > limit {
 		return fmt.Errorf("down queue overflow")
 	}
-	if !reserveGlobalQueued(required) {
+	if !s.reserveTraffic(required, typ) {
 		return fmt.Errorf("global queue budget exhausted")
 	}
 	f := make([]byte, required)
@@ -98,37 +102,56 @@ func grantPeerCredit(s *session, id uint32, st *stream, n int) error {
 }
 
 func closeStream(s *session, id uint32, notify bool) {
+	closeStreamIfCurrent(s, id, nil, notify)
+}
+
+func closeStreamIfCurrent(s *session, id uint32, expected *stream, notify bool) error {
 	s.mu.Lock()
-	st, ok := s.streams[id]
-	if ok {
-		delete(s.streams, id)
+	st := s.streams[id]
+	if st == nil || (expected != nil && st != expected) {
+		s.mu.Unlock()
+		return nil
 	}
+	var err error
+	if notify {
+		err = appendFrameLocked(s, id, frameClose, nil)
+	}
+	delete(s.streams, id)
+	// Publish closure before waking either waiter, even on an abort.
+	st.closed.Store(true)
 	s.mu.Unlock()
-	if !ok {
-		return
-	}
 	totalStreams.Add(-1)
 	if d := st.writeQ.CloseAndDrain(); d > 0 {
 		releaseGlobalQueued(d)
 	}
 	st.wakeCreditWaiters()
-	if st.closed.CompareAndSwap(false, true) {
-		_ = st.conn.Close()
+	_ = st.conn.Close()
+	return err
+}
+
+// On either clean EOF, finish the logical stream in the writer, after all
+// accepted DATA. Session teardown and I/O errors still abort immediately.
+func finishStream(s *session, id uint32, st *stream, notify bool) {
+	if !st.closed.CompareAndSwap(false, true) {
+		return
 	}
 	if notify {
 		_ = appendFrame(s, id, frameClose, nil)
 	}
+	st.writeQ.Finish()
+	st.wakeCreditWaiters()
 }
 
 func streamWriter(s *session, id uint32, st *stream) {
 	for {
 		payload, ok := st.writeQ.Pop(s.done)
 		if !ok {
+			closeStreamIfCurrent(s, id, st, false)
 			return
 		}
 		if !s.allowTraffic(len(payload)) {
 			releaseGlobalQueued(len(payload))
-			closeStream(s, id, true)
+			closeStreamIfCurrent(s, id, st, true)
 			return
 		}
 		_ = st.conn.SetWriteDeadline(time.Now().Add(upstreamWriteTimeout))
@@ -150,12 +173,15 @@ func streamWriter(s *session, id uint32, st *stream) {
 			if !st.closed.Load() {
 				log.Printf("TCP WRITE stream=%d: %v", id, err)
 			}
-			closeStream(s, id, true)
+			closeStreamIfCurrent(s, id, st, true)
 			return
+		}
+		if st.closed.Load() {
+			continue // drain already accepted DATA without advertising more credit
 		}
 		if err := grantPeerCredit(s, id, st, len(payload)); err != nil {
 			log.Printf("WINDOW grant stream=%d: %v", id, err)
-			closeStream(s, id, false)
+			closeStreamIfCurrent(s, id, st, true)
 			return
 		}
 	}
@@ -169,26 +195,33 @@ func streamReader(s *session, id uint32, st *stream) {
 			return
 		}
 		n, err := st.conn.Read(buf[:grant])
+		if st.closed.Load() {
+			return
+		}
 		if n < grant {
 			st.refundSendCredit(grant - n)
 		}
 		if n > 0 {
 			if !s.allowTraffic(n) {
-				closeStream(s, id, true)
+				closeStreamIfCurrent(s, id, st, true)
 				return
 			}
 			payload := append([]byte(nil), buf[:n]...)
 			if e := appendFrame(s, id, frameData, payload); e != nil {
 				log.Printf("DOWN QUEUE stream=%d: %v", id, e)
-				closeStream(s, id, false)
+				closeStreamIfCurrent(s, id, st, true)
 				return
 			}
 		}
 		if err != nil {
+			if err == io.EOF && s.mbd3Logical {
+				finishStream(s, id, st, true)
+				return
+			}
 			if err != io.EOF && !st.closed.Load() {
 				log.Printf("TCP READ stream=%d: %v", id, err)
 			}
-			closeStream(s, id, true)
+			closeStreamIfCurrent(s, id, st, true)
 			return
 		}
 	}
@@ -309,11 +342,19 @@ func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 		if err := st.consumePeerAllowance(len(payload)); err != nil {
 			return err
 		}
-		if !reserveGlobalQueued(len(payload)) {
+		if !s.reserveTraffic(len(payload), frameData) {
+			// Isolate congestion to this application stream. A physical
+			// carrier must instead fail so APTCP can resume the byte stream.
+			if s.mbd3 == nil {
+				return closeStreamIfCurrent(s, streamID, st, true)
+			}
 			return fmt.Errorf("global queue budget exhausted")
 		}
 		if !st.writeQ.TryPush(payload) {
 			releaseGlobalQueued(len(payload))
+			if st.closed.Load() {
+				return nil
+			}
 			return fmt.Errorf("stream write queue overflow")
 		}
 		return nil
@@ -350,7 +391,19 @@ func handleFrame(s *session, streamID uint32, typ byte, payload []byte) error {
 		if len(payload) != 0 {
 			return fmt.Errorf("CLOSE payload must be empty")
 		}
-		closeStream(s, streamID, false)
+		if s.mbd3Logical {
+			// A logical CLOSE follows all preceding DATA, which may still
+			// be waiting for the upstream writer. Session teardown can abort it.
+			s.mu.Lock()
+			st := s.streams[streamID]
+			s.mu.Unlock()
+			if st != nil {
+				finishStream(s, streamID, st, false)
+				return nil
+			}
+		} else {
+			closeStream(s, streamID, false)
+		}
 		closeUDPFlow(s, streamID, nil, false)
 		return nil
 	case framePing:

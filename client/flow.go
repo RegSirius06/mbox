@@ -25,7 +25,7 @@ func (st *localStream) addSendCredit(n int) error {
 	st.creditMu.Lock()
 	defer st.creditMu.Unlock()
 	if st.closed.Load() {
-		return fmt.Errorf("stream closed")
+		return nil // concurrent close after WINDOW lookup, like an unknown stream
 	}
 	if st.sendCredit+n > maxStreamCredit {
 		return fmt.Errorf("stream credit overflow: have=%d add=%d", st.sendCredit, n)

@@ -25,6 +25,6 @@ Install a [compatible APK](https://github.com/RegSirius06/mbox/releases) and imp
 
 ## Example question
 
-> MBox 1.0.0, Android 15, AUTO. After 20 minutes of sleep on Wi-Fi, the app shows QUIC but two pages fail to load. Both open after reconnecting. I could not reproduce this on mobile data.
+> MBox 1.0.1, Android 15, AUTO. After 20 minutes of sleep on Wi-Fi, the app shows QUIC but two pages fail to load. Both open after reconnecting. I could not reproduce this on mobile data.
 
 This example is fictional. Remove profile names, domains, IP addresses and details of other apps. Never post subscription links, QR codes, keys, configuration files or raw logs. A short description and one redacted error message usually suffice.

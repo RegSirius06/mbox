@@ -175,3 +175,17 @@ def test_panel_settings_are_authenticated():
     assert s.index('_, session = self.session()') < s.index("if path == '/api/settings':")
     assert "if action == 'config_apply':" in s
     assert 'ctl_exec' not in s
+
+
+def test_relay_only_edit_keeps_live_origin_sessions(tmp_path, monkeypatch):
+    conf = tmp_path/'mbox.conf'
+    conf.write_bytes(CONFIG + b'[relay]\nmax_slots=4\n')
+    monkeypatch.setattr(config, 'CONFIG', conf)
+    monkeypatch.setattr(config, 'BACKUPS', tmp_path/'backups')
+    calls = []
+    monkeypatch.setattr(config, 'call', calls.append)
+    result = config.apply(config.snapshot()['revision'], [
+        {'section':'relay', 'key':'max_slots', 'value':'8'}], 'APPLY')
+    assert not result['restart_origin']
+    assert calls == [['/usr/local/bin/mboxctl', 'config', 'validate']]
+    assert config.parse(conf.read_bytes())['relay']['max_slots'] == '8'

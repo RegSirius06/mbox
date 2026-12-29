@@ -6,7 +6,7 @@
 
 MBox is a self-hosted VPN for Android. Bring a subscription from an administrator you trust or run your own Linux server. The server operator manages accounts, routes and access. Installing the app alone does not give you a connection.
 
-**Source version 1.0.0.** Choose a published APK matching your server. Check the release tag, signing certificate and SHA-256 before installing.
+**Source version 1.0.1.** Choose a published APK matching your server. Check the release tag, signing certificate and SHA-256 before installing.
 
 ## Start here
 

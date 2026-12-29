@@ -1,9 +1,9 @@
-# Administration — MBox 1.0.0
+# Administration — MBox 1.0.1
 
 [Русский](ru/ADMIN.md) · [Server setup](SERVER_QUICKSTART.md) · [CLI reference](MBOXCTL_REFERENCE.md) · [Panel screenshots](ADMIN_SCREENS.md)
 
 
-The browser Control Center is the Origin administration panel included in MBox v1.0.0. It is not a browser VPN client. Keep it private by default. A component-local display label does not define the product release or wire-protocol generation. The preferred access path is an SSH tunnel to the private Unix socket:
+The browser Control Center is the Origin administration panel included in MBox v1.0.1. It is not a browser VPN client. Keep it private by default. A component-local display label does not define the product release or wire-protocol generation. The preferred access path is an SSH tunnel to the private Unix socket:
 
 ```bash
 ssh -N -L 127.0.0.1:8765:/run/mbox-admin/admin.sock root@YOUR_VPS
@@ -23,7 +23,7 @@ The panel is not a replacement for the full `mboxctl` CLI. Some operations remai
 
 ## Find an mboxctl command in the panel
 
-This table covers the 1.0.0 development branch. It uses the Russian tab labels displayed in the panel. It maps actions and option differences. Host acceptance is still pending.
+This table maps the Russian labels in Control Center 1.0.1 to CLI commands and explains where the options differ.
 
 **Отозвать доступ** disables the account and marks it revoked. Its key and links are retained. **Включить** clears the flag, so existing credentials may work again. **Отозвать подписки** revokes subscription links separately. A previously issued profile may still work.
 

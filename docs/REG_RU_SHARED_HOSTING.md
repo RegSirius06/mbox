@@ -1,4 +1,4 @@
-# REG.RU shared hosting for MBox 1.0.0
+# REG.RU shared hosting for MBox 1.0.1
 
 [Русский](ru/REG_RU_SHARED_HOSTING.md) · [Architecture](ARCHITECTURE.md) · [Release readiness](STATUS.md)
 
@@ -29,7 +29,7 @@ sudo mboxctl relay bundle
 sudo mboxctl relay paths
 ```
 
-Deploy the 1.0.0 relay bundle through the **secure SSH** workflow described in
+Deploy the 1.0.1 relay bundle through the **secure SSH** workflow described in
 [`SAFE_SSH_RELAY_DEPLOY.md`](SAFE_SSH_RELAY_DEPLOY.md). It requires explicit
 `--remote-private-dir`, `--origin-config` and `--relay-binary` inputs, and
 supports `--dry-run` and `relay rollback`. It never silently uses the old
@@ -71,7 +71,7 @@ the next request. An upload made manually with `scp` does **not** run this step;
 use `mboxctl relay deploy` for upgrades. In-flight HTTP requests on recycled
 workers may be interrupted; arrange a maintenance window for production.
 
-## Scheduled relay maintenance in 1.0.0
+## Scheduled relay maintenance in 1.0.1
 
 Origin updates with a saved deployment profile and no prior schedule enable daily full rotation after SSH and health checks. Admin and relay-only installs only stage the timer. The legacy two-field configuration keeps idle mode. Use the existing saved SSH deploy profile, a private key usable in batch mode and an independently verified host key in root's known_hosts. Never store a password in the profile. Check the URL in server.public_url. The SSH account needs Python with pidfd support, readable /proc and the rotatable relay binary with a valid configuration. Missing capabilities cause refusal.
 
@@ -94,7 +94,7 @@ These commands illustrate separate choices. Restart is immediate even with the s
 One Origin coordinates deployment, rollback, profile changes and maintenance with a non-blocking lock. Do not schedule from multiple VPSs. The timer checks once a minute. Full cycles of 1–168 hours start at the last successful Origin update. Relay uploads preserve that anchor. An older installation without a recorded deploy uses first activation as its initial anchor. Skipped health checks, failed deploys and rollback do not advance it. The private schedule under /var/lib/mbox/relay-rotation survives reboot and catches up once. SSH preflight failure defers the operation. An uncertain reply after the operation is claimed requires inspection before a manual retry. Three failed HTTPS checks allow one recovery attempt, followed by at most three more checks. Review the unit journal and status fields, confirm independent QUIC and inspect real HTTPS traffic. The cause of the reported HTTP 500 is unconfirmed.
 
 
-## 1.0.0 sites and background traffic
+## 1.0.1 sites and background traffic
 
 A fresh installation offers `nebosvod`, `pulse`, `duet`, `pigment` and `takt`. Enter draws once from all five. Set `MBOX_SITE` to skip this selection. Upgrades preserve the installed site. Duet uses a direct browser connection and Pulse can display only information available to the browser.
 

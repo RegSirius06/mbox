@@ -55,8 +55,14 @@ func main() {
 		logCoreFailure(coreFailure{"OPEN", err})
 	}
 
+	// The supervisor may request a stop as soon as it sees CORE_PID.
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+
 	ln, err := listenLocalSOCKS(listen)
 	if err != nil {
+		t.closeRemote()
 		logCoreFailure(coreFailure{"LISTEN", err})
 	}
 
@@ -69,9 +75,6 @@ func main() {
 
 	shutdown := make(chan struct{})
 	defer close(shutdown)
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(sigCh)
 	// Android asks for one immediate authenticated probe on wake/Doze exit.
 	go func() {
 		for {

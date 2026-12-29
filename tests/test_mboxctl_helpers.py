@@ -241,3 +241,154 @@ def test_udp_lab_config_is_opt_in_and_survives_runtime_render(tmp_path, monkeypa
     m.render_runtime()
     assert m.json.loads(runtime.read_text())['transport']['enable_udp'] is True
     assert m.json.loads(runtime.read_text())['transport']['enable_udp_lab'] is True
+
+
+def test_relay_config_does_not_restart_origin(tmp_path, monkeypatch):
+    _credential_test_env(tmp_path, monkeypatch)
+    calls = []
+    monkeypatch.setattr(m, 'require_root', lambda: None)
+    monkeypatch.setattr(m, 'render_runtime', lambda **kw: calls.append('origin restart'))
+    monkeypatch.setattr(m, 'generate_relay_files', lambda: calls.append('relay bundle'))
+    monkeypatch.setattr(m, 'generate_origin_files', lambda: calls.append('origin files'))
+    args = m.make_parser().parse_args(['config', 'set', 'relay.max_slots', '8'])
+    m.config_set(args)
+    assert m.load_conf()['relay']['max_slots'] == '8'
+    assert calls == ['relay bundle']
+
+
+def test_invalid_relay_settings_fail_before_writing(tmp_path, monkeypatch):
+    import pytest
+
+    _credential_test_env(tmp_path, monkeypatch)
+    original = m.CONF.read_bytes()
+    monkeypatch.setattr(m, 'require_root', lambda: None)
+    monkeypatch.setattr(m, 'render_runtime', lambda **kw: pytest.fail('unexpected restart'))
+    for key, value in [('max_body_bytes', 'bad'), ('max_body_bytes', '1023'), ('max_body_bytes', str(16*1024*1024+1)),
+                       ('runtime_dir', 'relative-dir')]:
+        args = m.make_parser().parse_args(['config', 'set', 'relay.' + key, value])
+        with pytest.raises(SystemExit):
+            m.config_set(args)
+        assert m.CONF.read_bytes() == original
+
+
+def test_sync_does_not_report_success_after_restart_failure(tmp_path, monkeypatch):
+    import pytest
+
+    _credential_test_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(m, 'RUNTIME', tmp_path/'etc'/'server.json')
+    monkeypatch.setattr(m, 'apply_server_read_permissions', lambda cp: None)
+    monkeypatch.setattr(m, 'sync_all_credentials', lambda cp: None)
+    for status, active in [(1, True), (0, False)]:
+        monkeypatch.setattr(m, 'service_action', lambda *a, **kw: status)
+        monkeypatch.setattr(m, 'service_active', lambda: active)
+        with pytest.raises(SystemExit):
+            m.render_runtime(restart=True)
+
+
+def test_existing_small_queue_can_use_adaptive_buffers(tmp_path, monkeypatch):
+    import pytest
+    cp = _credential_test_env(tmp_path, monkeypatch)
+    cp['server']['aptcp_buffer_bytes'] = str(5*1024*1024)
+    cp['limits']['global_queued_bytes'] = str(8*1024*1024)
+    assert m.validate_config(cp)
+    cp['limits']['global_queued_bytes'] = str(8*1024*1024-1)
+    with pytest.raises(SystemExit):
+        m.validate_config(cp)
+
+
+def test_managed_restart_recovers_only_lost_running_gateways(monkeypatch):
+    from types import SimpleNamespace
+
+    origin = 'mbox-server.service'
+    quic, native = 'mbox-quic.service', 'mbox-native-quic.service'
+    monkeypatch.setattr(m, 'SERVICE', origin)
+    for before, after, restore, status in [
+        ({quic}, {origin}, True, 0),
+        ({native}, {origin}, True, 0),
+        ({quic, native}, {origin, native}, True, 0),
+        (set(), {origin}, False, 0),
+        (set(), set(), False, 1),
+        ({native}, {origin, native}, False, 0),
+        ({native}, set(), False, 1),
+        ({native}, {origin}, False, 1),
+    ]:
+        calls = []
+        active = before.copy()
+        def systemctl(cmd, check):
+            calls.append(cmd)
+            if cmd[1] == 'restart':
+                active.clear()
+                active.update(after)
+            elif restore:
+                active.add(cmd[2])
+            return SimpleNamespace(returncode=0)
+        monkeypatch.setattr(m, 'run', systemctl)
+        monkeypatch.setattr(m, 'service_active', lambda unit=origin: unit in active)
+        assert m.service_action('restart', quiet=True) == status
+        expected = [['systemctl', 'restart', origin]]
+        if origin in after:
+            expected += [['systemctl', 'start', u] for u in (quic, native) if u in before - after]
+        assert calls == expected
+
+
+def test_no_gateway_change_on_explicit_stop_lab_or_failed_restart(monkeypatch):
+    from types import SimpleNamespace
+    origin = 'mbox-server.service'
+    for service, action, code in [(origin, 'stop', 0), ('mbox-lab.service', 'restart', 0),
+                                  (origin, 'restart', 1)]:
+        calls = []
+        monkeypatch.setattr(m, 'SERVICE', service)
+        monkeypatch.setattr(m, 'service_active', lambda unit: unit in (service, 'mbox-quic.service'))
+        def fail_or_stop(cmd, check):
+            calls.append(cmd)
+            return SimpleNamespace(returncode=code)
+        monkeypatch.setattr(m, 'run', fail_or_stop)
+        assert m.service_action(action, quiet=True) == code
+        assert calls == [['systemctl', action, service]]
+
+
+def test_restart_cli_reports_gateway_failure(monkeypatch):
+    from types import SimpleNamespace
+    origin, quic = 'mbox-server.service', 'mbox-quic.service'
+    monkeypatch.setattr(m, 'SERVICE', origin)
+    monkeypatch.setattr(m.sys, 'argv', ['mboxctl', 'server', 'restart'])
+    active = {origin, quic}
+    monkeypatch.setattr(m, 'service_active', lambda unit=origin: unit in active)
+    def systemctl(cmd, check):
+        active.discard(quic)
+        return SimpleNamespace(returncode=int(cmd[1] == 'start'))
+    monkeypatch.setattr(m, 'run', systemctl)
+    assert m.main() == 1
+
+
+def test_auth_reload_remembers_gateway_before_legacy_daemon_exits(monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+    origin, quic = 'mbox-server.service', 'mbox-quic.service'
+    monkeypatch.setattr(m, 'SERVICE', origin)
+    monkeypatch.setattr('time.sleep', lambda _: None)
+    for failed in (None, 'start', 'restart'):
+        active = {origin, quic}
+        calls = []
+        monkeypatch.setattr(m, 'service_active', lambda unit=origin: unit in active)
+        def systemctl(cmd, check):
+            action, unit = cmd[1:]
+            calls.append((action, unit))
+            if action == 'reload':
+                active.clear()
+            elif action != failed or action == 'restart':
+                # Origin may still be running even though restart failed.
+                active.add(unit)
+            return SimpleNamespace(returncode=int(action == failed))
+        monkeypatch.setattr(m, 'run', systemctl)
+        if failed:
+            with pytest.raises(SystemExit) as error:
+                m.service_hup()
+            assert error.value.code == 1
+        else:
+            m.service_hup()
+            assert active == {origin, quic}
+        expected = [('reload', origin), ('restart', origin)]
+        if failed != 'restart':
+            expected.append(('start', quic))
+        assert calls == expected

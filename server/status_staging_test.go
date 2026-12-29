@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,5 +48,30 @@ func TestDefaultStatusPathUnchanged(t *testing.T) {
 	}
 	if runtimeStatusPath != "/run/mbox/status.json" {
 		t.Fatalf("production path changed to %q", runtimeStatusPath)
+	}
+}
+
+func TestStatusCountsOnlyActiveLogicalSessions(t *testing.T) {
+	oldPath, oldOrigins := runtimeStatusPath, mbd3Origins
+	t.Cleanup(func() { runtimeStatusPath, mbd3Origins = oldPath, oldOrigins })
+	runtimeStatusPath = filepath.Join(t.TempDir(), "status.json")
+	logical := &session{accountID: "phone"}
+	mbd3Origins = map[string]*mbd3Origin{
+		"active":      {logical: logical, bound: true, activeID: "a"},
+		"unconfirmed": {logical: logical, activeID: "b"},
+		"detached":    {logical: logical, bound: true},
+		"closing":     {logical: logical, bound: true, closed: true, activeID: "c"},
+	}
+	writeRuntimeStatus()
+	b, err := os.ReadFile(runtimeStatusPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snap runtimeStatusSnapshot
+	if err := json.Unmarshal(b, &snap); err != nil {
+		t.Fatal(err)
+	}
+	if snap.ActiveSessions != 1 || snap.Clients[redactedClientID("phone")] != 1 {
+		t.Fatalf("incorrect logical session count: %+v", snap)
 	}
 }

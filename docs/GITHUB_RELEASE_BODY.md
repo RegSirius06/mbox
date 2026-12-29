@@ -1,23 +1,17 @@
-# MBox v1.0.0 · draft
+# MBox v1.0.1
 
+Android 10+ ARM64, `io.mbox.android`, versionCode 19. MBD3 and subscription v2 remain in use.
 
-Android 10+ ARM64, io.mbox.android, versionCode 18. Do not distribute an APK until the signer and hash have been verified.
+- Android retries session opening with backoff after HTTP 503 and shows the status in connection history. AUTO can try a second authenticated path after an HTTP 5xx response. Account and traffic restrictions remain enforced.
+- New connections wait for a usable network during suspension. On return of the same network, Android asks the live core to check the session. Stop allows up to two seconds for shutdown.
+- Origin sizes new session buffers within the shared budget. DOWN delivery no longer charges queued bytes twice. A live session remains available until its replacement is confirmed. The panel counts active logical connections.
+- Under load the gateway and Origin protect slots for opening and closing sessions. Restarting Origin via mboxctl restores previously active QUIC gateways. New counters show pressure and admission failures.
+- The client and Origin flush queued TCP data before closing a stream. REG.RU idle rotation waits for the FastCGI response to finish. Relay settings can be changed in the panel or CLI without restarting Origin.
 
-- QUIC recovery after sleep is faster. Time to the first application response depends on the device and network.
-- The admin panel adds compact client rows, search and an action menu. The VPS site tab switches between five bundled sites, verifies HTTPS and restores previous files. Use `mboxctl site caddy --shared` to check a shared Caddy host. Applying a route may disconnect WebSockets.
-- Settings now offers AUTO, QUIC only and HTTPS only independently of Active or Passive. Recovery Grace moved to Notifications. The single APK exports a state snapshot, Event Log, notification details and last probe RTT on request. The hidden menu is gone.
-- In AUTO + Active over HTTPS, QUIC probes target a 15-second interval. After 5 consecutive failures they pause for 30 minutes. A network change resets the pause. A failed HTTPS connection still triggers immediate recovery.
-- **Known limitation.** On Android 13, force-stopping and reopening the app exposed DNS names to the Wi-Fi access point despite configured Lockdown. Full IPv6, mobile handover and upgrade coverage remains unverified.
-- Under Android Lockdown a manual stop attempts to hold the existing TUN and block traffic. Subscription refresh without VPN is opt-in. The existing direct APK updater still supports both VPN states where Android permits it.
-- Home opens local traffic statistics with app, network, transport and time filters, a chart and separate JSON export. Accounting samples useful TCP/UDP bytes crossing TUN and HEV on a verified path. Unknown socket owners stay unknown. End-to-end delivery and accuracy at handover need device checks.
-- Daily REG.RU full worker rotation defaults to 24 h from Origin upgrade after SSH and health checks. Existing preferences are preserved. HTTPS can be interrupted.
-- AUTO prefers authenticated QUIC within a shared 5 s probe window. Subscription v2 adds optional platform negotiation, denial reasons and per-Origin installation and traffic limits.
-- The existing MBD3, Noise, APTCP, DATAGRAM and STREAMS behavior and subscription v2 remain in place. MBD1/MBD2 are unsupported. The new Go test compares one witness to Lean. General refinement is unproved.
+## Upgrading
 
-## Before distribution
+Install `MBox-1.0.1-android-arm64.apk` over v1.0.0. Both mixed client and server version pairs connected successfully with existing profiles. Back up your installation and update both Origin and the QUIC gateway for all server fixes. A restart interrupts active connections. Update the REG.RU relay separately.
 
-Retest Samsung Wi-Fi wake after the QUIC recovery changes. The operator confirmed completion of the 72-hour REG.RU trial. CPU, throughput, battery, signed upgrade and production-like TLS/SOCKS5 checks remain pending. Review [status](STATUS.md) and the [checklist](../RELEASE_CHECKLIST.md). Preserve keys, application ID and signing certificate. Back up the Origin and rehearse rollback before upgrading.
+## Limitations
 
-- APK · PENDING_SIGNED_APK · PENDING_SIGNED_APK_SHA256
-- Git SHA · PENDING_RELEASE_COMMIT
-- SHA-256 · PENDING_SIGNER_CERT_SHA256
+Recovery after a Samsung phone call and changes in CPU use, throughput and battery life have not been verified on physical devices. Earlier Android 13 tests showed direct DNS traffic during force-stop. Full REG.RU rotation can interrupt HTTPS.

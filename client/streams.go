@@ -63,6 +63,9 @@ func (t *tunnel) localWriter(id uint32, st *localStream) {
 	for {
 		payload, ok := st.writeQ.Pop(t.done)
 		if !ok {
+			if st.closed.Load() {
+				t.closeLocal(id, false)
+			}
 			return
 		}
 		_ = st.conn.SetWriteDeadline(time.Now().Add(localWriteTimeout))
@@ -82,6 +85,9 @@ func (t *tunnel) localWriter(id uint32, st *localStream) {
 		if err != nil {
 			t.closeLocal(id, true)
 			return
+		}
+		if st.closed.Load() {
+			continue // flush the tail without granting more credit after EOF
 		}
 		if err := t.grantPeerCredit(id, st, len(payload)); err != nil {
 			t.closeLocal(id, false)
@@ -188,7 +194,15 @@ func (t *tunnel) handleFrames(data []byte) error {
 			if len(payload) != 0 {
 				return fmt.Errorf("CLOSE payload must be empty")
 			}
-			t.closeLocal(id, false)
+			if t.mbd3Logical && st != nil {
+				// A peer CLOSE follows the final DATA. Keep the stream counted
+				// until the bounded writer has delivered those bytes to SOCKS.
+				st.closed.Store(true)
+				st.writeQ.Finish()
+				st.wakeCreditWaiters()
+			} else {
+				t.closeLocal(id, false)
+			}
 			t.closeUDPFlow(id, false)
 		case frameError:
 			log.Printf("STREAM %d server error: %s", id, string(payload))
@@ -215,11 +229,11 @@ func (t *tunnel) closeLocal(id uint32, notify bool) {
 	if st == nil {
 		return
 	}
+	// Only the goroutine that removed the stream owns this close.
+	st.closed.Store(true)
 	st.writeQ.CloseAndDrain()
 	st.wakeCreditWaiters()
-	if st.closed.CompareAndSwap(false, true) {
-		_ = st.conn.Close()
-	}
+	_ = st.conn.Close()
 	if notify {
 		_ = t.queue(id, frameClose, nil)
 	}
@@ -278,6 +292,9 @@ func (t *tunnel) handleLocalStream(conn net.Conn, raw bool) {
 		if err := guardSOCKSConnectWithUDP(conn, func(p []byte) error {
 			return t.forwardLocalData(id, st, p)
 		}, enableUDPClient); err != nil {
+			if st.closed.Load() {
+				return // the remote EOF is being flushed by the writer
+			}
 			if errors.Is(err, errHEVForwardUDPRequested) {
 				t.handoffToUDP(id, st, conn)
 				return
@@ -293,6 +310,9 @@ func (t *tunnel) handleLocalStream(conn net.Conn, raw bool) {
 			return
 		}
 		n, err := conn.Read(buf[:grant])
+		if st.closed.Load() {
+			return
+		}
 		if n < grant {
 			st.refundSendCredit(grant - n)
 		}

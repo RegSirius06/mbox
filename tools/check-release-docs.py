@@ -5,7 +5,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 ACTIVE = [
     'README.md', 'README.ru.md', 'CHANGELOG.md', 'CHANGELOG.ru.md',
     'RELEASE_NOTES.md', 'RELEASE_NOTES.ru.md',
@@ -36,8 +36,8 @@ REQUIRED = [
     ('README.md', 'DATAGRAM'), ('README.ru.md', 'DATAGRAM'),
     ('RELEASE_NOTES.md', 'REG.RU'), ('RELEASE_NOTES.ru.md', 'REG.RU'),
     ('docs/ARCHITECTURE.md', 'MBD2'), ('docs/ru/ARCHITECTURE.md', 'MBD2'),
-    ('docs/GITHUB_RELEASE_BODY.md', 'PENDING_SIGNED_APK_SHA256'),
-    ('docs/ru/GITHUB_RELEASE_BODY.md', 'PENDING_SIGNED_APK_SHA256'),
+    ('docs/GITHUB_RELEASE_BODY.md', 'MBox-1.0.1-android-arm64.apk'),
+    ('docs/ru/GITHUB_RELEASE_BODY.md', 'MBox-1.0.1-android-arm64.apk'),
 ]
 
 def fail(message):
@@ -47,27 +47,39 @@ def fail(message):
 def check():
     ok = True
     if (ROOT/'VERSION').read_text().strip() != VERSION:
-        ok = fail('VERSION is not 1.0.0')
+        ok = fail('VERSION is not 1.0.1')
     code=(ROOT/'android/app/build.gradle').read_text()
-    for part in ("versionCode 18", "versionName '1.0.0'", "applicationId 'io.mbox.android'"):
+    for part in ("versionCode 19", "versionName '1.0.1'", "applicationId 'io.mbox.android'"):
         if part not in code: ok = fail('Gradle version or applicationId: '+part)
     for rel, marker in (
-        ('tools/mboxctl/mboxctl.py', '"mboxctl 1.0.0"'),
-        ('install.sh', '"$source_version" == "1.0.0"'),
-        ('tools/build-release-apk.sh', '"$VERSION" == 1.0.0 ]]'),
-        ('tools/rollout.sh', 'MBox-1.0.0-android-arm64.apk'),
-        ('tools/check-production-apk.sh', "versionCode='18' versionName='1.0.0'"),
+        ('tools/mboxctl/mboxctl.py', '"mboxctl 1.0.1"'),
+        ('install.sh', '"$source_version" == "1.0.1"'),
+        ('tools/build-release-apk.sh', '"$VERSION" == 1.0.1 ]]'),
+        ('tools/rollout.sh', 'MBox-1.0.1-android-arm64.apk'),
+        ('tools/check-production-apk.sh', "versionCode='19' versionName='1.0.1'"),
     ):
         if marker not in (ROOT/rel).read_text(): ok=fail('release source mismatch: '+rel)
     admin = (ROOT/'tools/mbox-admin/index.html').read_text()
-    for marker in ('CONTROL CENTER · 1.0.0', 'class="quiet">1.0.0</span>'):
+    for marker in ('CONTROL CENTER · 1.0.1', 'class="quiet">1.0.1</span>'):
         if marker not in admin: ok = fail('outdated admin label: '+marker)
+    for lang, suffix in (('', '.md'), ('ru/', '.ru.md')):
+        notes = (ROOT / ('RELEASE_NOTES' + suffix)).read_text()
+        body = (ROOT / 'docs' / lang / 'GITHUB_RELEASE_BODY.md').read_text()
+        if notes != body or not body.startswith(f'# MBox v{VERSION}\n') or 'PENDING_' in body:
+            ok = fail('release notes mismatch or placeholder: ' + lang)
+        for guide in ('SERVER_QUICKSTART', 'ORIGIN_OPERATIONS'):
+            if f'git checkout --detach refs/tags/v{VERSION}\n' not in (ROOT / 'docs' / lang / (guide+'.md')).read_text():
+                ok = fail('wrong checkout in ' + lang + guide)
+    for rel in ('.github/ISSUE_TEMPLATE/bug_report.yml', '.github/DISCUSSION_TEMPLATE/q-a.yml',
+                'docs/COMMUNITY.md', 'docs/ru/COMMUNITY.md'):
+        if VERSION not in (ROOT / rel).read_text():
+            ok = fail('stale version example: ' + rel)
     for rel in ACTIVE + HANDBOOK:
         p=ROOT/rel
         if not p.is_file(): ok=fail('missing active doc: '+rel); continue
         s=p.read_text(encoding='utf-8')
         if rel in ACTIVE and VERSION not in s: ok=fail('outdated current release doc: '+rel)
-        if re.search(r'(?i)\b1\.0\.0-rc(?:\.|\b)', s):
+        if re.search(r'(?i)\b1\.0\.[01]-rc(?:\.|\b)', s):
             ok=fail('outdated release version: '+rel)
         # No attempt to treat external links, mailto, anchors, or templated URLs as files.
         for target in re.findall(r'(?<!!).*?\[[^\]\n]+\]\(([^)]+)\)',s):
@@ -76,7 +88,7 @@ def check():
             if not (p.parent/path).exists(): ok=fail('dead local link: '+rel+' -> '+path)
     for rel, marker in REQUIRED:
         if marker not in (ROOT/rel).read_text(): ok=fail('missing feature/risk marker: '+rel+': '+marker)
-    if ok: print(f'PASS: 1.0.0 version, signer gate and {len(ACTIVE)} current EN/RU docs + {len(HANDBOOK)} handbook pages checked')
+    if ok: print(f'PASS: 1.0.1 version, signer gate and {len(ACTIVE)} current EN/RU docs + {len(HANDBOOK)} handbook pages checked')
     return 0 if ok else 1
 
 if __name__=='__main__': sys.exit(check())

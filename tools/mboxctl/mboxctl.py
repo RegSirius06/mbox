@@ -636,14 +636,22 @@ def render_runtime(reload_auth=False, restart=False):
     os.replace(tmp, RUNTIME)
     apply_server_read_permissions(cp)
     if restart:
-        service_action("restart", quiet=True)
+        if service_action("restart", quiet=True) != 0 or not service_active():
+            die("mbox-server restart failed after writing runtime configuration")
     elif reload_auth:
         service_hup()
 
 
-def service_active():
-    p = subprocess.run(["systemctl", "is-active", "--quiet", SERVICE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def service_active(unit=None):
+    p = subprocess.run(["systemctl", "is-active", "--quiet", unit or SERVICE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return p.returncode == 0
+
+
+def active_gateways():
+    # Stopping Origin can stop gateways with Requires=mbox-server.service.
+    if SERVICE != "mbox-server.service":
+        return []
+    return [u for u in ("mbox-quic.service", "mbox-native-quic.service") if service_active(u)]
 
 
 def service_hup():
@@ -657,29 +665,45 @@ def service_hup():
     """
     if not service_active():
         return
+    # An older daemon may already be gone by the time reload returns.
+    gateways = active_gateways()
     p = run(["systemctl", "reload", SERVICE], check=False)
     # systemctl may return before the process has handled the signal.
     import time
     time.sleep(0.20)
     if p.returncode != 0 or not service_active():
         eprint("warning: auth reload stopped/failed; restarting mbox-server")
-        service_action("restart", quiet=True)
+        result = service_action("restart", quiet=True, gateways=gateways)
         time.sleep(0.20)
-        if not service_active():
+        if result != 0 or not service_active():
             die("mbox-server failed to recover after auth reload")
 
 
-def service_action(action, quiet=False):
+def service_action(action, quiet=False, gateways=None):
     allowed = {"start", "stop", "restart", "status"}
     if action not in allowed:
         die("invalid service action")
     cmd = ["systemctl", action, SERVICE]
     if action == "status":
         cmd += ["--no-pager"]
+    if action == "restart" and gateways is None:
+        gateways = active_gateways()
     p = run(cmd, check=False)
     if p.returncode != 0 and action != "status" and not quiet:
         die(f"systemctl {action} failed")
-    return p.returncode
+    if action != "restart" or p.returncode:
+        return p.returncode
+    if not service_active(SERVICE):
+        eprint("Origin inactive after restart")
+        return 1
+    result = 0
+    for unit in gateways:
+        if service_active(unit):
+            continue
+        if run(["systemctl", "start", unit], check=False).returncode != 0 or not service_active(unit):
+            eprint(f"{unit} did not recover after Origin restart")
+            result = 1
+    return result
 
 
 def validate_config(cp):
@@ -740,8 +764,17 @@ def validate_config(cp):
         die("server.origin_url must be https://...")
     if not cp["server"]["public_url"].rstrip("/").endswith(base):
         die("server.public_url must end with server.base_path")
-    if not (1 <= int(cp["relay"]["max_slots"]) <= 128):
+    try:
+        slots = int(cp["relay"]["max_slots"])
+        body_bytes = int(cp["relay"]["max_body_bytes"])
+    except ValueError:
+        die("relay.max_slots and relay.max_body_bytes must be integers")
+    if not (1 <= slots <= 128):
         die("relay.max_slots out of range")
+    if not (1024 <= body_bytes <= 16*1024*1024):
+        die("relay.max_body_bytes out of range")
+    if not Path(cp["relay"]["runtime_dir"]).is_absolute():
+        die("relay.runtime_dir must be an absolute path")
     if int(cp["camouflage"]["idle_min_ms"]) > int(cp["camouflage"]["idle_max_ms"]):
         die("camouflage idle range invalid")
     if not (20 <= int(cp["camouflage"]["active_min_ms"]) <= int(cp["camouflage"]["active_max_ms"]) <= 5000):
@@ -1557,7 +1590,9 @@ def config_set(args):
     sec,key=args.key.split(".",1)
     if sec not in cp or key not in cp[sec]: die("unknown config key")
     cp[sec][key]=args.value; validate_config(cp); save_conf(cp)
-    if sec != "quic":
+    if sec == "relay":
+        generate_relay_files()
+    elif sec not in ("quic", "subscription"):
         render_runtime(restart=True); generate_relay_files(); generate_origin_files()
     print(f"{args.key}={args.value}")
 
@@ -3094,7 +3129,7 @@ def make_parser():
         if op in ('relay', 'relay-rollback'):
             q.add_argument('--apply', action='store_true')
         q.set_defaults(func=site_command, theme=None)
-    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.0"))
+    q=sp.add_parser("version"); q.set_defaults(func=lambda a: print("mboxctl 1.0.1"))
     return p
 
 

@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 /** Per-core, fixed-label diagnostics. Never persist raw core output or session IDs. */
 final class Mbd3EventDiagnostics {
     private static final String PREFIX = "^(?:\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2} )?NET stage=MBD3 code=";
-    private static final Pattern MARKER = Pattern.compile(PREFIX + "(APTCP_BOUND|PREFLIGHT_DEADLINE|"
+    private static final Pattern MARKER = Pattern.compile(PREFIX + "(APTCP_BOUND|PREFLIGHT_DEADLINE|PREFLIGHT_ALL_404|"
             + "PREFLIGHT_(?:BUILD|EXCHANGE|HTTP_[1-5][0-9]{2}|REPLY)_(?:QUIC|HTTPS)|(?:OPEN|RESUME|PREFLIGHT)_(?:OK|FAILED)_(?:QUIC|HTTPS)|PASSIVE_WAIT|PASSIVE_RESUME|PLANNED_SWITCH|CARRIER_LOST|CARRIER_RESUMED|MANUAL_RECONNECT|AUTO_RECONNECT|RECOVERY_WAKE_RETRY|STANDBY_(?:READY|USED|DROPPED|OPEN_FAILED|DOWN_FAILED)_(?:QUIC|HTTPS)|RECOVERY_WINDOW index=[1-5]|RECOVERY_PAUSE seconds=(?:10|30|60|120))$");
     private static final Pattern QUIC_START = Pattern.compile("^(?:\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2} )?"
             + "QUIC_DIAG stage=START code=(SECOND_SOCKET|PRIMARY_OK|SMALL_OK|FAILED)$");

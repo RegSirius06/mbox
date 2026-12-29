@@ -33,7 +33,10 @@ def test_final_notification_and_selected_marker_wiring():
     ui = (JAVA/'MainActivity.java').read_text()
     assert 'notifications.submit(newState == State.CONNECTED)' in service
     assert service.count('markConnected();') == 2
-    assert 'manager.getActiveNotifications()' in service
+    assert 'VpnNotification.displayed(this, NOTIFICATION_ID, text)' in service
+    assert 'manager.getActiveNotifications()' in (JAVA/'VpnNotification.java').read_text()
+    assert 'boolean connected = vpnState == MBoxVpnService.State.CONNECTED' in ui
+    assert 'eyebrow.setText(connected ? ui("PRIVATE CONNECTION")' in ui
     assert 'if (!desiredRunning || stopping.get() || instance != this) return null;' in service
     assert 'if (state == State.CONNECTED) return "Connected via " + activeTransport' in service
     assert 'ForegroundColorSpan(context.getColor(R.color.mbox_accent))' in picker

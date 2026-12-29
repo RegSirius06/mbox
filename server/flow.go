@@ -14,13 +14,50 @@ const (
 	maxStreamCredit          = streamInitialWindow
 )
 
+// A full payload queue must still be able to convert a frame to a DOWN
+// response. Hold back space for framing and padding.
+func downOverheadReserve() int {
+	if n := camouflage.PaddingRandomMaxBytes; n > 0 {
+		return max(32<<10, n+2048)
+	}
+	for i, size := range camouflage.PaddingClasses {
+		if size >= maxFramePayload+9+4 {
+			if camouflage.PaddingExtraClassPercent > 0 && i+1 < len(camouflage.PaddingClasses) {
+				size = camouflage.PaddingClasses[i+1]
+			}
+			return noiseRecordSizeUpperBound(size)
+		}
+	}
+	return 128 << 10
+}
+
+func (s *session) reserveTraffic(n int, typ byte) bool {
+	guard := downOverheadReserve()
+	if typ == frameData || typ == frameUDPData {
+		guard += maxFramePayload // WINDOW, PING and CLOSE
+		// Logical control frames themselves travel as physical DATA.
+		if s.mbd3 == nil || typ == frameUDPData {
+			guard += maxFramePayload + 9
+		}
+	}
+	if !reserveGlobalQueuedWithHeadroom(n, guard) {
+		metricsCounters.queueBudgetRejects.Add(1)
+		return false
+	}
+	return true
+}
+
 func reserveGlobalQueued(n int) bool {
+	return reserveGlobalQueuedWithHeadroom(n, 0)
+}
+
+func reserveGlobalQueuedWithHeadroom(n, headroom int) bool {
 	if n <= 0 {
 		return true
 	}
 	for {
 		old := globalQueuedBytes.Load()
-		if old+int64(n) > int64(runtimeLimits.GlobalQueuedBytes) {
+		if old+int64(n)+int64(headroom) > int64(runtimeLimits.GlobalQueuedBytes) {
 			return false
 		}
 		if globalQueuedBytes.CompareAndSwap(old, old+int64(n)) {
@@ -44,7 +81,7 @@ func (st *stream) addSendCredit(n int) error {
 	st.creditMu.Lock()
 	defer st.creditMu.Unlock()
 	if st.closed.Load() {
-		return fmt.Errorf("stream closed")
+		return nil // a concurrent local close makes this WINDOW obsolete
 	}
 	if st.sendCredit+n > maxStreamCredit {
 		return fmt.Errorf("stream credit overflow: have=%d add=%d", st.sendCredit, n)

@@ -9,6 +9,8 @@ public final class ReleaseVersionHarness {
     }
     private static void check(boolean value) { if (!value) throw new AssertionError(); }
     public static void main(String[] args) throws Exception {
+        eq("v1.0.1", ReleaseVersion.choose("1.0.0", false, "v1.0.1", "v1.1.0-rc.1"));
+        eq(null, ReleaseVersion.choose("1.0.1", false, "v1.0.0", "v1.0.1"));
         String current = "1.0.0-beta.5.2";
         eq("Beta", ReleaseVersion.displayType(current));
         eq("RC", ReleaseVersion.displayType("1.0.0-rc.1"));

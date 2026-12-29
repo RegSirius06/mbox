@@ -1,4 +1,4 @@
-# Testing — MBox 1.0.0
+# Testing — MBox 1.0.1
 
 [Русский](ru/TESTING.md) · [Checklist](../RELEASE_CHECKLIST.md) · [Acceptance status](STATUS.md)
 

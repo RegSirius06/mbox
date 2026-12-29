@@ -58,6 +58,8 @@ final class ConnectionSteps {
             case "Switching authenticated profile…": add(now, "Switching profile", "Смена профиля"); break;
             case "ACCOUNT_LIMIT": add(now, "Account restricted", "Доступ ограничен", Result.ERROR); break;
             case "RETRY_PAUSED": add(now, "Retries paused", "Повторные попытки остановлены", Result.ERROR); break;
+            case "CORE_HTTP_OPEN_503": add(now, "Session unavailable (HTTP 503)", "Сессия недоступна (HTTP 503)", Result.ERROR); break;
+            case "CORE_HTTP_OPEN_TIMEOUT": add(now, "Session timed out", "Сервер не ответил при открытии сессии", Result.ERROR); break;
             case "MBD3_APTCP_BOUND": add(now, "APTCP ready", "APTCP готов", Result.OK); break;
             case "MBD3_PREFLIGHT_DEADLINE": add(now, "Server check timed out", "Сервер не ответил вовремя", Result.ERROR); break;
             case "MBD3_CARRIER_RESUMED": add(now, "Transport restored", "Транспорт восстановлен", Result.OK); break;

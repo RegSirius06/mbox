@@ -146,6 +146,13 @@ func rememberDownRequestLocked(s *session, seq uint64) {
 
 var errSessionClosed = errors.New("session closed")
 
+func emptyDownLocked(s *session, seq uint64) cachedDownResponse {
+	r := cachedDownResponse{status: http.StatusNoContent}
+	s.downReplay[seq] = r
+	rememberDownRequestLocked(s, seq)
+	return r
+}
+
 func prepareDownResponse(s *session, sid string, seq, ack uint64, limit int) (cachedDownResponse, error) {
 	s.downCommitMu.Lock()
 	defer s.downCommitMu.Unlock()
@@ -167,74 +174,62 @@ func prepareDownResponse(s *session, sid string, seq, ack uint64, limit int) (ca
 		s.mu.Unlock()
 		return cachedDownResponse{}, err
 	}
+	// downCommitMu excludes another dequeue, ACK or close. Producers can
+	// append while we encode, but cannot change the selected prefix.
 	data, count, total := peekDownBatchLocked(s, limit)
 	if count == 0 {
-		r := cachedDownResponse{status: http.StatusNoContent}
-		s.downReplay[seq] = r
-		rememberDownRequestLocked(s, seq)
-		s.mu.Unlock()
-		return r, nil
+		defer s.mu.Unlock()
+		return emptyDownLocked(s, seq), nil
 	}
+	room := runtimeLimits.MaxDownReplayBytes - s.downReplayBytes
+	first := len(s.downFrames[0])
 	s.mu.Unlock()
-	padded, err := padTransportPlaintext(data)
-	if err != nil {
-		return cachedDownResponse{}, err
-	}
-	pred := noiseRecordSizeUpperBound(len(padded))
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return cachedDownResponse{}, errSessionClosed
-	}
-	if s.downReplayBytes+pred > runtimeLimits.MaxDownReplayBytes {
-		r := cachedDownResponse{status: http.StatusNoContent}
-		s.downReplay[seq] = r
-		rememberDownRequestLocked(s, seq)
-		s.mu.Unlock()
-		return r, nil
-	}
-	s.mu.Unlock()
-	if !reserveGlobalQueued(pred) {
-		s.mu.Lock()
-		r := cachedDownResponse{status: http.StatusNoContent}
-		s.downReplay[seq] = r
-		rememberDownRequestLocked(s, seq)
-		s.mu.Unlock()
-		return r, nil
+
+	var padded []byte
+	var extra int
+	for {
+		var err error
+		padded, err = padTransportPlaintext(data)
+		if err != nil {
+			return cachedDownResponse{}, err
+		}
+		pred := noiseRecordSizeUpperBound(len(padded))
+		// The queue already owns total bytes. Charging them twice can
+		// permanently stall every user's DOWN even with empty replay.
+		extra = pred - total
+		if pred <= room && reserveGlobalQueued(extra) {
+			break
+		}
+		if count == 1 {
+			if pred <= room {
+				metricsCounters.downBudgetWaits.Add(1)
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return emptyDownLocked(s, seq), nil
+		}
+		// A legal full batch plus framing can exceed the entire replay
+		// limit. Retry just the first complete frame before deferring.
+		data, count, total = data[:first], 1, first
 	}
 	record, err := s.crypto.sealDown(sid, padded)
 	if err != nil {
-		releaseGlobalQueued(pred)
+		releaseGlobalQueued(extra)
 		return cachedDownResponse{}, err
-	}
-	// Reconcile the conservative pre-seal reservation to the exact ciphertext
-	// bytes retained in downReplay. Never later infer ownership from len(body):
-	// the reservation itself is explicit state on cachedDownResponse.
-	reserved := pred
-	actual := len(record)
-	if actual < reserved {
-		releaseGlobalQueued(reserved - actual)
-		reserved = actual
-	} else if actual > reserved {
-		if !reserveGlobalQueued(actual - reserved) {
-			releaseGlobalQueued(reserved)
-			return cachedDownResponse{}, fmt.Errorf("global queue budget exhausted after DOWN seal")
-		}
-		reserved = actual
 	}
 	counter, err := mboxwire.NoiseRecordCounter(record, mboxwire.DirectionDown)
 	if err != nil {
-		releaseGlobalQueued(reserved)
+		releaseGlobalQueued(extra)
 		return cachedDownResponse{}, err
 	}
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		releaseGlobalQueued(reserved)
-		return cachedDownResponse{}, errSessionClosed
+	if len(record) > total+extra {
+		releaseGlobalQueued(extra)
+		return cachedDownResponse{}, fmt.Errorf("DOWN record exceeds reservation")
 	}
-	consumeDownBatchLocked(s, count, total)
-	r := cachedDownResponse{counter: counter, status: http.StatusOK, body: append([]byte(nil), record...), reservedBytes: reserved}
+	s.mu.Lock()
+	removeDownBatchLocked(s, count, total)
+	releaseGlobalQueued(total + extra - len(record))
+	r := cachedDownResponse{counter: counter, status: http.StatusOK, body: record, reservedBytes: len(record)}
 	s.downReplay[seq] = r
 	s.downReplayBytes += len(record)
 	s.lastDownCounter = counter

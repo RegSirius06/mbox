@@ -1,20 +1,21 @@
-# Server setup — MBox 1.0.0
+# Server setup — MBox 1.0.1
 
-[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [1.0.0 status](STATUS.md)
+[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [1.0.1 status](STATUS.md)
 
 
-1.0.0 uses the MBD3-only client/Origin path. Legacy MBD1/MBD2 OPEN is rejected. Use only Origin artifacts built and verified from the reviewed 1.0.0 release source. The release checklist records the exact source revision, artifact identity and checksums.
+1.0.1 uses the MBD3-only client/Origin path. Legacy MBD1/MBD2 OPEN is rejected. Use only Origin artifacts built and verified from the reviewed 1.0.1 release source. The release checklist records the exact source revision, artifact identity and checksums.
 
 ## Fresh installation
 
 Use a supported Linux VPS with systemd, administrator access, required build packages, configured TLS/ingress and a working local SOCKS5 egress. FastCGI shared hosting is optional; the relay is an ingress, not an exit.
 
-Obtain the exact reviewed source revision. Until a 1.0.0 tag is published, use the reviewed branch/commit, not an assumed tag:
+Use tag `v1.0.1` and compare the commit SHA with the [release notes](https://github.com/RegSirius06/mbox/releases/tag/v1.0.1).
 
 ```bash
 git clone https://github.com/RegSirius06/mbox.git
 cd mbox
-git checkout --detach ebbb5a9e6e657f11d6271e8b4d1001dcccb7590c
+git checkout --detach refs/tags/v1.0.1
+git rev-parse HEAD
 
 bash install.sh --help
 bash install.sh --check
@@ -77,4 +78,4 @@ Alternatively run `sudo bash install.sh --site-setup`. Skip file replacement to 
 
 The check compares the expanded configurations. If paths overlap or the layout is unsupported, stop and inspect the virtual host manually. MBox backs up the config to `/root/mbox-site-backup-*/Caddyfile`, validates it, reloads Caddy and checks the public site. A failed check after writing triggers restoration. WebSockets can disconnect on reload. Test other applications separately.
 
-Switching bundled themes changes live files immediately. Use `mboxctl site rollback` to restore files. Use `mboxctl site caddy --shared --undo` to remove only an intact shared site block. If the 1.0.0 block is already present, the check reports `ROUTE_ALREADY_INSTALLED` and no reinstallation is needed. Integrate custom paths and custom site directories manually.
+Switching bundled themes changes live files immediately. Use `mboxctl site rollback` to restore files. Use `mboxctl site caddy --shared --undo` to remove only an intact shared site block. If a matching MBox block is already present, the check reports `ROUTE_ALREADY_INSTALLED` and no reinstallation is needed. Integrate custom paths and custom site directories manually.

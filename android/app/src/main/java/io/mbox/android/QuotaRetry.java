@@ -6,23 +6,22 @@ import android.content.Context;
 final class QuotaRetry {
     static final int MAX_STARTS = 3;
     private int failedStarts;
-    private boolean verified, saw404;
+    private boolean invalidStart;
     private volatile boolean limited;
 
     boolean limited() { return limited; }
     synchronized boolean exhausted() { return failedStarts >= MAX_STARTS; }
 
     synchronized void reset() {
-        limited = verified = false;
+        limited = false;
         networkChanged();
     }
     synchronized void networkChanged() {
-        saw404 = false;
+        invalidStart = false;
         failedStarts = 0;
     }
     synchronized boolean connected() {
         if (limited) return false;
-        verified = true;
         networkChanged();
         return true;
     }
@@ -32,16 +31,18 @@ final class QuotaRetry {
             if (!id.equals(SubscriptionStore.activeId(context))) return;
             limited = true;
             SubscriptionStore.rememberLimit(context, id);
-        } else if (event.equals("MBD3_PREFLIGHT_HTTP_404_QUIC") || event.equals("MBD3_PREFLIGHT_HTTP_404_HTTPS")) {
-            saw404 = true;
+        } else if ("MBD3_PREFLIGHT_ALL_404".equals(event) || "CORE_FATAL_CONFIG".equals(event)
+                || "CORE_FATAL_LISTEN".equals(event)) {
+            invalidStart = true;
         }
     }
 
-    // Called once per unsuccessful start, after both candidates have had their chance.
-    synchronized void startFailed() {
-        if (!verified || saw404) failedStarts = Math.min(MAX_STARTS, failedStarts + 1);
-        else failedStarts = 0; // Keep ordinary recovery after a working tunnel loses the network.
-        saw404 = false;
+    // Count only local startup failures or a complete, consistently rejected preflight.
+    // Once the core starts, ordinary network failures (including OPEN 503) use
+    // the supervisor's bounded backoff, even on the first launch after Stop.
+    synchronized void startFailed(boolean coreStarted) {
+        failedStarts = !coreStarted || invalidStart ? Math.min(MAX_STARTS, failedStarts + 1) : 0;
+        invalidStart = false;
     }
 
     String reason(Context c) {

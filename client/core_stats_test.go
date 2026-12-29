@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	flowctl "github.com/RegSirius06/mbox/common/flowctl"
 	"github.com/RegSirius06/mbox/common/udpwire"
+	"log"
 	"net"
 	"net/netip"
+	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -42,5 +47,20 @@ func TestLocalUDPCongestionDoesNotKillReliableDelivery(t *testing.T) {
 	}
 	if tun.stats.upTCP.Load() != 3 {
 		t.Fatal("wrong TX count")
+	}
+}
+
+func TestHTTPDiagnosticsExcludeLocalCancellation(t *testing.T) {
+	var out bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&out)
+	logHTTPFailure("UP", 0, &url.Error{Op: "POST", Err: context.Canceled})
+	if out.Len() != 0 {
+		t.Fatal("local cancellation counted as I/O failure")
+	}
+	logHTTPFailure("DOWN", 0, context.DeadlineExceeded)
+	logHTTPFailure("OPEN", 503, nil)
+	if !strings.Contains(out.String(), "FAIL_DOWN_TIMEOUT") || !strings.Contains(out.String(), "FAIL_OPEN_503") {
+		t.Fatal("actual failures were hidden")
 	}
 }

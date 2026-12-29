@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	aptcp "github.com/Doctorgth/ptcp_go"
@@ -14,12 +15,22 @@ import (
 
 var serverAPTCPBuffer = mbd3.DefaultBuffer
 
+// This subset of globalQueuedBytes is committed to APTCP, not traffic
+// waiting in the shared queues.
+var mbd3ReservedBytes atomic.Int64
+
+func mbd3UDPQueueLimit() int64 {
+	reserved := mbd3ReservedBytes.Load()
+	return reserved + (int64(runtimeLimits.GlobalQueuedBytes)-reserved)*3/4
+}
+
 // One local APTCP endpoint and one logical mux, bound to the authenticated
 // account/device/egress of the enclosing Noise carrier. No global listener
 // or external APTCP port is introduced. Cross-carrier attachment is #51.
 type mbd3Origin struct {
-	rootID     string
-	activateMu sync.Mutex
+	rootID          string
+	replacementOnly bool
+	activateMu      sync.Mutex
 	// fields below until detachedAt are protected by sessionsMu
 	activeID         string
 	activeGeneration uint64
@@ -30,20 +41,68 @@ type mbd3Origin struct {
 	srv              *aptcp.Server
 	pipe             *aptcpbridge.PipeListener
 	logical          *session
-	reserved         int
 	ctx              context.Context
 	cancel           context.CancelFunc
 	mu               sync.Mutex
+	reserved         int
 	peer             *aptcp.Socket
 	stopped          bool
 	once             sync.Once
 }
 
+func mbd3Reservation(buffer int) int { return 2 * (buffer + mbd3.MaxPhysicalFrame) }
+
+func replacingBoundOrigin(s *session) bool {
+	sessionsMu.Lock()
+	defer sessionsMu.Unlock()
+	candidate := &mbd3Origin{logical: s}
+	for _, old := range mbd3Origins {
+		if old.bound && !old.closed && sameMBD3Identity(candidate, old) {
+			return true
+		}
+	}
+	return false
+}
+
+// Keep a quarter of the shared budget available to traffic. As free space
+// falls, divide what is left between several new arrivals instead of letting
+// the first one take the last full pair of buffers. Never shrink a live socket.
+// existing belongs to this same origin during a post-bind upgrade.
+func reserveMBD3Buffers(existing int) int {
+	limit := runtimeLimits.GlobalQueuedBytes
+	full := mbd3Reservation(serverAPTCPBuffer)
+	minimum := mbd3Reservation(mbd3.MinBuffer)
+	for {
+		used := globalQueuedBytes.Load()
+		available := limit - limit/4 - int(used) + existing
+		if available < minimum {
+			return existing
+		}
+		target := min(full, max(minimum, (available/4)&^1))
+		if target <= existing {
+			return existing
+		}
+		if globalQueuedBytes.CompareAndSwap(used, used+int64(target-existing)) {
+			return target
+		}
+	}
+}
+
 func newMBD3Origin(id string, s *session) (*mbd3Origin, error) {
-	// The upstream limit is soft; reserve both configured buffers plus room for
-	// bounded frames. This is admission accounting, not an exact RSS guarantee.
-	reserved := 2 * (serverAPTCPBuffer + mbd3.MaxPhysicalFrame)
-	if !reserveGlobalQueued(reserved) {
+	// Replacement may overlap its predecessor, but not take the space
+	// required to complete the bind. Re-check the predecessor at registration.
+	replacing := replacingBoundOrigin(s)
+	reserved := 0
+	if replacing {
+		n := mbd3Reservation(mbd3.MinBuffer)
+		if reserveGlobalQueuedWithHeadroom(n, mbd3.MaxPhysicalFrame+downOverheadReserve()) {
+			reserved = n
+		}
+	} else {
+		reserved = reserveMBD3Buffers(0)
+	}
+	if reserved == 0 {
+		metricsCounters.openBufferRejects.Add(1)
 		return nil, errors.New("MBD3 admission budget exhausted")
 	}
 	ln := aptcpbridge.NewPipeListener()
@@ -53,9 +112,11 @@ func newMBD3Origin(id string, s *session) (*mbd3Origin, error) {
 		releaseGlobalQueued(reserved)
 		return nil, err
 	}
+	mbd3ReservedBytes.Add(int64(reserved))
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &mbd3Origin{rootID: id, srv: srv, pipe: ln, reserved: reserved, ctx: ctx, cancel: cancel,
-		logical: &session{mbd3Logical: true, upstreamAddr: s.upstreamAddr, clientID: s.clientID, accountID: s.accountID, deviceID: s.deviceID, crypto: s.crypto, streams: make(map[uint32]*stream), downReady: make(chan struct{}, 1), done: make(chan struct{})}}
+		replacementOnly: replacing,
+		logical:         &session{mbd3Logical: true, upstreamAddr: s.upstreamAddr, clientID: s.clientID, accountID: s.accountID, deviceID: s.deviceID, crypto: s.crypto, streams: make(map[uint32]*stream), downReady: make(chan struct{}, 1), done: make(chan struct{})}}
 	m.logical.mbd3UDPOrigin = m
 	return m, nil
 }
@@ -81,13 +142,15 @@ func (m *mbd3Origin) stop(id string) {
 		m.mu.Lock()
 		m.stopped = true
 		p := m.peer
+		reserved := m.reserved
 		m.mu.Unlock()
 		closeSessionState(id, m.logical)
 		if p != nil {
 			_ = p.Close()
 		}
 		_ = m.srv.Close()
-		releaseGlobalQueued(m.reserved)
+		mbd3ReservedBytes.Add(-int64(reserved))
+		releaseGlobalQueued(reserved)
 	})
 }
 func (m *mbd3Origin) run(id string, outer *session) {
@@ -107,8 +170,9 @@ func (m *mbd3Origin) run(id string, outer *session) {
 		return
 	}
 	m.peer = p
+	buffer := m.reserved/2 - mbd3.MaxPhysicalFrame
 	m.mu.Unlock()
-	p.SetBufferSizeLimit(serverAPTCPBuffer)
+	p.SetBufferSizeLimit(buffer)
 	stop := context.AfterFunc(ctx, func() { _ = p.Close() })
 	err = mbd3.Bind(p, outer.crypto.controlKey, p.SessionID(), false)
 	if !stop() && err == nil {
@@ -120,6 +184,20 @@ func (m *mbd3Origin) run(id string, outer *session) {
 	cancel()
 	if !markMBD3Bound(m) {
 		return
+	}
+	if m.replacementOnly {
+		m.mu.Lock()
+		if !m.stopped {
+			next := reserveMBD3Buffers(m.reserved)
+			mbd3ReservedBytes.Add(int64(next - m.reserved))
+			m.reserved = next
+			buffer = next/2 - mbd3.MaxPhysicalFrame
+			p.SetBufferSizeLimit(buffer)
+		}
+		m.mu.Unlock()
+	}
+	if buffer < serverAPTCPBuffer {
+		metricsCounters.reducedBufferOpens.Add(1)
 	}
 	log.Print("MBD3 code=APTCP_BOUND")
 	// The origin accepts exactly one logical APTCP session per Noise carrier.

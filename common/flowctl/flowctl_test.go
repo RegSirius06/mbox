@@ -77,3 +77,26 @@ func FuzzWindowCreditDecoder(f *testing.F) {
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, data []byte) { _, _ = DecodeWindowCredit(data) })
 }
+
+func TestFinishAllowsFlushOrAbort(t *testing.T) {
+	for _, abort := range []bool{false, true} {
+		q := NewByteQueue(8)
+		if !q.TryPush([]byte("end")) {
+			t.Fatal("initial enqueue failed")
+		}
+		q.Finish()
+		if q.TryPush([]byte("extra")) {
+			t.Fatal("enqueue after EOF")
+		}
+		if abort {
+			if n := q.CloseAndDrain(); n != 3 {
+				t.Fatalf("aborted %d bytes", n)
+			}
+		} else if p, ok := q.Pop(nil); !ok || string(p) != "end" {
+			t.Fatalf("final DATA lost: %q", p)
+		}
+		if _, ok := q.Pop(nil); ok || q.CloseAndDrain() != 0 {
+			t.Fatal("queue did not reach EOF")
+		}
+	}
+}

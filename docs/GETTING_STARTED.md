@@ -1,9 +1,9 @@
-# Android — MBox 1.0.0
+# Android — MBox 1.0.1
 
-[Русский](ru/GETTING_STARTED.md) · [Project home](../README.md) · [1.0.0 acceptance](STATUS.md) · [Android screens](ANDROID_SCREENS.md)
+[Русский](ru/GETTING_STARTED.md) · [Project home](../README.md) · [1.0.1 acceptance](STATUS.md) · [Android screens](ANDROID_SCREENS.md)
 
 
-This guide describes MBox v1.0.0. Install only the official 1.0.0 client artifact after the release checklist records its source revision, signer, version metadata and SHA-256.
+This guide describes MBox v1.0.1. Install only the official 1.0.1 client artifact after the release checklist records its source revision, signer, version metadata and SHA-256.
 
 ## Requirements and installation
 
@@ -25,13 +25,15 @@ Keep transport selection on AUTO for normal use unless an administrator asks you
 
 ## Recovery and stability
 
-1.0.0 routes manual reconnect, automatic recovery and planned carrier promotion through one activation owner. The client can prepare one dormant authenticated alternate carrier in Active mode. The standby is not attached to APTCP and does not carry application data before promotion. Promotion requires authenticated RESUME and logical liveness verification.
+1.0.1 routes manual reconnect, automatic recovery and planned carrier promotion through one activation owner. The client can prepare one dormant authenticated alternate carrier in Active mode. The standby is not attached to APTCP and does not carry application data before promotion. Promotion requires authenticated RESUME and logical liveness verification.
 
 Passive mode avoids periodic logical liveness maintenance while idle; traffic, wake, startup and recovery still trigger required operations. Active mode performs bounded maintenance and may prepare the alternate carrier. Neither mode guarantees background execution on every Android build. Doze, vendor battery management, Always-on VPN and Lockdown affect behaviour.
 
 On Android, after at least 30 seconds of CPU suspend since the last verified QUIC heartbeat, wake limits the current or next QUIC health check to 1.5 seconds. After QUIC carrier loss the first recovery preflight on the same gateway starts a fresh protected connection, even if an old request is still pending. RESUME still requires a fresh authenticated logical PING. The event journal records the path age and estimated suspend time at wake, then the time to the next verified heartbeat.
 
 In AUTO recovery, once the preferred transport passes its authenticated check, the client can cancel the other check and proceed to RESUME. Three consecutive rounds of HTTP 404 on all candidates increase the retry interval to 30 seconds. A wake or manual reconnect can interrupt the wait. HTTP 404 alone does not confirm an account restriction or exhausted traffic allowance.
+
+On a fresh connection, OPEN HTTP 503 triggers retry with backoff. In AUTO a complete HTTP 5xx response allows one attempt on a second path that has already passed authentication. Both attempts share the original 15-second deadline. QUIC-only and HTTPS-only keep their selected transport. Three local startup failures or three initial checks with HTTP 404 on every candidate can still pause retries. Confirmed account restrictions require separate action.
 
 A carrier replacement may preserve established TCP streams. If the logical session has expired or been destroyed, a fresh session is required and old TCP streams cannot be preserved. Recovery is bounded and may fail if the network, Origin or configured egress is unavailable.
 
@@ -53,7 +55,7 @@ The updater may contact public release metadata and download an APK over the phy
 
 See [security](SECURITY.md), [physical audit](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/RC2_PHYSICAL_LEAK_AUDIT.md) and [release status](STATUS.md).
 
-## 1.0.0 settings
+## 1.0.1 settings
 
 Choose AUTO, QUIC only or HTTPS only in Settings. Changes apply on the next connection. Forced modes retry only the chosen transport. QUIC requires a configured gateway. Active maintains the connection in the background at potential battery and traffic cost. Passive works on demand. Notifications offers a Recovery Grace of 1, 5, 15 (default) or 30 minutes without a verified session. This delay controls the alert.
 

@@ -17,7 +17,9 @@ def test_fatal_reason_parser(tmp_path):
 def test_core_exit_and_failback_wiring():
     s = (JAVA / "MBoxVpnService.java").read_text()
     assert 'CoreExitReason.eventLabel(line)' in s
-    assert 'MBoxEventLog.event(this, fatalEvent)' in s
+    assert 'onEvent.accept(fatalEvent)' in s and 'MBoxEventLog.event(this, event)' in s
+    assert s.index('logReader.join(500)') < s.index('throw new Exception(exited)')
+    assert 'generation != observedNetworkGeneration' in s
     assert '"CORE_EXIT_UNEXPECTED_ZERO"' in s
     assert '"CORE_EXIT_NETWORK_CHANGE"' in s
     assert 'carriers.refresh(network, !isScreenAsleep())' in s

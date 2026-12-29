@@ -4,8 +4,8 @@ set +x
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-[[ "$(cat VERSION)" == 1.0.0 ]]
-apk=dist/release/MBox-1.0.0-android-arm64.apk
+[[ "$(cat VERSION)" == 1.0.1 ]]
+apk=dist/release/MBox-1.0.1-android-arm64.apk
 
 android_env() {
   export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}"

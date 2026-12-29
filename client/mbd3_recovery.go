@@ -35,15 +35,6 @@ func retireMBD3Carrier(outer *tunnel) {
 		return
 	}
 	outer.fail(errors.New("MBD3 carrier retired"))
-	outer.streamsMu.Lock()
-	ids := make([]uint32, 0, len(outer.streams))
-	for id := range outer.streams {
-		ids = append(ids, id)
-	}
-	outer.streamsMu.Unlock()
-	for _, id := range ids {
-		outer.closeLocal(id, false)
-	}
 	outer.closeCarrier(true)
 	outer.http.CloseIdleConnections()
 }
@@ -230,23 +221,16 @@ func superviseMBD3(inner, first *tunnel, b *aptcpbridge.Bridge, c *aptcp.Client,
 	current := first
 	defer func() {
 		inner.setMBD3UDPCarrier(nil)
-		_ = c.Close()
-		b.Close()
-		paths.dropStandby()
+		// Android allows a short grace period. Send the final authenticated
+		// CLOSE before APTCP teardown or a slow standby DETACH can consume it.
 		if current != nil {
 			current.closeRemote()
 			current.fail(errors.New("MBD3 stopped"))
 			current.http.CloseIdleConnections()
 		}
-		inner.streamsMu.Lock()
-		ids := make([]uint32, 0, len(inner.streams))
-		for id := range inner.streams {
-			ids = append(ids, id)
-		}
-		inner.streamsMu.Unlock()
-		for _, id := range ids {
-			inner.closeLocal(id, false)
-		}
+		_ = c.Close()
+		b.Close()
+		paths.dropStandby()
 		close(finished)
 	}()
 	root, key := first.sid, first.crypto.controlKey

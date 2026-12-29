@@ -64,6 +64,7 @@ func consumeOriginNonce(nonce string, now time.Time) bool {
 		delete(originNonces, nonce)
 	}
 	if len(originNonces) >= originNonceMax {
+		metricsCounters.nonceCapacityRejects.Add(1)
 		return false
 	}
 	originNonces[nonce] = now.Add(originNonceTTL)
@@ -142,7 +143,13 @@ func originAuthMiddlewareWithLimit(next http.Handler, maxConcurrent int) http.Ha
 			return
 		}
 		open := r.Method == http.MethodPost && r.URL.Path == basePath+camouflage.OpenPath
-		release := slots.Try(open)
+		cleanup := !open && originauth.IsCleanupRequest(r, basePath+camouflage.ClosePath)
+		var release func()
+		if cleanup {
+			release = slots.TryCleanup()
+		} else {
+			release = slots.Try(open)
+		}
 		if release == nil {
 			if open {
 				metricsCounters.openBusy.Add(1)
@@ -154,7 +161,9 @@ func originAuthMiddlewareWithLimit(next http.Handler, maxConcurrent int) http.Ha
 		}
 		defer release()
 		limit := int64(maxRequestBody)
-		if open {
+		if cleanup {
+			limit = 0
+		} else if open {
 			limit = 4096 // same envelope bound as handleOpen, including chunked requests
 		}
 		body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))

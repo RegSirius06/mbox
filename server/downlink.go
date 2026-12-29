@@ -26,7 +26,9 @@ func peekDownBatchLocked(s *session, limit int) ([]byte, int, int) {
 	return data, count, total
 }
 
-func consumeDownBatchLocked(s *session, count, total int) {
+// Unlink frames without releasing their reservation. The caller either
+// transfers those bytes to the replay entry or releases them on a direct pop.
+func removeDownBatchLocked(s *session, count, total int) {
 	if count <= 0 {
 		return
 	}
@@ -38,7 +40,6 @@ func consumeDownBatchLocked(s *session, count, total int) {
 	if s.downBytes < 0 {
 		panic("negative DOWN queue size")
 	}
-	releaseGlobalQueued(total)
 	if len(s.downFrames) == 0 {
 		s.downFrames = nil
 		select {
@@ -50,6 +51,7 @@ func consumeDownBatchLocked(s *session, count, total int) {
 
 func popDownBatchLocked(s *session, limit int) []byte {
 	data, count, total := peekDownBatchLocked(s, limit)
-	consumeDownBatchLocked(s, count, total)
+	removeDownBatchLocked(s, count, total)
+	releaseGlobalQueued(total)
 	return data
 }

@@ -69,13 +69,21 @@ func (q *ByteQueue) Pop(done <-chan struct{}) ([]byte, bool) {
 	}
 }
 
+// Finish stops producers but lets the writer flush DATA queued before EOF.
+func (q *ByteQueue) Finish() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed = true
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
 // CloseAndDrain returns the number of bytes still held by the queue.
 func (q *ByteQueue) CloseAndDrain() int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.closed {
-		return 0
-	}
 	q.closed = true
 	n := q.bytes
 	for i := range q.items {
