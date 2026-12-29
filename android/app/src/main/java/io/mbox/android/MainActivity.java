@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
 
     private EditText link;
     private TextView profile, provider;
-    private TextView status;
+    private TextView status, eyebrow;
     private final Runnable phaseUpdate = this::refreshVisibleProgress;
     private void refreshVisibleProgress() {
         if (currentPage != Page.HOME || status == null || !hasWindowFocus()) return;
@@ -578,11 +578,9 @@ public class MainActivity extends Activity {
             root.setBackgroundColor(getColor(R.color.mbox_bg));
             root.setPadding(dp(24), dp(48), dp(24), dp(32));
 
-            TextView eyebrow = new TextView(this);
-            eyebrow.setText(ui("PRIVATE CONNECTION"));
+            eyebrow = new TextView(this);
             eyebrow.setTextSize(11);
             eyebrow.setLetterSpacing(0.16f);
-            eyebrow.setTextColor(getColor(R.color.mbox_accent));
             eyebrow.setGravity(Gravity.CENTER);
             root.addView(eyebrow);
 
@@ -1864,6 +1862,11 @@ public class MainActivity extends Activity {
             updateProfileButton.setEnabled(!subscriptionConnecting);
         }
         MBoxVpnService.State vpnState = MBoxVpnService.getState();
+        if (eyebrow != null) {
+            boolean connected = vpnState == MBoxVpnService.State.CONNECTED;
+            eyebrow.setText(connected ? ui("PRIVATE CONNECTION") : UiLanguage.text(this, "VPN STATUS", "СОСТОЯНИЕ VPN"));
+            eyebrow.setTextColor(getColor(connected ? R.color.mbox_accent : R.color.mbox_text));
+        }
         if (connectPending && (vpnState != MBoxVpnService.State.STOPPED &&
                 vpnState != MBoxVpnService.State.FAILED ||
                 android.os.SystemClock.elapsedRealtime() - connectRequestedAt > 8000)) {

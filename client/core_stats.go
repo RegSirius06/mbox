@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net"
@@ -29,6 +30,9 @@ func (t *tunnel) logStats() {
 // Only fixed categories and numeric status codes reach the Android journal.
 // A 404 may be a frontend response, not proof of Origin session expiry.
 func logHTTPFailure(stage string, status int, err error) {
+	if errors.Is(err, context.Canceled) {
+		return // local carrier retirement is not an upstream I/O failure
+	}
 	if err == nil && status >= 100 && status <= 599 {
 		log.Printf("NET stage=HTTP code=FAIL_%s_%d", stage, status)
 		return

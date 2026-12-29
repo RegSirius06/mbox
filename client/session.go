@@ -107,5 +107,16 @@ func (t *tunnel) fail(err error) {
 			t.httpCancel()
 		}
 		t.stopUDPFlows()
+		// A session stop must interrupt blocked SOCKS reads and writers,
+		// including streams still flushing a peer CLOSE.
+		t.streamsMu.Lock()
+		ids := make([]uint32, 0, len(t.streams))
+		for id := range t.streams {
+			ids = append(ids, id)
+		}
+		t.streamsMu.Unlock()
+		for _, id := range ids {
+			t.closeLocal(id, false)
+		}
 	})
 }

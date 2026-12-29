@@ -256,6 +256,12 @@ var errMBD3Preflight404 = errors.New("all MBD3 preflights returned HTTP 404")
 // Both authenticated measurements share a deadline. An HTTP response alone
 // cannot win. QUIC has priority unless its last real OPEN/RESUME failed.
 func selectCarrier(parent context.Context, cs []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, firstChoice string, budget time.Duration) (winner mbd3Candidate, err error) {
+	winner, _, err = selectCarrierPair(parent, cs, probe, firstChoice, budget)
+	return winner, err
+}
+
+// Only timely, authenticated preflights can supply a second choice for a cold OPEN.
+func selectCarrierPair(parent context.Context, cs []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, firstChoice string, budget time.Duration) (winner, alternate mbd3Candidate, err error) {
 	ctx, cancel := context.WithTimeout(parent, budget)
 	deadline, _ := ctx.Deadline()
 	type sample struct {
@@ -313,35 +319,42 @@ collect:
 			break collect
 		}
 		if winner.http == nil || c.path == "QUIC" {
-			winner = c
+			alternate, winner = winner, c
+		} else {
+			alternate = c
 		}
 	}
 	if parent.Err() != nil {
-		return mbd3Candidate{}, parent.Err()
+		return mbd3Candidate{}, mbd3Candidate{}, parent.Err()
 	}
 	for _, name := range []string{"QUIC", "HTTPS"} {
 		log.Printf("NET stage=MBD3 code=PATH_RTT path=%s ms=%d", name, readings[name])
 	}
 	if winner.http == nil {
 		if notFound > 0 && notFound == len(cs) {
-			return mbd3Candidate{}, errMBD3Preflight404
+			return mbd3Candidate{}, mbd3Candidate{}, errMBD3Preflight404
 		}
 		// Workers can still be unwinding when the caller exits on a failed cold start.
 		if ctx.Err() == context.DeadlineExceeded {
 			log.Print("NET stage=MBD3 code=PREFLIGHT_DEADLINE")
 		}
-		return mbd3Candidate{}, errors.New("MBD3 no authenticated carrier")
+		return mbd3Candidate{}, mbd3Candidate{}, errors.New("MBD3 no authenticated carrier")
 	}
-	return winner, nil
+	return winner, alternate, nil
 }
+
+func (m *mbd3PathManager) candidates() ([]mbd3Candidate, error) {
+	d, err := m.descriptor()
+	if err != nil {
+		return nil, err
+	}
+	return d.candidates()
+}
+
 func (m *mbd3PathManager) choose(ctx context.Context) (mbd3Candidate, error) {
 	preferred := m.preferred
 	m.preferred = false
-	d, err := m.descriptor()
-	if err != nil {
-		return mbd3Candidate{}, err
-	}
-	cs, err := d.candidates()
+	cs, err := m.candidates()
 	if err != nil {
 		return mbd3Candidate{}, err
 	}

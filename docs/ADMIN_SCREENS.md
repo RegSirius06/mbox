@@ -1,4 +1,4 @@
-# MBox 1.0.0 Control Center
+# MBox 1.0.1 Control Center
 
 [Connect over SSH](ADMIN.md) · [Periods and quotas](PERIODS.md) · [Русский](ru/ADMIN_SCREENS.md)
 

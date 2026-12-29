@@ -226,7 +226,7 @@ def apply(revision, changes, confirmation):
             (location/'Caddyfile').write_bytes(caddy_old)
             os.chmod(location/'Caddyfile',0o600)
         # Materialize config, validate, stage Caddy, then reload once.
-        touched_origin=any(s not in ('quic','subscription') for s,k,v in edits)
+        touched_origin=any(s not in ('quic','subscription','relay') for s,k,v in edits)
         caddy_staged = caddy_reload_attempted = origin_sync_attempted = False
         try:
             atomic(CONFIG,proposed)

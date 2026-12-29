@@ -1,15 +1,15 @@
-# Server setup — MBox 1.0.0
+# Server setup — MBox 1.0.1
 
-[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [1.0.0 status](STATUS.md)
+[Русский](ru/SERVER_QUICKSTART.md) · [Admin](ADMIN.md) · [Origin operations](ORIGIN_OPERATIONS.md) · [1.0.1 status](STATUS.md)
 
 
-1.0.0 uses the MBD3-only client/Origin path. Legacy MBD1/MBD2 OPEN is rejected. Use only Origin artifacts built and verified from the reviewed 1.0.0 release source. The release checklist records the exact source revision, artifact identity and checksums.
+1.0.1 uses the MBD3-only client/Origin path. Legacy MBD1/MBD2 OPEN is rejected. Use only Origin artifacts built and verified from the reviewed 1.0.1 release source. The release checklist records the exact source revision, artifact identity and checksums.
 
 ## Fresh installation
 
 Use a supported Linux VPS with systemd, administrator access, required build packages, configured TLS/ingress and a working local SOCKS5 egress. FastCGI shared hosting is optional; the relay is an ingress, not an exit.
 
-Obtain the exact reviewed source revision. Until a 1.0.0 tag is published, use the reviewed branch/commit, not an assumed tag:
+Obtain the exact reviewed source revision. Until a 1.0.1 tag is published, use the reviewed branch/commit, not an assumed tag:
 
 ```bash
 git clone https://github.com/RegSirius06/mbox.git

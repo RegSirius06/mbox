@@ -34,7 +34,8 @@ def test_dynamic_ui_and_notification_use_translation():
     builder = (JAVA / 'VpnNotification.java').read_text()
     service = (JAVA / 'MBoxVpnService.java').read_text()
     assert '.setContentText(UiLanguage.message(context, text))' in builder
-    assert 'TextUtils.equals(UiLanguage.message(this, text),' in service
+    assert 'VpnNotification.displayed(this, NOTIFICATION_ID, text)' in service
+    assert 'TextUtils.equals(UiLanguage.message(context, text),' in builder
     assert 'MBoxVpnService.pathRtt()' in DIAG.read_text()
 
 

@@ -1,4 +1,4 @@
-# Веб-панель MBox 1.0.0
+# Веб-панель MBox 1.0.1
 
 [Открыть панель по SSH](ADMIN.md) · [Периоды и квоты](PERIODS.md) · [English](../ADMIN_SCREENS.md)
 

@@ -45,37 +45,50 @@ func newConfiguredTunnel() (*tunnel, error) {
 		if paths == nil {
 			return openTunnel(ctx, build)
 		}
+		open := func(candidate mbd3Candidate) (*tunnel, error) {
+			// A successful preflight is not a successful OPEN/RESUME.
+			paths.retryOtherThan = candidate.path
+			t, err := openTunnelHTTP(ctx, build, candidate.http)
+			stage := "OPEN"
+			if root != "" {
+				stage = "RESUME"
+			}
+			if err != nil {
+				log.Printf("NET stage=MBD3 code=%s_FAILED_%s", stage, candidate.path)
+				candidate.http.CloseIdleConnections()
+				var status openHTTPStatusError
+				if root != "" && errors.As(err, &status) && (status == 404 || status == 410) {
+					// choose() already completed a fresh authenticated preflight.
+					// Repeated rejection exhausts a *local* resume budget; never
+					// interpret a relay's HTTP code as authenticated session loss.
+					return nil, errMBD3ResumeRejected
+				}
+				return nil, err
+			}
+			log.Printf("NET stage=MBD3 code=%s_OK_%s", stage, candidate.path)
+			t.mbd3Path, t.mbd3Generation, t.mbd3Endpoint = candidate.path, candidate.generation, candidate.endpoint
+			return t, nil
+		}
+		if root == "" {
+			cs, err := paths.candidates()
+			if err != nil {
+				return nil, err
+			}
+			return openColdMBD3(ctx, cs, paths.probe, open)
+		}
 		candidate, err := paths.choose(ctx)
 		if err != nil {
 			return nil, err
 		}
-		// A successful preflight is not a successful OPEN/RESUME.
-		paths.retryOtherThan = candidate.path
-		t, err := openTunnelHTTP(ctx, build, candidate.http)
-		stage := "OPEN"
-		if root != "" {
-			stage = "RESUME"
-		}
-		if err != nil {
-			log.Printf("NET stage=MBD3 code=%s_FAILED_%s", stage, candidate.path)
-			candidate.http.CloseIdleConnections()
-			var status openHTTPStatusError
-			if root != "" && errors.As(err, &status) && (status == 404 || status == 410) {
-				// choose() already completed a fresh authenticated preflight.
-				// Repeated rejection exhausts a *local* resume budget; never
-				// interpret a relay's HTTP code as authenticated session loss.
-				return nil, errMBD3ResumeRejected
-			}
-			return nil, err
-		}
-		log.Printf("NET stage=MBD3 code=%s_OK_%s", stage, candidate.path)
-		t.mbd3Path, t.mbd3Generation, t.mbd3Endpoint = candidate.path, candidate.generation, candidate.endpoint
-		return t, nil
+		return open(candidate)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	outer, err := factory(ctx, "", [32]byte{})
 	cancel()
 	if err != nil {
+		if errors.Is(err, errMBD3Preflight404) {
+			log.Print("NET stage=MBD3 code=PREFLIGHT_ALL_404")
+		}
 		return nil, err
 	}
 	inner, err := newMBD3Tunnel(outer, factory, paths)
@@ -85,6 +98,20 @@ func newConfiguredTunnel() (*tunnel, error) {
 		return nil, err
 	}
 	return inner, nil
+}
+
+// AUTO may have two authenticated paths. Try the other one once, serially,
+// only after a complete HTTP 5xx. Both OPENs share the original deadline.
+func openColdMBD3(ctx context.Context, cs []mbd3Candidate, probe func(context.Context, mbd3Candidate) error, open func(mbd3Candidate) (*tunnel, error)) (*tunnel, error) {
+	first, alternate, err := selectCarrierPair(ctx, cs, probe, "", 5*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	t, err := open(first)
+	if status, ok := err.(openHTTPStatusError); ok && status >= 500 && status < 600 && alternate.http != nil && alternate.path != first.path && ctx.Err() == nil {
+		return open(alternate)
+	}
+	return t, err
 }
 
 func newMBD3Tunnel(outer *tunnel, factory mbd3CarrierFactory, paths *mbd3PathManager) (*tunnel, error) {

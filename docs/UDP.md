@@ -1,4 +1,4 @@
-# UDP transport — MBox 1.0.0
+# UDP transport — MBox 1.0.1
 
 [Русский](ru/UDP.md) · [Architecture](ARCHITECTURE.md)
 

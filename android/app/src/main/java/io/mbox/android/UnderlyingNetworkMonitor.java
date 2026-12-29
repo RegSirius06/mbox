@@ -17,7 +17,7 @@ import android.os.Looper;
 final class UnderlyingNetworkMonitor implements AutoCloseable {
     private static final long DEBOUNCE_MS = 250L;
     interface Listener {
-        void onUnderlyingNetworkChanged(Network previous, Network current);
+        void onUnderlyingNetworkChanged(Network previous, Network current, boolean suspended);
     }
 
     private final ConnectivityManager connectivityManager;
@@ -26,6 +26,7 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
     private final Handler handler;
     private final Runnable reconcileTask;
     private volatile Network current;
+    private boolean suspended, scheduled;
     private volatile boolean closed;
 
     UnderlyingNetworkMonitor(ConnectivityManager connectivityManager, Listener listener) {
@@ -88,30 +89,35 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
         return null;
     }
 
-    private void scheduleReconcile() {
-        if (closed) {
-            return;
-        }
-        handler.removeCallbacks(reconcileTask);
+    private synchronized void scheduleReconcile() {
+        // Coalesce bursts without postponing reconciliation forever.
+        if (closed || scheduled) return;
+        scheduled = true;
         handler.postDelayed(reconcileTask, DEBOUNCE_MS);
     }
 
     private void reconcile() {
         Network previous;
         Network selected;
-        boolean notifyListener;
+        boolean notifyListener, paused;
         synchronized (this) {
+            scheduled = false;
             if (closed) {
                 return;
             }
             selected = selectPreferredNetwork();
             previous = current;
-            if (sameNetwork(previous, selected)) {
+            // A suspended network retains its addresses. Keep its identity for
+            // the live core, but do not offer it to new connections or probes.
+            paused = selected == null && currentSuspended();
+            if (paused) selected = previous;
+            if (sameNetwork(previous, selected) && paused == suspended) {
                 if (selected != null) {
                     notifyAll();
                 }
                 return;
             }
+            suspended = paused;
             current = selected;
             notifyAll();
 
@@ -119,7 +125,7 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
             notifyListener = !(previous == null && selected != null);
         }
         if (notifyListener) {
-            listener.onUnderlyingNetworkChanged(previous, selected);
+            listener.onUnderlyingNetworkChanged(previous, selected, paused);
         }
     }
 
@@ -162,6 +168,17 @@ final class UnderlyingNetworkMonitor implements AutoCloseable {
     }
 
     private static boolean isUsablePhysicalCapabilities(NetworkCapabilities capabilities) {
+        return physicalInternet(capabilities)
+                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED);
+    }
+
+    synchronized boolean currentSuspended() {
+        if (closed || current == null) return false;
+        NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(current);
+        return physicalInternet(caps) && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED);
+    }
+
+    private static boolean physicalInternet(NetworkCapabilities capabilities) {
         return capabilities != null
                 && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)

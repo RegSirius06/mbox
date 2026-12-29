@@ -111,14 +111,37 @@ def need(ok, msg):
         raise RuntimeError(msg)
 
 
-def run(args, data=None, limit=30):
-    r = subprocess.run(args, input=data, capture_output=True, timeout=limit, cwd=CFG.parent)
+def run(args, limit=30):
+    r = subprocess.run(args, capture_output=True, timeout=limit, cwd=CFG.parent)
     need(r.returncode == 0, 'failed: ' + ' '.join(args[:2]))
     return r.stdout
 
 
-def adapt(text):
-    return json.loads(run(['caddy','adapt','--adapter','caddyfile','--config','-'], text))
+def normalize_handler(obj):
+    # Caddy can emit the same hidden files in a different order on each run.
+    # Only this list is unordered. Keep route order and every entry intact.
+    if obj.get('handler') == 'file_server' and isinstance(obj.get('hide'), list):
+        obj['hide'].sort()
+    return obj
+
+
+def adapt_files(*texts, validate=False):
+    # Caddy 2.6 treats "-" as a filename. Use the same path for both inputs
+    # because Caddy includes it in file_server.hide. Preserve relative imports.
+    docs = []
+    with tempfile.NamedTemporaryFile(dir=CFG.parent, prefix='.mbox-plan-') as f:
+        args = ['caddy', 'adapt', '--adapter', 'caddyfile', '--config', f.name]
+        if validate:
+            args.append('--validate')
+        for text in texts:
+            f.seek(0)
+            f.truncate()
+            f.write(text)
+            f.flush()
+            result = run(args)
+            if not validate:
+                docs.append(json.loads(result, object_hook=normalize_handler))
+    return docs
 
 
 def routes(doc, host):
@@ -138,7 +161,7 @@ def routes(doc, host):
 
 
 def check_delta(before, after, host, paths):
-    old, new = adapt(before), adapt(after)
+    old, new = adapt_files(before, after)
     orig = routes(old, host)
     modified = routes(new, host)
     need(orig and not orig[-1].get('match') and orig[-1]['handle'][-1]['handler']=='file_server',
@@ -263,7 +286,7 @@ def shared_site(site, apply, undo, verify):
         if apply:
             verify()
         return
-    run(['caddy','adapt','--adapter','caddyfile','--config','-','--validate'],dst)
+    adapt_files(dst, validate=True)
     if not (apply or undo):
         print('PLAN_OK no changes')
         return

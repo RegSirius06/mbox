@@ -30,6 +30,12 @@ max_down_replay_bytes = 8388608
 global_queued_bytes = 67108864
 ```
 
+In v1.0.1 the configured APTCP buffer size is a per-direction ceiling. Previously, six default sessions reserved 6 × 2 × (5 MiB + 128 KiB) = 61.5 MiB out of 64 MiB before carrying traffic. For an ordinary new session Origin leaves a quarter of the shared budget for traffic and allocates up to a quarter of the remaining uncommitted space, with a floor of 384 KiB for both buffers and two frames. If the minimum does not fit, admission fails. Live buffers never shrink. The session count limit alone cannot guarantee capacity.
+
+A same-device replacement can temporarily use some headroom. The old session stays live until the new bind succeeds. Origin then releases the old reservation and recalculates the new one. Smaller buffers can reduce throughput for that session. The global limit still applies. During DOWN, queued bytes transfer to the replay cache without being charged twice.
+
+Run `sudo python3 -B tools/upgrade-stack.py --status` from the upgrade directory on the VPS before and after testing. `queued_bytes` includes `aptcp_reserved_bytes`. Compare it with `queue_limit_bytes`. `logical_origins` includes `detached_origins` waiting for recovery. Compare `open_buffer_rejects` (budget), `open_pending_rejects` (unconfirmed OPEN) and `open_carrier_rejects` (carrier limit). `reduced_buffer_opens` counts successful binds with smaller buffers. `queue_budget_rejects` and `down_budget_waits` show budget pressure on enqueue and delivery. `origin_nonce_capacity_rejects` counts requests rejected because the nonce cache was full. Counters reset on process restart.
+
 The maximum in-flight HTTP request cap bounds memory allocated while verifying
 relay-authenticated bodies. Requests exceeding the cap receive a retriable 503
 without being buffered. It is a *concurrency* cap, not a requests-per-second cap.

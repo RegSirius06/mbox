@@ -11,7 +11,7 @@ Have SSH access with administrative privileges, systemd, Git and a working priva
 Select the same published [release](https://github.com/RegSirius06/mbox/releases) as your client. This example checks out the matching tag once published. Confirm the tag and revision against the release before running code as root.
 
 ```bash
-git clone --branch v1.0.0 --single-branch https://github.com/RegSirius06/mbox.git
+git clone --branch v1.0.1 --single-branch https://github.com/RegSirius06/mbox.git
 cd mbox
 git rev-parse HEAD
 bash install.sh --check

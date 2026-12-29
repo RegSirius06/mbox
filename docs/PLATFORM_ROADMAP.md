@@ -1,9 +1,9 @@
-# MBox platform support and roadmap — 1.0.0
+# MBox platform support and roadmap — 1.0.1
 
-[Русский](ru/PLATFORM_ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [1.0.0 status](STATUS.md)
+[Русский](ru/PLATFORM_ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [1.0.1 status](STATUS.md)
 
 
-## What is delivered in this 1.0.0 source branch
+## What is delivered in this 1.0.1 source branch
 
 - **Android:** integrated ARM64 end-user VPN client, Android 10+, VpnService/TUN, HEV, MBD3, QUIC/HTTPS carriers and UDP modes.
 - **Linux server:** Origin, CLI, optional relay and native QUIC gateway.
@@ -17,7 +17,7 @@
 - No macOS or iOS end-user client.
 - No production mesh network.
 
-The separate `develop/desktop` line is not the 1.0.0 release branch. Do not treat work in that branch as part of this 1.0.0 source snapshot unless it is explicitly merged and tested.
+The separate `develop/desktop` line is not the 1.0.1 release branch. Do not treat work in that branch as part of this 1.0.1 source snapshot unless it is explicitly merged and tested.
 
 ## Future engineering directions
 

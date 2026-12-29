@@ -1,4 +1,4 @@
-# Тестирование — MBox 1.0.0
+# Тестирование — MBox 1.0.1
 
 [English](../TESTING.md) · [Чек-лист](../../RELEASE_CHECKLIST.ru.md) · [Состояние приёмки](STATUS.md)
 

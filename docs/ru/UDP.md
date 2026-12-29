@@ -1,4 +1,4 @@
-# UDP — MBox 1.0.0
+# UDP — MBox 1.0.1
 
 [English](../UDP.md) · [Архитектура](ARCHITECTURE.md)
 

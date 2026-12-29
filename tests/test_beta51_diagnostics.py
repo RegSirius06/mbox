@@ -18,7 +18,8 @@ def test_local_stats_and_exit_flags_wiring():
     service = (JAVA/'MBoxVpnService.java').read_text()
     assert 'diagnostics.acceptStats(line, SystemClock.elapsedRealtime())' in service
     assert 'CoreDiagnostics diagnostics = new CoreDiagnostics()' in service
-    assert 'CoreDiagnostics.lastFatal = fatalEvent' in service
+    assert 'onEvent.accept(fatalEvent)' in service
+    assert 'if (event.startsWith("CORE_FATAL_")) CoreDiagnostics.lastFatal = event' in service
     subs = (JAVA/'SubscriptionStore.java').read_text()
     assert subs.count('ProfileFlag.label(name)') == 2
     assert 'ProfileFlag.label(item.name)' in (JAVA/'MainActivity.java').read_text()

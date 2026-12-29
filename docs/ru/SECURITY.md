@@ -1,4 +1,4 @@
-# Границы безопасности MBox — 1.0.0
+# Границы безопасности MBox — 1.0.1
 
 [English](../SECURITY.md) · [Архитектура](ARCHITECTURE.md) · [Физический аудит Android](https://github.com/RegSirius06/mbox/blob/32b70265a5b84b2eb966e0d702d1b4f174f35949/docs/ru/RC2_PHYSICAL_LEAK_AUDIT.md) · [Формальные теоремы](../../security/rc2/THEOREMS.ru.md)
 

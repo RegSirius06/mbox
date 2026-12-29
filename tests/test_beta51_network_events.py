@@ -8,12 +8,12 @@ JAVA = Path(__file__).resolve().parents[1] / "android/app/src/main/java/io/mbox/
 
 def test_fresh_network_reads_do_not_consume_callback_baseline():
     src = (JAVA / "UnderlyingNetworkMonitor.java").read_text()
-    readers = src.split("synchronized Network currentNetwork()", 1)[1].split("private void scheduleReconcile()", 1)[0]
+    readers = src.split("synchronized Network currentNetwork()", 1)[1].split("private synchronized void scheduleReconcile()", 1)[0]
     assert "current =" not in readers
     assert "selectPreferredNetwork()" in readers
     reconcile = src.split("private void reconcile()", 1)[1].split("private Network selectPreferredNetwork()", 1)[0]
     assert reconcile.index("previous = current;") < reconcile.index("current = selected;")
-    assert "listener.onUnderlyingNetworkChanged(previous, selected)" in reconcile
+    assert "listener.onUnderlyingNetworkChanged(previous, selected, paused)" in reconcile
 
 
 def test_retry_backoff_is_event_interruptible_and_bounded():
@@ -85,10 +85,11 @@ public interface SharedPreferences {
         "android/net/NetworkCapabilities.java": """package android.net;
 public class NetworkCapabilities {
     public static final int NET_CAPABILITY_INTERNET=1, NET_CAPABILITY_NOT_VPN=2,
-        NET_CAPABILITY_VALIDATED=3, NET_CAPABILITY_NOT_METERED=4,
+        NET_CAPABILITY_NOT_SUSPENDED=9, NET_CAPABILITY_VALIDATED=3, NET_CAPABILITY_NOT_METERED=4,
         TRANSPORT_VPN=5, TRANSPORT_ETHERNET=6, TRANSPORT_WIFI=7, TRANSPORT_CELLULAR=8;
-    public boolean vpn, internet=true, validated=true;
+    public boolean vpn, suspended, internet=true, validated=true;
     public boolean hasCapability(int c) {
+        if (c==NET_CAPABILITY_NOT_SUSPENDED) return !suspended;
         if (c==NET_CAPABILITY_NOT_VPN) return !vpn;
         if (c==NET_CAPABILITY_INTERNET) return internet;
         if (c==NET_CAPABILITY_VALIDATED) return validated;
@@ -122,9 +123,10 @@ public class ConnectivityManager {
 }""",
         "android/os/Handler.java": """package android.os; public class Handler {
     private static Runnable pending;
+    public static int posts;
     public Handler(Looper l) {}
     public void removeCallbacks(Runnable r) { if (pending==r) pending=null; }
-    public void postDelayed(Runnable r, long delay) { pending=r; }
+    public void postDelayed(Runnable r, long delay) { posts++; pending=r; }
     public static void drain() { Runnable r=pending; pending=null; if(r!=null) r.run(); }
 }""",
         "android/os/SystemClock.java": """package android.os; public class SystemClock {
@@ -142,7 +144,7 @@ public class MonitorHarness {
         Network a=new Network(), b=new Network(), c=new Network();
         cm.active=a;
         ArrayList<Network> old=new ArrayList<>(), next=new ArrayList<>();
-        try (UnderlyingNetworkMonitor m=new UnderlyingNetworkMonitor(cm,(p,n)->{old.add(p);next.add(n);})) {
+        try (UnderlyingNetworkMonitor m=new UnderlyingNetworkMonitor(cm,(p,n,paused)->{old.add(p);next.add(n);})) {
             cm.active=b; cm.callback.onAvailable(b);
             check(m.currentNetwork()==b); Handler.drain();
             check(old.size()==1 && old.get(0)==a && next.get(0)==b);
@@ -171,6 +173,26 @@ public class MonitorHarness {
         check(UnderlyingNetworkMonitor.selectPreferredNetwork(cm,null)==mobile);
         check(!UnderlyingNetworkMonitor.isUsablePhysicalNetwork(cm,vpn));
         check(!UnderlyingNetworkMonitor.isUsablePhysicalNetwork(cm,local));
+        ArrayList<Boolean> states=new ArrayList<>();
+        try (UnderlyingNetworkMonitor m=new UnderlyingNetworkMonitor(cm,(p,n,paused)->states.add(paused))) {
+            cm.networks.remove(wifi);
+            cell.suspended=true;
+            int posts=Handler.posts;
+            for (int i=0;i<50;i++) cm.callback.onCapabilitiesChanged(mobile,cell);
+            check(Handler.posts==posts+1);
+            Handler.drain();
+            check(m.currentNetwork()==null && m.currentSuspended());
+            check(m.awaitUsableNetwork(2)==null);
+            cell.suspended=false;
+            cm.callback.onCapabilitiesChanged(mobile,cell); Handler.drain();
+            check(m.awaitUsableNetwork(100)==mobile && !m.currentSuspended());
+            check(states.equals(java.util.List.of(true,false)));
+            cm.networks.put(wifi,w);
+            cell.suspended=true;
+            cm.callback.onAvailable(wifi); Handler.drain();
+            check(m.currentNetwork()==wifi);
+            cell.suspended=false;
+        }
         cm.networks.remove(mobile);
         check(UnderlyingNetworkMonitor.selectPreferredNetwork(cm,null)==wifi);
         check(!UnderlyingNetworkMonitor.isUsablePhysicalNetwork(cm,mobile));

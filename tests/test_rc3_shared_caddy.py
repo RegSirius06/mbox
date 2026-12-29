@@ -51,7 +51,8 @@ def test_only_new_static_handler_allowed(monkeypatch):
              'match':[{'path':PATHS,'method':['GET','HEAD'],'file':{'root':str(c.ROOT)},
                        'not':[{'header':{'Upgrade':['*']}}]}]}
     c.routes(after,HOST).insert(-1, extra)
-    monkeypatch.setattr(c,'adapt',lambda data: deepcopy(after if c.TAG.encode() in data else before))
+    monkeypatch.setattr(c, 'adapt_files', lambda *texts: [
+        deepcopy(after if c.TAG.encode() in data else before) for data in texts])
     new = c.shared_plan(CONF,HOST,PATHS,False)
     assert new != CONF and new.split(b'origin.example {')[0] == CONF.split(b'origin.example {')[0]
     assert c.shared_plan(new,HOST,PATHS,False) == new
@@ -99,5 +100,36 @@ def test_real_import_and_two_listeners(tmp_path,monkeypatch):
     assert c.shared_plan(dst,HOST,PATHS,False) == dst
     with pytest.raises(RuntimeError, match='Overlap'):
         c.shared_plan(src.replace(b'/socket', b'/style.css'),HOST,PATHS,False)
-    assert subprocess.run(['caddy','adapt','--config','-','--adapter','caddyfile'],
-                          cwd=tmp_path, input=dst, capture_output=True).returncode == 0
+    candidate = tmp_path/'candidate'
+    candidate.write_bytes(dst)
+    assert subprocess.run(['caddy','adapt','--config',str(candidate),'--adapter','caddyfile'],
+                          cwd=tmp_path, capture_output=True).returncode == 0
+    assert not list(tmp_path.glob('.mbox-plan-*'))
+
+
+def test_adapt_cleanup_on_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(c, 'CFG', tmp_path/'Caddyfile')
+    c.CFG.write_bytes(CONF)
+    def reject(args):
+        candidate = Path(args[args.index('--config')+1])
+        assert candidate.parent == tmp_path and candidate != c.CFG
+        assert candidate.read_bytes() == b'invalid'
+        assert candidate.stat().st_mode & 0o077 == 0
+        assert '--validate' in args
+        raise RuntimeError('invalid configuration')
+    monkeypatch.setattr(c, 'run', reject)
+    with pytest.raises(RuntimeError, match='invalid configuration'):
+        c.adapt_files(b'invalid', validate=True)
+    assert list(tmp_path.iterdir()) == [c.CFG]
+    assert c.CFG.read_bytes() == CONF
+
+
+
+def test_normalize_only_file_server_hide_order():
+    def files(*paths):
+        return c.normalize_handler({'handler':'file_server', 'hide':list(paths)})
+    assert files('/b','/a') == files('/a','/b')
+    assert files('/a','/b') != files('/a')
+    assert files('/a','/b') != files('/a','/b','/b')
+    ordered = {'handler':'subroute', 'routes':[2,1], 'hide':['b','a']}
+    assert c.normalize_handler(deepcopy(ordered)) == ordered

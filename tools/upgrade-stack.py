@@ -28,7 +28,10 @@ SUB = "mbox-subscription.service"
 COUNTERS = ("active_sessions", "probe_accepted", "open_accepted", "open_busy", "open_canceled",
             "open_policy_denied", "open_route_denied", "resume_denied", "auth_failures",
             "handshake_rate_limited", "origin_auth_failures", "origin_admission_rejects",
-            "session_admission_rejects", "http_5xx")
+            "session_admission_rejects", "http_5xx", "open_buffer_rejects", "open_pending_rejects",
+            "open_carrier_rejects", "logical_origins", "detached_origins", "queued_bytes",
+            "down_budget_waits", "origin_nonce_capacity_rejects", "reduced_buffer_opens",
+            "queue_budget_rejects", "aptcp_reserved_bytes", "queue_limit_bytes", "replay_bytes", "origin_replay_entries")
 
 
 def run(*args):
@@ -223,6 +226,7 @@ def main():
             return
         run("bash", "install.sh", "--check")
         run("mboxctl", "config", "validate")
+        run("python3", "-B", "tools/mboxctl/mboxctl.py", "config", "validate")
         db = sqlite3.connect("file:/var/lib/mbox/users.db?mode=ro", uri=True, timeout=10)
         try:
             if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
