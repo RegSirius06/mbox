@@ -139,6 +139,7 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			metricsCounters.sessionRejects.Add(1)
 			applyResponseHeaders(w)
+			w.Header().Set("Retry-After", "2")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -153,15 +154,23 @@ func handleOpen(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+	w.Header().Set("Content-Type", camouflage.ContentType)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", strconv.Itoa(len(openReply)))
+	if n, err := w.Write(openReply); err != nil || n != len(openReply) {
+		metricsCounters.openCanceled.Add(1)
+		if freshMBD3 {
+			s.mbd3.stop(id)
+		} else {
+			closeSession(id)
+		}
+		return
+	}
 	if freshMBD3 {
 		go s.mbd3.run(id, s)
 	}
 	metricsCounters.openAccepted.Add(1)
 	coverSessionOpened()
-	w.Header().Set("Content-Type", camouflage.ContentType)
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Length", strconv.Itoa(len(openReply)))
-	_, _ = w.Write(openReply)
 
 	log.Printf("SESSION OPEN %s handshake=Noise_NKpsk0_25519_AESGCM_SHA256 record=v%d", redactedSessionID(id), mboxwire.NoiseRecordVersion)
 }

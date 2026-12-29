@@ -96,15 +96,22 @@ func registerSession(id string, s *session) bool {
 	}
 	sessionsMu.Lock()
 	newLogical := s.crypto.resumeRoot == ""
+	replacing := false
 	effectiveGlobal := len(mbd3Origins)
 	count := 0
 	for _, m := range mbd3Origins {
+		if m.closed {
+			effectiveGlobal--
+			continue
+		}
 		if newLogical && sameMBD3Identity(s.mbd3, m) {
 			if !m.bound {
+				metricsCounters.openPendingRejects.Add(1)
 				sessionsMu.Unlock()
 				return false
 			}
 			// Old origin stays live until the replacement proves its logical bind.
+			replacing = true
 			effectiveGlobal--
 			continue
 		}
@@ -113,6 +120,12 @@ func registerSession(id string, s *session) bool {
 		}
 	}
 	m := s.mbd3
+	// The old origin may have stopped since the smaller reservation was made.
+	if newLogical && m.replacementOnly && !replacing {
+		metricsCounters.openBufferRejects.Add(1)
+		sessionsMu.Unlock()
+		return false
+	}
 	// Do not overwrite another live carrier or wrap its generation number.
 	if sessions[id] != nil || m.nextGeneration == ^uint64(0) {
 		sessionsMu.Unlock()
@@ -123,12 +136,27 @@ func registerSession(id string, s *session) bool {
 		return false
 	}
 	physical := 0
-	for _, e := range sessions {
-		if e.mbd3 == m {
-			physical++
+	var stale *session
+	var staleID string
+	// A healthy standby polls every 20 seconds. Only reclaim an idle
+	// candidate when all slots are taken and a verified resume needs one.
+	cutoff := time.Now().Add(-time.Minute)
+	for sid, e := range sessions {
+		if e.mbd3 != m {
+			continue
+		}
+		physical++
+		if sid != m.activeID && !newLogical {
+			e.mu.Lock()
+			last := e.lastSeen
+			e.mu.Unlock()
+			if last.Before(cutoff) {
+				stale, staleID, cutoff = e, sid, last
+			}
 		}
 	}
-	if physical >= maxMBD3Carriers {
+	if physical >= maxMBD3Carriers && stale == nil {
+		metricsCounters.openCarrierRejects.Add(1)
 		sessionsMu.Unlock()
 		return false
 	}
@@ -175,9 +203,14 @@ func registerSession(id string, s *session) bool {
 		mbd3Origins[m.rootID] = m
 		m.activeID, m.activeGeneration = id, s.mbd3Generation
 	}
+	if physical >= maxMBD3Carriers {
+		delete(sessions, staleID)
+	}
 	sessions[id] = s
 	sessionsMu.Unlock()
-
+	if physical >= maxMBD3Carriers {
+		closeSessionState(staleID, stale)
+	}
 	return true
 }
 
@@ -207,7 +240,7 @@ func revokeUnauthorizedSessionsForAccounts(policies map[string]clientPolicy, acc
 	}
 	for id, m := range mbd3Origins {
 		s := m.logical
-		if !affected(s.accountID) {
+		if m.closed || !affected(s.accountID) {
 			continue
 		}
 		p, ok := policies[s.clientID]
@@ -231,8 +264,19 @@ func revokeUnauthorizedSessionsForAccounts(policies map[string]clientPolicy, acc
 		if limit < 0 || len(list) <= limit {
 			continue
 		}
-		sort.Slice(list, func(i, j int) bool { return list[i].last.Before(list[j].last) })
+		// An unconfirmed OPEN must never displace a bound session on reload.
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].origin.bound != list[j].origin.bound {
+				return !list[i].origin.bound
+			}
+			return list[i].last.Before(list[j].last)
+		})
 		revoke = append(revoke, list[:len(list)-limit]...)
+	}
+	// Prevent a concurrent bind from promoting a candidate selected above
+	// and tearing down its predecessor while stop waits for the registry.
+	for _, item := range revoke {
+		item.origin.closed = true
 	}
 	sessionsMu.Unlock()
 	for _, item := range revoke {

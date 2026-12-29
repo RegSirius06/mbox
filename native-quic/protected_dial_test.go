@@ -19,7 +19,7 @@ func TestProtectPacketSocketRequiresBrokerAndAck(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer udp.Close()
-	if err := protectPacketSocket(udp, "", ""); err == nil {
+	if err := protectPacketSocket(context.Background(), udp, "", ""); err == nil {
 		t.Fatal("missing bridge must fail")
 	}
 	socket := filepath.Join(t.TempDir(), "protect.sock")
@@ -66,7 +66,7 @@ func TestProtectPacketSocketRequiresBrokerAndAck(t *testing.T) {
 		_, err = conn.Write([]byte{0})
 		outcome <- err
 	}()
-	if err := protectPacketSocket(udp, socket, token); err != nil {
+	if err := protectPacketSocket(context.Background(), udp, socket, token); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-outcome; err != nil {
@@ -114,5 +114,25 @@ func TestProtectedHandshakeNoRetryOnImmediateFailure(t *testing.T) {
 	cancel()
 	if _, err := raceProtectedHandshake(ctx, time.Hour, dial); err != context.Canceled || len(calls) != 0 {
 		t.Fatal("started dial after cancellation", err)
+	}
+}
+
+// Simulate an Android broker stuck in bindSocket after accepting a descriptor.
+func TestCanceledBrokerWait(t *testing.T) {
+	peer, local := net.Pipe()
+	defer peer.Close()
+	defer local.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- waitForProtectionAck(ctx, local) }()
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("unexpected ACK result %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("canceled dial retained the pending broker connection")
 	}
 }

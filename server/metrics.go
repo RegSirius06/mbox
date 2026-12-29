@@ -10,6 +10,10 @@ import (
 )
 
 type serverMetricsCounters struct {
+	downBudgetWaits        atomic.Uint64
+	nonceCapacityRejects   atomic.Uint64
+	reducedBufferOpens     atomic.Uint64
+	queueBudgetRejects     atomic.Uint64
 	httpRequests           atomic.Uint64
 	http5xx                atomic.Uint64
 	httpLatencyNanos       atomic.Uint64
@@ -18,6 +22,9 @@ type serverMetricsCounters struct {
 	originAuthFailures     atomic.Uint64
 	originAdmissionRejects atomic.Uint64
 	openBusy               atomic.Uint64
+	openBufferRejects      atomic.Uint64
+	openPendingRejects     atomic.Uint64
+	openCarrierRejects     atomic.Uint64
 	openCanceled           atomic.Uint64
 	probeAccepted          atomic.Uint64
 	openPolicyDenied       atomic.Uint64
@@ -65,8 +72,16 @@ func metricsMiddleware(next http.Handler) http.Handler {
 }
 
 type safeMetricsSnapshot struct {
+	DownBudgetWaits        uint64    `json:"down_budget_waits"`
+	NonceCapacityRejects   uint64    `json:"origin_nonce_capacity_rejects"`
+	ReducedBufferOpens     uint64    `json:"reduced_buffer_opens"`
+	QueueBudgetRejects     uint64    `json:"queue_budget_rejects"`
+	ReservedBytes          int64     `json:"aptcp_reserved_bytes"`
+	QueueLimitBytes        int       `json:"queue_limit_bytes"`
 	GeneratedAt            time.Time `json:"generated_at"`
 	ActiveSessions         int       `json:"active_sessions"`
+	LogicalOrigins         int       `json:"logical_origins"`
+	DetachedOrigins        int       `json:"detached_origins"`
 	ActiveStreams          int64     `json:"active_streams"`
 	QueuedBytes            int64     `json:"queued_bytes"`
 	ReplayBytes            int64     `json:"replay_bytes"`
@@ -83,6 +98,9 @@ type safeMetricsSnapshot struct {
 	OriginAuthFailures     uint64    `json:"origin_auth_failures"`
 	OriginAdmissionRejects uint64    `json:"origin_admission_rejects"`
 	OpenBusy               uint64    `json:"open_busy"`
+	OpenBufferRejects      uint64    `json:"open_buffer_rejects"`
+	OpenPendingRejects     uint64    `json:"open_pending_rejects"`
+	OpenCarrierRejects     uint64    `json:"open_carrier_rejects"`
 	OpenCanceled           uint64    `json:"open_canceled"`
 	ProbeAccepted          uint64    `json:"probe_accepted"`
 	OpenPolicyDenied       uint64    `json:"open_policy_denied"`
@@ -96,6 +114,12 @@ func collectSafeMetrics() safeMetricsSnapshot {
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	s := safeMetricsSnapshot{
+		DownBudgetWaits:        metricsCounters.downBudgetWaits.Load(),
+		NonceCapacityRejects:   metricsCounters.nonceCapacityRejects.Load(),
+		ReducedBufferOpens:     metricsCounters.reducedBufferOpens.Load(),
+		QueueBudgetRejects:     metricsCounters.queueBudgetRejects.Load(),
+		ReservedBytes:          mbd3ReservedBytes.Load(),
+		QueueLimitBytes:        runtimeLimits.GlobalQueuedBytes,
 		GeneratedAt:            time.Now().UTC(),
 		ActiveStreams:          totalStreams.Load(),
 		QueuedBytes:            globalQueuedBytes.Load(),
@@ -110,6 +134,9 @@ func collectSafeMetrics() safeMetricsSnapshot {
 		OriginAuthFailures:     metricsCounters.originAuthFailures.Load(),
 		OriginAdmissionRejects: metricsCounters.originAdmissionRejects.Load(),
 		OpenBusy:               metricsCounters.openBusy.Load(),
+		OpenBufferRejects:      metricsCounters.openBufferRejects.Load(),
+		OpenPendingRejects:     metricsCounters.openPendingRejects.Load(),
+		OpenCarrierRejects:     metricsCounters.openCarrierRejects.Load(),
 		OpenCanceled:           metricsCounters.openCanceled.Load(),
 		ProbeAccepted:          metricsCounters.probeAccepted.Load(),
 		OpenPolicyDenied:       metricsCounters.openPolicyDenied.Load(),
@@ -120,6 +147,12 @@ func collectSafeMetrics() safeMetricsSnapshot {
 	}
 	sessionsMu.Lock()
 	s.ActiveSessions = len(sessions)
+	s.LogicalOrigins = len(mbd3Origins)
+	for _, m := range mbd3Origins {
+		if !m.detachedAt.IsZero() {
+			s.DetachedOrigins++
+		}
+	}
 	s.SessionRateEntries = len(sessionOpenRates)
 	for _, sess := range sessions {
 		sess.mu.Lock()

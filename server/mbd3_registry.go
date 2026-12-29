@@ -32,6 +32,7 @@ func markMBD3Bound(m *mbd3Origin) bool {
 	var replaced []*mbd3Origin
 	for _, old := range mbd3Origins {
 		if old != m && sameMBD3Identity(m, old) {
+			old.closed = true // A concurrent policy reload must count only the new origin.
 			replaced = append(replaced, old)
 		}
 	}
@@ -71,17 +72,22 @@ func activateMBD3Carrier(s *session) bool {
 		sessionsMu.Unlock()
 		return false
 	}
-	oldID := m.activeID
-	var old *session
-	if oldID != "" && oldID != s.mbd3CarrierID {
-		old = sessions[oldID]
-		delete(sessions, oldID)
+	// Lower generations can no longer activate. Abandoned candidates
+	// must not occupy a slot until the regular session expiry.
+	var retired []*session
+	if s.mbd3Generation > m.activeGeneration {
+		for id, peer := range sessions {
+			if peer.mbd3 == m && peer.mbd3Generation < s.mbd3Generation {
+				delete(sessions, id)
+				retired = append(retired, peer)
+			}
+		}
 	}
 	m.activeID, m.activeGeneration = s.mbd3CarrierID, s.mbd3Generation
 	m.detachedAt = time.Time{}
 	sessionsMu.Unlock()
-	if old != nil {
-		closeSessionState(oldID, old)
+	for _, peer := range retired {
+		closeSessionState(peer.mbd3CarrierID, peer)
 	}
 	return true
 }
@@ -119,6 +125,7 @@ func expireMBD3Origins(now time.Time) {
 	for _, m := range mbd3Origins {
 		p, ok := getClientPolicy(m.logical.clientID)
 		if !validMBD3Policy(m, p, ok) || (!m.detachedAt.IsZero() && now.Sub(m.detachedAt) >= mbd3.SessionTimeout) {
+			m.closed = true // fence pending activations before releasing sessionsMu
 			expired = append(expired, m)
 		}
 	}

@@ -300,8 +300,8 @@ func onUDPData(s *session, id uint32, raw []byte) error {
 	}
 	// Reservation is owned until the sender consumes it or close drains it.
 	reserved := len(raw) + 9
-	if !reserveGlobalQueued(reserved) {
-		return fmt.Errorf("global queue budget exhausted")
+	if !s.reserveTraffic(reserved, frameUDPData) {
+		return nil // best effort: drop this datagram, keep the association
 	}
 	f.enqueueMu.Lock()
 	if f.closed.Load() {

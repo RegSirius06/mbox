@@ -70,7 +70,7 @@ func validRequest(r *http.Request, paths originPaths) bool {
 // existing origin admission gate; the client never receives that secret.
 func makeProxyHandler(target *url.URL, paths originPaths, secret []byte, client *http.Client) http.Handler {
 	slots := originauth.NewRequestSlots(maxConcurrent)
-	var lastOpenBusy atomic.Int64
+	var lastOpenBusy, lastCloseBusy, lastDataBusy atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !validRequest(r, paths) {
@@ -78,12 +78,32 @@ func makeProxyHandler(target *url.URL, paths originPaths, secret []byte, client 
 			return
 		}
 		open := r.Method == http.MethodPost && r.URL.Path == paths.open
-		release := slots.Try(open)
+		cleanup := originauth.IsCleanupRequest(r, paths.close)
+		var release func()
+		if cleanup {
+			release = slots.TryCleanup()
+		} else {
+			release = slots.Try(open)
+		}
+		// Origin holds an UP for up to 120 ms to piggyback a reply. Allow
+		// one such interval for a brief burst, without buffering more bodies.
+		if release == nil && !open && !cleanup && secret != nil && r.ProtoMajor == 3 &&
+			(strings.HasPrefix(r.URL.Path, paths.up) || strings.HasPrefix(r.URL.Path, paths.down)) {
+			wait, cancel := context.WithTimeout(r.Context(), 150*time.Millisecond)
+			release = slots.WaitData(wait)
+			cancel()
+		}
 		if release == nil {
-			if open && secret != nil {
-				now, last := time.Now().Unix(), lastOpenBusy.Load()
-				if now > last && lastOpenBusy.CompareAndSwap(last, now) {
-					fmt.Fprintln(os.Stderr, "QUIC_DIAG stage=OPEN code=GATEWAY_BUSY")
+			if secret != nil {
+				stage, busy := "DATA", &lastDataBusy
+				if open {
+					stage, busy = "OPEN", &lastOpenBusy
+				} else if cleanup {
+					stage, busy = "CLOSE", &lastCloseBusy
+				}
+				now, last := time.Now().Unix(), busy.Load()
+				if now > last && busy.CompareAndSwap(last, now) {
+					fmt.Fprintf(os.Stderr, "QUIC_DIAG stage=%s code=GATEWAY_BUSY\n", stage)
 				}
 			}
 			w.Header().Set("Retry-After", "1")
@@ -91,18 +111,33 @@ func makeProxyHandler(target *url.URL, paths originPaths, secret []byte, client 
 			return
 		}
 		defer release()
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		if r.ProtoMajor == 3 {
+			// A live QUIC connection may carry a stalled stream. Bound the
+			// entire slot lifetime, including the request and response bodies.
+			deadline, _ := ctx.Deadline()
+			rc := http.NewResponseController(w)
+			_ = rc.SetReadDeadline(deadline)
+			_ = rc.SetWriteDeadline(deadline.Add(time.Second))
+		}
 		if open {
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)
+		} else if cleanup {
+			r.Body = http.MaxBytesReader(w, r.Body, 0)
 		}
 		body, err := readBounded(r.Body)
 		if err != nil {
+			var timeout net.Error
+			if errors.As(err, &timeout) && timeout.Timeout() {
+				http.Error(w, "request timed out", http.StatusRequestTimeout)
+				return
+			}
 			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 			return
 		}
 		dest := *target
 		dest.Path, dest.RawQuery = r.URL.Path, r.URL.RawQuery
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		defer cancel()
 		out, err := http.NewRequestWithContext(ctx, r.Method, dest.String(), bytes.NewReader(body))
 		if err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)

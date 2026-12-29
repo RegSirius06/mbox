@@ -38,10 +38,10 @@ func writeRuntimeStatus() {
 		Clients:       make(map[string]int),
 	}
 	sessionsMu.Lock()
-	snap.ActiveSessions = len(sessions)
-	for _, s := range sessions {
-		if s.clientID != "" {
-			snap.Clients[redactedClientID(s.accountID)]++
+	for _, m := range mbd3Origins {
+		if m.bound && !m.closed && m.activeID != "" {
+			snap.ActiveSessions++
+			snap.Clients[redactedClientID(m.logical.accountID)]++
 		}
 	}
 	sessionsMu.Unlock()
